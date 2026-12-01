@@ -105,7 +105,7 @@ export const kanohFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·小伤害',
-      description: '受【无形】影响，自身攻击判定表中的小伤害格替换为【复合流打击】，对对手造成 2+1d2 点打击伤害。',
+      description: '对对手造成 2+1d2 点打击伤害。',
       execute: () => {},
     },
     {
@@ -115,7 +115,7 @@ export const kanohFighter: FighterDefinition = {
       passiveOnly: true,
       triggerLabel: '组技 / 中伤害触发',
       description:
-        '自身打出中伤害或发动默认组技时进入（持续 5 回合，对手挣脱阈值 70）：每回合对对手造成 2 点伤害并使其基础 ATK -3；完整终结时对对手造成 8 点伤害并使其基础 ATK -10。',
+        '持续 5 回合（对手察觉判定 > 70 可挣脱）：每回合对对手造成 2 点伤害并使其基础 ATK -3；完整终结时对对手造成 8 点伤害并使其基础 ATK -10。',
       execute: () => {},
     },
     {
@@ -125,7 +125,7 @@ export const kanohFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '判定触发·大伤害',
-      description: '受【无形】影响，自身攻击判定表中的大伤害格替换为【投摔】，对对手造成 1+1d4 点投技伤害。',
+      description: '对对手造成 1+1d4 点投技伤害。',
       execute: () => {},
     },
   ],

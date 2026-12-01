@@ -258,7 +258,7 @@ export const kanohMartialFighter: FighterDefinition = {
       unblockable: true,
       triggerLabel: '【武】判定·特大伤害',
       description:
-        '特大伤害触发：使对手基础 ATK -5；若自身 HP > 对手，对对手造成 4 点打击技能伤害；否则自身获得 4 点护甲。',
+        '使对手基础 ATK -5；若自身 HP > 对手，对对手造成 4 点打击技能伤害；否则自身获得 4 点护甲。',
       execute: () => {},
     },
     {

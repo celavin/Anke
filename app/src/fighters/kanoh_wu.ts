@@ -269,7 +269,7 @@ export const kanohWuFighter: FighterDefinition = {
       unblockable: true,
       triggerLabel: '【武】判定·特大伤害',
       description:
-        '【武】形态特大伤害触发：使对手基础 ATK -5；若自身 HP > 对手，对对手造成 4 点打击技能伤害；否则自身获得 4 点护甲。',
+        '使对手基础 ATK -5；若自身 HP > 对手，对对手造成 4 点打击技能伤害；否则自身获得 4 点护甲。',
       execute: () => {},
     },
     {
@@ -279,7 +279,7 @@ export const kanohWuFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '【无形】判定·小伤害',
-      description: '【无形】形态小伤害替换为【复合流打击】，对对手造成 2+1d2 点打击伤害。',
+      description: '对对手造成 2+1d2 点打击伤害。',
       execute: () => {},
     },
     {
@@ -289,7 +289,7 @@ export const kanohWuFighter: FighterDefinition = {
       passiveOnly: true,
       triggerLabel: '组技 / 【无形】中伤害',
       description:
-        '【无形】中伤害或默认组技进入（持续 5 回合，挣脱阈值 70）：每回合造成 2 伤并使对手基础 ATK -3；终结造成 8 伤并使对手基础 ATK -10。',
+        '持续 5 回合（对手察觉判定 > 70 可挣脱）：每回合对对手造成 2 点伤害并使其基础 ATK -3；完整终结时对对手造成 8 点伤害并使其基础 ATK -10。',
       execute: () => {},
     },
     {
@@ -299,7 +299,7 @@ export const kanohWuFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '【无形】判定·大伤害',
-      description: '【无形】形态大伤害替换为【投摔】，对对手造成 1+1d4 点投技伤害。',
+      description: '对对手造成 1+1d4 点投技伤害。',
       execute: () => {},
     },
   ],

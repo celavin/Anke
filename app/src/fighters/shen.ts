@@ -46,7 +46,7 @@ export const shenFighter: FighterDefinition = {
       name: '连接者的“原理”',
       flavor: '不是力气大，只是发力的原理不同',
       description:
-        '卸除蛮力：对手获得的本回合额外 ATK 增益对申武龙仅生效一半（向下取整），且对手对申武龙造成的常规伤害倍率（如 x1.5、x2、x3）全部无效（按 1 倍结算）。\n千年呼吸：自身免疫流血效果，且眩晕解除阈值不因 HP 降低而提高（固定为 35）。\n同拍轻拂：本回合拼点胜出时，若双方拼点纯骰点的个位数字相同，或自身拼点纯骰点为豹子数（11/22/…/99），视为摸透对手发力拍子，本次攻击直接转为发动【原理轻拂】。',
+        '卸除蛮力：对手获得的本回合额外 ATK 增益对申武龙仅生效一半（向下取整），且对手对申武龙造成的常规伤害倍率（如 ×1.5、×2、×3）全部无效（按 1 倍结算）。\n千年呼吸：自身免疫流血效果，且眩晕解除阈值不因 HP 降低而提高（固定为 35）。\n同拍轻拂：本回合拼点胜出时，若双方拼点纯骰点的个位数字相同，或自身拼点纯骰点为豹子数（11/22/…/99），本次攻击改为发动【原理轻拂】。',
     },
   ],
   skills: [
@@ -100,7 +100,7 @@ export const shenFighter: FighterDefinition = {
       ct: 5,
       priority: 7,
       description:
-        '排在对手状态与常规增益之后施放；对手进行 1d100 察觉判定，≥80 才释放失败。\n清空对手本回合全部额外 ATK，并借势造成 2+1d4 点投技伤害；若本次实际清空了对手的额外 ATK，本回合自身拼点自动胜利。',
+        '在对手状态与常规增益阶段之后发动。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n消除对手本回合全部额外 ATK，并对对手造成 2+1d4 点投技伤害；若本次实际消除了对手的额外 ATK，本回合自身拼点自动胜利。',
       execute: (ctx, self, opponent) => {
         checkLimiterRelease(ctx, self, opponent);
         const perceived = ctx.checkSkillPerception(
@@ -141,7 +141,7 @@ export const shenFighter: FighterDefinition = {
       unblockable: true,
       priority: 9,
       description:
-        '仅在解除【限幅】后可用；对手进行 1d100 察觉判定，≥90 才释放失败。\n本回合自身获得 +20 额外 ATK，对对手造成 6+1d3 点无视护甲真实伤害，并附加一次小型肢体破坏。',
+        '无法被封锁/破解。\n一场比赛只能使用一次，仅在解除【限幅】后可用。\n对手进行一次 1d100 察觉判定，≥90 则释放失败。\n本回合自身获得 +20 额外 ATK，对对手造成 6+1d3 点无视护甲真实伤害，并附加一次小型肢体破坏。',
       canUse: (_ctx, self) => Boolean(self.flags.shenSeriousMode),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(

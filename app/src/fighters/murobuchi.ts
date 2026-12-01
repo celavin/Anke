@@ -115,7 +115,7 @@ export const murobuchiFighter: FighterDefinition = {
       passiveOnly: true,
       triggerLabel: '组技 / 大伤害触发',
       description:
-        '自身造成大伤害或发动默认组技时进入（持续 3 回合，对手挣脱阈值 40）：每回合使对手基础 ATK -2；完整终结时使对手陷入【肢体破坏】。',
+        '持续 3 回合（对手察觉判定 > 40 可挣脱）：每回合使对手基础 ATK -2；完整终结时使对手陷入肢体破坏。',
       execute: () => {},
     },
   ],

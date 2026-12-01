@@ -86,7 +86,7 @@ export const ryukiFighter: FighterDefinition = {
       name: '杀意·狐影破戒',
       flavor: '……全都是“虫”罢了',
       description:
-        '当自身当前 HP ≤ 10，或本场累计已有 2 次主动攻击技能被对手识破时，自动进入【杀意】状态（持续至战斗结束）：\n失去【卧王流暗杀术】的受击回避效果，且基础察觉永久 -10（最低为 0）；\n自身基础 ATK +10，全部卧王流主动攻击技能转为真实伤害，且每次主动攻击技能命中时，永久蚀刻对手受击表 1 格（按第 2 格至第 9 格顺序依次将未蚀刻格位改写为【罗刹螺旋】）。',
+        '当自身当前 HP ≤ 10，或本场累计已有 2 次主动攻击技能被对手识破时，自动进入【杀意】状态（持续至战斗结束）：\n失去【卧王流暗杀术】的受击回避效果，且基础察觉永久 -10（最低为 0）；\n自身基础 ATK +10，全部卧王流主动攻击技能转为真实伤害，且每次主动攻击技能命中时，按第 2 格至第 9 格顺序依次将对手受击表的 1 个未替换格位视为发动【罗刹螺旋】。',
     },
   ],
   skills: [
@@ -98,7 +98,7 @@ export const ryukiFighter: FighterDefinition = {
       ct: 3,
       priority: 6,
       description:
-        '对手进行 1d100 察觉判定，基础 ≥65 释放失败（受【卧王流暗杀术】初见与递减修正）。\n释放成功时本回合自身获得 +15 额外 ATK，并造成 3+1d4 点打击伤害。',
+        '对手进行一次 1d100 察觉判定，≥65 则释放失败。\n释放成功时本回合自身获得 +15 额外 ATK，并对对手造成 3+1d4 点打击伤害。',
       execute: (ctx, self, opponent) => {
         const { threshold, firstCast } = getGaohThreshold(self, 'ryuki_earth_crouching', 65);
         const perceived = ctx.checkSkillPerception(
@@ -141,7 +141,7 @@ export const ryukiFighter: FighterDefinition = {
       ct: 4,
       priority: 5,
       description:
-        '对手进行 1d100 察觉判定，基础 ≥65 释放失败（受【卧王流暗杀术】初见与递减修正）。\n释放成功造成 2+1d4 点真实伤害；若对手当前拥有护甲，则击碎至多 3 点护甲并额外造成 2 点真实伤害。',
+        '对手进行一次 1d100 察觉判定，≥65 则释放失败。\n释放成功对对手造成 2+1d4 点真实伤害；若对手当前拥有护甲，击碎至多 3 点护甲并额外造成 2 点真实伤害。',
       execute: (ctx, self, opponent) => {
         const { threshold, firstCast } = getGaohThreshold(self, 'ryuki_armor_clad_pierce', 65);
         const perceived = ctx.checkSkillPerception(
@@ -204,7 +204,7 @@ export const ryukiFighter: FighterDefinition = {
       oncePerMatch: true,
       priority: 8,
       description:
-        '仅在【杀意】状态下可用；对手进行 1d100 察觉判定，基础 ≥70 释放失败（受初见 +20 修正为 ≥90）。\n释放成功时本回合自身获得 +20 额外 ATK，造成 5+1d4 点真实伤害、附加 2 回河流血与一次标准肢体破坏，并立刻额外蚀刻对手受击表 2 格为【罗刹螺旋】。',
+        '一场比赛只能使用一次，仅在【杀意】状态下可用。\n对手进行一次 1d100 察觉判定，≥70 则释放失败。\n释放成功时本回合自身获得 +20 额外 ATK，对对手造成 5+1d4 点真实伤害、附加 2 回合流血与一次标准肢体破坏，并额外将对手受击表的 2 个未替换格位视为发动【罗刹螺旋】。',
       canUse: (_ctx, self) => Boolean(self.flags.ryukiMurderousIntent),
       execute: (ctx, self, opponent) => {
         const { threshold, firstCast } = getGaohThreshold(self, 'ryuki_rakshasa_water_swallow', 70);
@@ -247,8 +247,8 @@ export const ryukiFighter: FighterDefinition = {
       flavor: '扭曲血肉的暗杀余劲',
       category: 'strike',
       passiveOnly: true,
-      triggerLabel: '受击表蚀刻触发',
-      description: '造成 3 点真实伤害，并附加一次小型肢体破坏。',
+      triggerLabel: '判定触发·受击表替换',
+      description: '对对手造成 3 点真实伤害，并附加一次小型肢体破坏。',
       execute: () => {},
     },
   ],

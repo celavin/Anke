@@ -166,8 +166,7 @@ export const gojoFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·打击/特大',
-      description:
-        '自身普通打击打出特大伤害或 1d5 掷出 5 时触发【黑闪】：追加 2 点伤害，自身基础 ATK 永久 +3，回复 1 点 HP。',
+      description: '追加 2 点伤害，自身基础 ATK 永久 +3，回复 1 点 HP。',
       execute: () => {},
     },
     {
@@ -176,7 +175,7 @@ export const gojoFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·对手回避',
-      description: '自身进攻时，受击表的回避格（第 1 格）替换为【苍·引力追击】，命中后造成 2 点打击伤害并使对手下回合 ATK -15。',
+      description: '对对手造成 2 点打击伤害，并使对手下回合 ATK -15。',
       execute: () => {},
     },
   ],

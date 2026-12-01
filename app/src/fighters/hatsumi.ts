@@ -134,7 +134,7 @@ export const hatsumiFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '判定触发·大伤害',
-      description: '自身进攻时，受击表中的所有大伤害格均替换为【百汇投】，命中后对对手造成 3+1d3 点投技伤害。',
+      description: '对对手造成 3+1d3 点投技伤害。',
       execute: () => {},
     },
   ],

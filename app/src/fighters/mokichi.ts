@@ -140,7 +140,7 @@ export const mokichiFighter: FighterDefinition = {
       passiveOnly: true,
       triggerLabel: '默认组技 / 中伤害格替换',
       description:
-        '发动默认组技或攻击判定表触发替换中伤害格时进入（持续 2 回合，对手挣脱阈值 ≥ 60）：每回合对对手造成 1 点伤害并使其基础 ATK -3；完整终结时对对手造成右臂轻度肢体破坏。',
+        '持续 2 回合（对手察觉判定 ≥ 60 可挣脱）：每回合对对手造成 1 点伤害并使其基础 ATK -3；完整终结时对对手造成右臂小型肢体破坏。',
       execute: () => {},
     },
   ],

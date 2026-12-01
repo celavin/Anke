@@ -144,7 +144,7 @@ export const okuboFighter: FighterDefinition = {
       oncePerMatch: true,
       priority: 5,
       description:
-        '每场限一次，持续 3 回合（连携触发时为 2 回合，对手察觉判定 > 70 可挣脱）；每回合对对手造成 1 点伤害（受【格斗王】加成为 2 点）并降低 2 点基础 ATK（加成为 3 点）；完整终结时造成对手手部【肢体破坏】；被挣脱时触发【打·投·绞·极】连携。',
+        '一场比赛只能使用一次。\n持续 3 回合（连携触发时为 2 回合，对手察觉判定 > 70 可挣脱）：每回合对对手造成 1 点伤害并降低 2 点基础 ATK；完整终结时造成对手手部肢体破坏；被挣脱时触发【打·投·绞·极】连携。',
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
         ctx.startGrapple(self, opponent, createOkuboHeelHook());

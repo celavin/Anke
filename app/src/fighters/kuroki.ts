@@ -83,7 +83,7 @@ export const kurokiFighter: FighterDefinition = {
       flavor: '完美的防御姿态',
       category: 'status',
       passiveOnly: true,
-      description: '自身即将受到特大伤害时自动触发：自身获得 3 点护甲，并使对手下回合 ATK -5。',
+      description: '自身获得 3 点护甲，并使对手下回合 ATK -5。',
       execute: () => {},
     },
     {
@@ -93,7 +93,7 @@ export const kurokiFighter: FighterDefinition = {
       category: 'status',
       passiveOnly: true,
       description:
-        '对手使用技能时自动触发：自身进行 1d100 察觉判定（对已见技能额外 +20），若结果 > 65 则成功破解该技能；若结果 > 90 则顺势对对手发动一次打击反击。',
+        '对对手使用的技能进行一次 1d100 察觉判定，> 65 则成功破解该技能；> 90 则对对手发动一次打击反击。',
       execute: () => {},
     },
     {
@@ -103,7 +103,7 @@ export const kurokiFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       description:
-        '对手陷入眩晕时自动触发：对对手造成 6 点打击技能伤害（每触发 1 次，后续再次触发的伤害递减 1 点，最低 1 点），并解除对手的眩晕状态。',
+        '对对手造成 6 点打击技能伤害（每触发 1 次，后续再次触发的伤害递减 1 点，最低 1 点），并解除对手的眩晕状态。',
       execute: () => {},
     },
     {

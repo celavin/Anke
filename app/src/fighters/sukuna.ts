@@ -181,7 +181,7 @@ export const sukunaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·小伤害',
-      description: '受【生得术式·御厨子】影响，自身攻击时对手受击表中的小伤害格替换为【解】：对对手造成 3 点打击伤害，并在造成伤害后附加 2 回合【流血】。',
+      description: '对对手造成 3 点打击伤害，并附加 2 回合流血。',
       execute: () => {},
     },
     {
@@ -190,7 +190,7 @@ export const sukunaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·大伤害',
-      description: '受【生得术式·御厨子】影响，自身攻击时对手受击表中的大伤害格替换为【捌】：对对手造成（3 + 对手当前护甲）点无视护甲的打击伤害。',
+      description: '对对手造成（3 + 对手当前护甲）点无视护甲的打击伤害。',
       execute: () => {},
     },
     {
@@ -199,8 +199,7 @@ export const sukunaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·打击/特大',
-      description:
-        '自身普通打击造成特大伤害，或普通打击命中后 1d5 判定掷出 5 时触发【黑闪】：追加 2 点伤害、自身基础 ATK 永久 +4，并积累 1 层空间解析。',
+      description: '追加 2 点伤害，自身基础 ATK 永久 +4，并积累 1 层空间解析。',
       execute: () => {},
     },
   ],

@@ -45,15 +45,25 @@ export function formatFighterCardText(f: FighterDefinition): string {
   if (activeSkills.length > 0) {
     lines.push('技能：');
     for (const s of activeSkills) {
-      const tags: string[] = [];
-      if (s.ct) tags.push(`CT${s.ct}`);
-      if (s.phase === 'post_buff') tags.push('后置反制');
-      if (s.oncePerMatch) tags.push('一场限一次');
-      if (s.unblockable) tags.push('无法被封锁/破解');
-      if (s.tagNote) tags.push(s.tagNote);
-      const tagStr = tags.length > 0 ? `（${tags.join('，')}）` : '';
+      const ctStr = s.ct ? `（CT${s.ct}）` : '';
       lines.push(`【${s.name}】${s.flavor ? s.flavor : ''}`);
-      lines.push(`${SKILL_CAT_TEXT[s.category]}${tagStr}`);
+      lines.push(`${SKILL_CAT_TEXT[s.category]}${ctStr}`);
+      const metaLines: string[] = [];
+      if (s.unblockable && !/无法被(回避\/)?(破解|封锁)/.test(s.description)) {
+        metaLines.push('无法被封锁/破解。');
+      }
+      if (s.oncePerMatch && !/一场(比赛)?(只能使用|限)一次/.test(s.description)) {
+        metaLines.push('一场比赛只能使用一次。');
+      }
+      if (s.phase === 'post_buff' && !/(增益|状态).*?之后/.test(s.description)) {
+        metaLines.push('在对手状态与常规增益阶段之后发动。');
+      }
+      if (s.tagNote && !s.description.includes(s.tagNote)) {
+        metaLines.push(`${s.tagNote}。`);
+      }
+      for (const m of metaLines) {
+        lines.push(m);
+      }
       lines.push(s.description);
       lines.push('');
     }
@@ -62,9 +72,8 @@ export function formatFighterCardText(f: FighterDefinition): string {
   if (passiveSkills.length > 0) {
     lines.push('被动触发技能：');
     for (const s of passiveSkills) {
-      const trig = s.triggerLabel ? `（${s.triggerLabel}）` : '';
       lines.push(`【${s.name}】${s.flavor ? s.flavor : ''}`);
-      lines.push(`${SKILL_CAT_TEXT[s.category]}${trig}`);
+      lines.push(`${SKILL_CAT_TEXT[s.category]}`);
       lines.push(s.description);
       lines.push('');
     }

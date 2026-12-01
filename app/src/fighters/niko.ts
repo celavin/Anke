@@ -152,7 +152,7 @@ export const nikoFighter: FighterDefinition = {
       category: 'status',
       passiveOnly: true,
       triggerLabel: '被动触发·每回合首次受击前',
-      description: '每回合首次受到对手非流血伤害前，自身获得 1 点护甲（结合【极·抱骨】，自身受到的肢体破坏伤害减半且免疫直接败北）。',
+      description: '每回合首次受到对手非流血伤害前，自身获得 1 点护甲。',
       execute: () => {},
     },
     {

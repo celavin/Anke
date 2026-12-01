@@ -87,8 +87,7 @@ export const mikazuchiFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·突袭/中伤害',
-      description:
-        '第一轮雷速突袭胜出或攻击判定表打出中伤害时自动发动：造成基础 6 点 + 1 点【雷心流·杀人拳】加成的打击技能伤害（【梦幻步法】生效期间伤害 -1），本场首次发动时伤害 ×2；激活【阳炎】后，第二轮触发的【雷闪】视为真实伤害。',
+      description: '对对手造成 6 点打击技能伤害；本场首次发动时伤害 ×2。',
       execute: () => {},
     },
   ],

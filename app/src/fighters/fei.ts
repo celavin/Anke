@@ -28,7 +28,7 @@ export const feiFighter: FighterDefinition = {
       name: '虎之器·新派生二虎流',
       flavor: '老旧的二虎流，早就该淘汰了',
       description:
-        '仅在未开启【神魔】的常态下生效：\n受到打击系与投系技能伤害 -2；自身受到的 1 个大伤害视为小伤害（卸力化劲）；\n自身造成中伤害时使对手下回合 ATK -10；造成特大伤害时顺势摔投追加 2 点投技伤害。',
+        '仅在未开启【神魔】的常态下生效：\n受到打击系与投系技能伤害 -2；自身受到的 1 个大伤害视为小伤害；\n自身造成中伤害时使对手下回合 ATK -10；造成特大伤害时追加 2 点投技伤害。',
     },
     {
       name: '神魔',
@@ -101,9 +101,9 @@ export const feiFighter: FighterDefinition = {
       category: 'throw',
       ct: 4,
       priority: 6,
-      tagNote: '仅常态可用',
+      tagNote: undefined,
       description:
-        '对手进行 1d100 察觉判定，≥75 则释放失败。\n释放成功时本回合自身拼点自动胜利，并对对手造成 2+1d4 点投技伤害。',
+        '仅常态可用。\n对手进行一次 1d100 察觉判定，≥75 则释放失败。\n释放成功时本回合自身拼点自动胜利，并对对手造成 2+1d4 点投技伤害。',
       canUse: (_ctx, self) => !self.flags.feiDivineDemon,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -134,9 +134,9 @@ export const feiFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 7,
-      tagNote: '仅【神魔】状态下可用',
+      tagNote: undefined,
       description:
-        '免除对手察觉判定（必定命中）；主动消耗自身 2 点可致命 HP，对对手造成 4+1d3 点真实伤害，并使对手下回合 ATK -15。',
+        '仅在【神魔】状态下可用，免除对手察觉判定。\n主动消耗自身 2 点可致命 HP，对对手造成 4+1d3 点真实伤害，并使对手下回合 ATK -15。',
       canUse: (_ctx, self) => Boolean(self.flags.feiDivineDemon),
       execute: (ctx, self, opponent) => {
         ctx.dealDamage({
@@ -173,9 +173,9 @@ export const feiFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       priority: 8,
-      tagNote: '仅【神魔】状态下可用',
+      tagNote: undefined,
       description:
-        '无法被封锁；对手进行 1d100 察觉判定，≥85 才释放失败。\n主动消耗自身 4 点可致命 HP，本回合获得 +45 额外 ATK，对对手造成 8+1d4 点真实伤害，使对手抗异常察觉 ≤70 时陷入眩晕并附加一次标准肢体破坏。\n血管爆裂反噬：施放本技能后的下一回合结束时，若对手仍未倒下，飞王芳因心血管极限过载当场爆裂判负。',
+        '无法被封锁。\n一场比赛只能使用一次，仅在【神魔】状态下可用。\n对手进行一次 1d100 察觉判定，≥85 则释放失败。\n主动消耗自身 4 点可致命 HP，本回合自身获得 +45 额外 ATK，对对手造成 8+1d4 点真实伤害，使对手抗异常察觉 ≤70 时陷入眩晕并附加一次标准肢体破坏。\n施放本技能后的下一回合结束时，若对手未倒下，自身直接失败。',
       canUse: (_ctx, self) => Boolean(self.flags.feiDivineDemon),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
