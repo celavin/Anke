@@ -26,13 +26,13 @@ export const feiFighter: FighterDefinition = {
   passives: [
     {
       name: '虎之器·新派生二虎流',
-      flavor: '老旧的二虎流，早就该淘汰了',
+      flavor: '二虎流，早就进化到下一个阶段了。',
       description:
         '仅在未开启【神魔】的常态下生效：\n受到打击系与投系技能伤害 -2；自身受到的 1 个大伤害视为小伤害；\n自身造成中伤害时使对手下回合 ATK -10；造成特大伤害时追加 2 点投技伤害。',
     },
     {
       name: '神魔',
-      flavor: '凭神与堕落鬼，凌驾于你们之上',
+      flavor: '超越凭神与堕落鬼的禁忌领域',
       description:
         '当前 HP ≤ 14 或第 5 回合开始时自动开启（持续至战斗结束）：\n开启后立即失效【虎之器·新派生二虎流】的全部效果，且自身受击表失去回避（第 1 格改为小伤害）；\n获得基础 ATK +25、基础察觉 +10，自身造成的普通打击伤害均视为大伤害 +2（掷出特大伤害时再额外 +2），并解锁【血弹】与【最大出力·神魔冲拳】。\n致命过载代价：开启【神魔】后，每回合开始时自身承受 2 点可致命真实自伤；自开启后的第 4 回合起，每回合开始时的可致命真实自伤递增为 3 点。',
     },
@@ -41,7 +41,7 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_flashfire_flick',
       name: '闪火·弹指',
-      flavor: '太慢了，跟静止了一样',
+      flavor: '太慢了，就像动作人偶一样。',
       category: 'strike',
       ct: 3,
       priority: 6,
@@ -97,7 +97,7 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_weeping_willow',
       name: '操流型·柳与消力',
-      flavor: '打在棉花上是什么感觉？',
+      flavor: '徒劳的蛮力',
       category: 'throw',
       ct: 4,
       priority: 6,
@@ -130,7 +130,7 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_blood_bullets',
       name: '血弹',
-      flavor: '连血液也是子弹',
+      flavor: '既然流血了，那就拿来当子弹吧。',
       category: 'strike',
       ct: 3,
       priority: 7,
@@ -167,7 +167,7 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_max_output_divine_demon',
       name: '最大出力·神魔冲拳',
-      flavor: '给我看好了，这就是百分百的出力！！',
+      flavor: '看清楚了！！我才是真正的「虎之器」！！',
       category: 'strike',
       ct: 6,
       oncePerMatch: true,

@@ -28,13 +28,13 @@ export const kogaFighter: FighterDefinition = {
   passives: [
     {
       name: '拳眼',
-      flavor: '我看得清清楚楚！',
+      flavor: '能捕捉到一瞬破绽的眼睛',
       description:
         '对本场已经见过一次的对手技能，自身察觉额外 +30。\n自身受到的 1 个小伤害视为回避；每次成功识破对手技能或回避对手攻击时，对对手叠加 1 层【破绽】（本场上限 4 层）。\n当本场已见过对手至少 2 种技能且本回合拼点暂时落后时，可进行一次 1d100 察觉判定，≥60 则重掷本回合拼点（每回合限 1 次）。',
     },
     {
       name: '杂食求生',
-      flavor: '不管什么流派，能赢就行！',
+      flavor: '为了变强，从不挑食',
       description:
         '自身造成中伤害时，对对手叠加 1 层【破绽】（本场上限 4 层）。\n对手身上每存在 1 层【破绽】，自身本回合拼点额外获得 +4 ATK（最高 +16）。',
     },
@@ -43,7 +43,7 @@ export const kogaFighter: FighterDefinition = {
     {
       id: 'koga_crescent_kick',
       name: '三日月蹴',
-      flavor: '瞄准的不是脸，是你的呼吸',
+      flavor: '命中肝脏的一瞬间，连呼吸都会停止',
       category: 'strike',
       ct: 3,
       priority: 7,
@@ -101,7 +101,7 @@ export const kogaFighter: FighterDefinition = {
     {
       id: 'koga_brazilian_kick',
       name: '巴西踢',
-      flavor: '你以为我要扫下盘？',
+      flavor: '扫踢……不对，是上段！',
       category: 'strike',
       ct: 4,
       priority: 6,
@@ -133,7 +133,7 @@ export const kogaFighter: FighterDefinition = {
     {
       id: 'koga_ironbreaker',
       name: '二虎流·金刚型·铁碎',
-      flavor: '王马先生，这一拳我也练出来了！',
+      flavor: '这一招，我也掌握了。',
       category: 'strike',
       ct: 5,
       priority: 5,
@@ -182,7 +182,7 @@ export const kogaFighter: FighterDefinition = {
     {
       id: 'koga_kureishi_escape',
       name: '暮石流防寝·脱身',
-      flavor: '想拖进地面？门都没有',
+      flavor: '在暮石道场被绞了无数次的成果',
       category: 'status',
       passiveOnly: true,
       triggerLabel: '被动触发·组技挣脱',

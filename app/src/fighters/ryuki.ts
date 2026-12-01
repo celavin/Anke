@@ -78,13 +78,13 @@ export const ryukiFighter: FighterDefinition = {
   passives: [
     {
       name: '卧王流暗杀术',
-      flavor: '见过的招式，就再也杀不死人了',
+      flavor: '本就不是为了比武而存在的武术',
       description:
         '自身每个主动攻击技能本场首次施放（或经【空伏龙·萎缩】重置后首次施放）时，对手察觉识破阈值 +20；此后每重复施放过 1 次，该技能的识破阈值永久 -10（最低不低于 45）。\n每当自身主动攻击技能被对手识破失败时，本回合自身受到的伤害 +1，且下回合自身 ATK -15。\n未进入【杀意】状态时，自身受到的 1 个中伤害视为回避。',
     },
     {
       name: '杀意·狐影破戒',
-      flavor: '……全都是“虫”罢了',
+      flavor: '果然……还是直接杀掉比较快。',
       description:
         '当自身当前 HP ≤ 10，或本场累计已有 2 次主动攻击技能被对手识破时，自动进入【杀意】状态（持续至战斗结束）：\n失去【卧王流暗杀术】的受击回避效果，且基础察觉永久 -10（最低为 0）；\n自身基础 ATK +10，全部卧王流主动攻击技能转为真实伤害，且每次主动攻击技能命中时，按第 2 格至第 9 格顺序依次将对手受击表的 1 个未替换格位视为发动【罗刹螺旋】。',
     },
@@ -93,7 +93,7 @@ export const ryukiFighter: FighterDefinition = {
     {
       id: 'ryuki_earth_crouching',
       name: '地伏龙',
-      flavor: '从地面贴上来的杀机',
+      flavor: '来自视野最底部的突袭',
       category: 'strike',
       ct: 3,
       priority: 6,
@@ -136,7 +136,7 @@ export const ryukiFighter: FighterDefinition = {
     {
       id: 'ryuki_armor_clad_pierce',
       name: '穿铠',
-      flavor: '再厚的壳，戳进缝里就碎了',
+      flavor: '在零距离贯穿防御的寸劲',
       category: 'strike',
       ct: 4,
       priority: 5,
@@ -180,7 +180,7 @@ export const ryukiFighter: FighterDefinition = {
     {
       id: 'ryuki_air_rending',
       name: '空伏龙·萎缩',
-      flavor: '你刚才看见的，只是影子',
+      flavor: '明明打中了……人呢？',
       category: 'status',
       phase: 'status',
       ct: 4,
@@ -198,7 +198,7 @@ export const ryukiFighter: FighterDefinition = {
     {
       id: 'ryuki_rakshasa_water_swallow',
       name: '罗刹掌·水燕',
-      flavor: '不用再忍了',
+      flavor: '扭曲，然后折断。',
       category: 'strike',
       ct: 6,
       oncePerMatch: true,
@@ -244,7 +244,7 @@ export const ryukiFighter: FighterDefinition = {
     {
       id: 'ryuki_rakshasa_spiral',
       name: '罗刹螺旋',
-      flavor: '扭曲血肉的暗杀余劲',
+      flavor: '残忍的螺旋',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·受击表替换',

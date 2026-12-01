@@ -19,17 +19,19 @@ export const gojoFighter: FighterDefinition = {
   passives: [
     {
       name: '无下限术式·不可侵',
-      flavor: '现代最强术师',
+      flavor: '放心吧，你碰不到我的。',
       description:
         '未处于术式熔断且未被领域展延或敌方领域中和时生效：自身受击表第 2–5 格（小/中伤害）均视为回避；截停对手所有非真实伤害且非无视护甲的直接伤害技能（打击技/投技）；弹开对手发动的物理组技。',
     },
     {
       name: '六眼·反转术式',
+      flavor: '近乎零消耗的永动机',
       description:
         '初始拥有 3 层反转术式出力；回合开始时若自身受损，消耗 1 层回复 2 点 HP 并净化流血与重伤；自身普通打击打出特大伤害或 1d5 掷出 5 时触发【黑闪】（追加 2 点伤害、永久基础 ATK +3、回复 1 点 HP）。',
     },
     {
       name: '现代最强体术',
+      flavor: '别忘了，他打架可不只是靠术式。',
       description:
         '自身进攻时，受击表的回避格（第 1 格）替换为【苍·引力追击】（造成 2 点打击伤害并使对手下回合 ATK -15）；自身造成的大伤害与特大伤害均 +1。',
     },
@@ -38,6 +40,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_blue',
       name: '术式顺转·苍',
+      flavor: '被吸进去了哦？',
       category: 'strike',
       ct: 3,
       priority: 5,
@@ -70,6 +73,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_red',
       name: '术式反转·赫',
+      flavor: '排斥一切的猩红爆裂',
       category: 'strike',
       ct: 4,
       priority: 7,
@@ -107,6 +111,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_unlimited_void',
       name: '领域展开·无量空处',
+      flavor: '被塞进「无限」的感觉如何？',
       category: 'status',
       phase: 'status',
       ct: 7,
@@ -125,6 +130,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_hollow_purple',
       name: '虚式·茈',
+      flavor: '天上天下，唯我独尊。',
       category: 'strike',
       ct: 8,
       oncePerMatch: true,
@@ -163,6 +169,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_black_flash',
       name: '黑闪·空间扭曲',
+      flavor: '0.000001秒的奇迹',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·打击/特大',
@@ -172,6 +179,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_blue_pull',
       name: '苍·引力追击',
+      flavor: '往哪躲呢？',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·对手回避',

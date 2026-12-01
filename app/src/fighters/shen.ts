@@ -38,13 +38,13 @@ export const shenFighter: FighterDefinition = {
   passives: [
     {
       name: '自我限幅',
-      flavor: '我往下调一点，不然太没意思了',
+      flavor: '把状态调到和你差不多吧。',
       description:
         '开局处于【限幅】状态：自动将自身有效基础 ATK 主动压低至 min(285, 对手基础 ATK + 5)，以与对手对等的水准切磋。\n当自身当前 HP ≤ 13，或对手在单回合内获得 ≥30 点额外 ATK 或触发伤害倍率（≥1.5 倍）时，立即解除【限幅】，恢复完整 285 基础 ATK 并解锁【一击定音】。',
     },
     {
       name: '连接者的“原理”',
-      flavor: '不是力气大，只是发力的原理不同',
+      flavor: '数千年记忆沉淀出的「正确答案」',
       description:
         '卸除蛮力：对手获得的本回合额外 ATK 增益对申武龙仅生效一半（向下取整），且对手对申武龙造成的常规伤害倍率（如 ×1.5、×2、×3）全部无效（按 1 倍结算）。\n千年呼吸：自身免疫流血效果，且眩晕解除阈值不因 HP 降低而提高（固定为 35）。\n同拍轻拂：本回合拼点胜出时，若双方拼点纯骰点的个位数字相同，或自身拼点纯骰点为豹子数（11/22/…/99），本次攻击改为发动【原理轻拂】。',
     },
@@ -53,7 +53,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_principle_flick',
       name: '原理·拂击',
-      flavor: '重心偏了半寸哦',
+      flavor: '只是轻轻碰了一下而已',
       category: 'strike',
       ct: 3,
       priority: 6,
@@ -94,7 +94,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_principle_counter',
       name: '原理·破势',
-      flavor: '发力之前，胜负就定了',
+      flavor: '你的重心，偏了一点。',
       category: 'throw',
       phase: 'post_buff',
       ct: 5,
@@ -134,7 +134,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_decisive_blow',
       name: '一击定音',
-      flavor: '好了，热身到此为止',
+      flavor: '稍微认真一点吧。',
       category: 'strike',
       ct: 7,
       oncePerMatch: true,
@@ -173,7 +173,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_light_brush',
       name: '原理轻拂',
-      flavor: '举重若轻的一拂',
+      flavor: '只是顺手而已',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·拼点同拍共鸣',

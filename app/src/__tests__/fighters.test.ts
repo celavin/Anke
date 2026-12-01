@@ -1104,7 +1104,7 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     const rTable = [...rEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
     expect(rTable?.tableDisplay?.slots[1].label).toBe('罗刹螺旋');
 
-    // 3. Jurota: 2~5 -> 轻振, 6~9 -> 重振; 柔打结合 unlocks at HP <= 12; 无拍子起手 deals 4 (3+1 passive)
+    // 3. Jurota: 2~5 -> 触肤投, 6~9 -> 扣摔; 柔打结合 unlocks at HP <= 12; 无拍子起手 deals 4 (3+1 passive)
     const jEngine = new BattleEngine(jurotaFighter, adamFighter, 42);
     const jCtx = jEngine.getContext();
     const jurota = jEngine.state.fighters.A;
@@ -1115,8 +1115,8 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     expect(jOpp.nextTurnAtkMod).toBe(-15);
     jCtx.resolveStrikeAttack(jurota, jOpp);
     const jTable = [...jEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
-    expect(jTable?.tableDisplay?.slots[1].label).toBe('轻振');
-    expect(jTable?.tableDisplay?.slots[5].label).toBe('重振');
+    expect(jTable?.tableDisplay?.slots[1].label).toBe('触肤投');
+    expect(jTable?.tableDisplay?.slots[5].label).toBe('扣摔');
     jCtx.dealDamage({
       attackerId: 'B',
       defenderId: 'A',

@@ -18,17 +18,19 @@ export const sukunaFighter: FighterDefinition = {
   passives: [
     {
       name: '生得术式·御厨子',
-      flavor: '诅咒之王',
+      flavor: '众生皆为砧板上的食材',
       description:
         '自身攻击时，对手受击表中的小伤害格替换为【解】（造成 3 点打击伤害并附加 2 回合流血），大伤害格替换为【捌】（造成 3+对手护甲 点无视护甲打击伤害）；自身对处于流血状态的对手造成的所有伤害 +1。',
     },
     {
       name: '诅咒之王·反转术式与受肉',
+      flavor: '这才是诅咒之王真正的姿态。',
       description:
         '开场拥有 3 层反转术式出力；回合开始时若自身受损，消耗 1 层出力恢复 2 点 HP、清除流血并减少 1 层重伤；每场首次受到致命伤害时触发【受肉完全恢复】：HP 恢复至 8、基础 ATK 永久 +3 并清除负面状态。',
     },
     {
       name: '魔虚罗适应·空间解析',
+      flavor: '法轮已转，你的把戏看腻了。',
       description:
         '自身攻击被对手回避或拦截、自身受到对手打击系或投系技能伤害、或自身触发【黑闪】时，均积累 1 层空间解析；累计满 5 层时解锁必杀技【世界斩击】（无视不可侵与减伤的必中真实伤害）。',
     },
@@ -37,6 +39,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_dismantle',
       name: '解·连斩',
+      flavor: '切碎成几块才好呢？',
       category: 'strike',
       ct: 3,
       priority: 5,
@@ -71,6 +74,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_domain_amp',
       name: '领域展延·破防强袭',
+      flavor: '区区术式，直接碾过去便是。',
       category: 'status',
       phase: 'status',
       ct: 4,
@@ -85,6 +89,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_malevolent_shrine',
       name: '领域展开·伏魔御厨子',
+      flavor: '犹如在虚空中作画般的神技',
       category: 'status',
       phase: 'status',
       ct: 7,
@@ -106,6 +111,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_fuga',
       name: '灶·「开」',
+      flavor: '到此为止了，化作灰烬吧。',
       category: 'strike',
       ct: 6,
       oncePerMatch: true,
@@ -146,6 +152,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_world_slash',
       name: '世界斩击',
+      flavor: '我斩断的，是这个世界本身。',
       category: 'strike',
       ct: 5,
       priority: 11,
@@ -178,6 +185,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_dismantle_slot',
       name: '解',
+      flavor: '无形的斩击',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·小伤害',
@@ -187,6 +195,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_cleave_slot',
       name: '捌',
+      flavor: '看人下菜碟',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·大伤害',
@@ -196,6 +205,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_black_flash',
       name: '黑闪·诅咒震荡',
+      flavor: '诅咒的狂欢',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·打击/特大',

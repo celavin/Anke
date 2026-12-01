@@ -48,7 +48,7 @@ function onThrowSkillPerceived(
 
   if (fromHellSwing) {
     self.flags.jurotaNextTurnFirstHitVuln = true;
-    ctx.log('status', `【地狱之振】释放失败露出重心破绽！${self.def.name} 下回合受到的第一次伤害 +1！`);
+    ctx.log('status', `【背负投】释放失败露出重心破绽！${self.def.name} 下回合受到的第一次伤害 +1！`);
   }
   self.counters.jurotaThrowPerceivedCount = (self.counters.jurotaThrowPerceivedCount ?? 0) + 1;
   checkHybridMode(ctx, self, '主动投系技能累计被识破 2 次');
@@ -74,22 +74,22 @@ function triggerLightSwing(
 
 function triggerHeavySwing(ctx: CombatContext, self: FighterState, opponent: FighterState): void {
   if (ctx.state.finished) return;
-  ctx.log('skill', `【重振】毫无预兆的猛摔！对 ${opponent.def.name} 造成猛烈扣摔伤害！`);
+  ctx.log('skill', `【扣摔】毫无预兆的猛摔！对 ${opponent.def.name} 造成猛烈扣摔伤害！`);
   ctx.dealDamage({
     attackerId: self.side,
     defenderId: opponent.side,
     amount: 4,
     source: 'throw_skill',
-    label: '重振',
+    label: '扣摔',
   });
   if (!ctx.state.finished) {
     const check = ctx.rollPerceptionFor(opponent, 'anti_status');
     if (check.total <= 55) {
-      ctx.log('status', `【重振】震晕判定：${opponent.def.name} 察觉【${check.total} ≤ 55】，陷入眩晕！`);
+      ctx.log('status', `【扣摔】震晕判定：${opponent.def.name} 察觉【${check.total} ≤ 55】，陷入眩晕！`);
       ctx.applyStun(opponent, 'strike');
     } else {
       opponent.baseAtk = Math.max(1, opponent.baseAtk - 3);
-      ctx.log('status', `【重振】重摔挫伤：${opponent.def.name} 基础 ATK 永久 -3（当前 ${opponent.baseAtk}）！`);
+      ctx.log('status', `【扣摔】重摔挫伤：${opponent.def.name} 基础 ATK 永久 -3（当前 ${opponent.baseAtk}）！`);
     }
   }
 }
@@ -106,22 +106,22 @@ export const jurotaFighter: FighterDefinition = {
   passives: [
     {
       name: '柔和之极·振',
-      flavor: '连抓襟都不需要，指尖碰到的瞬间就结束了',
+      flavor: '无需抓襟的柔道终极形态',
       description:
-        '自身投系技能伤害 +1，受到投系与组系技能伤害 -2。\n自身普通攻击不结算常规打击伤害，第 2~5 格视为发动【轻振】，第 6~9 格视为发动【重振】；对手掷出第 1 格（回避）时须进行一次 1d100 察觉判定，≤65 则仍视为对其发动【轻振】。\n每当对手通过常规拼点或打击系/投系主动技能命中自身并造成非流血伤害后（每回合限 1 次），对手须进行一次 1d100 抗组技察觉判定，≤55 则对其发动一次无法回避的【轻振】。',
+        '自身投系技能伤害 +1，受到投系与组系技能伤害 -2。\n自身普通攻击不结算常规打击伤害，第 2~5 格视为发动【触肤投】，第 6~9 格视为发动【扣摔】；对手掷出第 1 格（回避）时须进行一次 1d100 察觉判定，≤65 则仍视为对其发动【触肤投】。\n每当对手通过常规拼点或打击系/投系主动技能命中自身并造成非流血伤害后（每回合限 1 次），对手须进行一次 1d100 抗组技察觉判定，≤55 则对其发动一次无法回避的【触肤投】。',
     },
     {
       name: '柔和的矜持',
-      flavor: '我追求的，只是纯粹的“振”',
+      flavor: '十五年深山独修，只为这一招。',
       description:
-        '自身不使用常规打击技与主动组系技能；面对具有投技减伤或基础 HP ≥ 28 的对手时，自身【轻振】伤害额外 -1（最低为 1）。\n当自身当前 HP ≤ 12，或本场主动投系技能累计被对手识破 2 次时，开启【柔打结合】：此后每当自身主动投系技能被对手识破失败时，改为对对手造成 3 点打击伤害，并使对手下回合 ATK -10。',
+        '自身不使用常规打击技与主动组系技能；面对具有投技减伤或基础 HP ≥ 28 的对手时，自身【触肤投】伤害额外 -1（最低为 1）。\n当自身当前 HP ≤ 12，或本场主动投系技能累计被对手识破 2 次时，开启【柔打结合】：此后每当自身主动投系技能被对手识破失败时，改为对对手造成 3 点打击伤害，并使对手下回合 ATK -10。',
     },
   ],
   skills: [
     {
       id: 'jurota_no_tempo_start',
       name: '无拍子起手',
-      flavor: '还没反应过来，就已经看见天花板了',
+      flavor: '什么时候……被摔出去的？',
       category: 'throw',
       ct: 1,
       oncePerMatch: true,
@@ -145,8 +145,8 @@ export const jurotaFighter: FighterDefinition = {
     },
     {
       id: 'jurota_swing',
-      name: '神速之振',
-      flavor: '连拳眼都捕捉不到的速度',
+      name: '振',
+      flavor: '快到连「拳眼」都无法捕捉',
       category: 'throw',
       ct: 3,
       priority: 7,
@@ -159,7 +159,7 @@ export const jurotaFighter: FighterDefinition = {
           const perceived = ctx.checkSkillPerception(
             self,
             opponent,
-            { id: 'jurota_swing', name: '神速之振', category: 'throw' },
+            { id: 'jurota_swing', name: '振', category: 'throw' },
             85,
             '>=',
           );
@@ -168,26 +168,26 @@ export const jurotaFighter: FighterDefinition = {
             return;
           }
         }
-        ctx.addTurnBonusAtk(self, 10, '神速之振');
+        ctx.addTurnBonusAtk(self, 10, '振');
         const r = ctx.rng.d(4);
         const raw = 2 + r;
         ctx.log(
           'skill',
-          `${self.def.name} 指尖轻触发动【神速之振】${firstCast ? '（免察觉首振）' : ''}！ATK +10，【2+1d4(${r})=${raw}】`,
+          `${self.def.name} 指尖轻触发动【振】${firstCast ? '（免察觉首振）' : ''}！ATK +10，【2+1d4(${r})=${raw}】`,
         );
         ctx.dealDamage({
           attackerId: self.side,
           defenderId: opponent.side,
           amount: raw,
           source: 'throw_skill',
-          label: '神速之振',
+          label: '振',
         });
       },
     },
     {
       id: 'jurota_hell_swing',
-      name: '地狱之振',
-      flavor: '把全身的重量，全部砸进地板里',
+      name: '背负投',
+      flavor: '赌上柔道之名的全力一摔',
       category: 'throw',
       ct: 5,
       priority: 6,
@@ -197,7 +197,7 @@ export const jurotaFighter: FighterDefinition = {
         const perceived = ctx.checkSkillPerception(
           self,
           opponent,
-          { id: 'jurota_hell_swing', name: '地狱之振', category: 'throw' },
+          { id: 'jurota_hell_swing', name: '背负投', category: 'throw' },
           80,
           '>=',
         );
@@ -207,18 +207,18 @@ export const jurotaFighter: FighterDefinition = {
         }
         const r = ctx.rng.d(4);
         const raw = 4 + r;
-        ctx.log('skill', `${self.def.name} 全力扣摔【地狱之振】！【4+1d4(${r})=${raw}】`);
+        ctx.log('skill', `${self.def.name} 全力扣摔【背负投】！【4+1d4(${r})=${raw}】`);
         const dealt = ctx.dealDamage({
           attackerId: self.side,
           defenderId: opponent.side,
           amount: raw,
           source: 'throw_skill',
-          label: '地狱之振',
+          label: '背负投',
         });
         if (dealt >= 6 && !ctx.state.finished) {
           const check = ctx.rollPerceptionFor(opponent, 'anti_status');
           if (check.total <= 60) {
-            ctx.log('status', `【地狱之振】重摔震晕：${opponent.def.name} 察觉【${check.total} ≤ 60】，陷入眩晕！`);
+            ctx.log('status', `【背负投】重摔震晕：${opponent.def.name} 察觉【${check.total} ≤ 60】，陷入眩晕！`);
             ctx.applyStun(opponent, 'skill');
           }
         }
@@ -226,18 +226,18 @@ export const jurotaFighter: FighterDefinition = {
     },
     {
       id: 'jurota_light_swing',
-      name: '轻振',
-      flavor: '指尖一拂，重心已失',
+      name: '触肤投',
+      flavor: '仅凭摩擦',
       category: 'throw',
       passiveOnly: true,
-      triggerLabel: '被动触发·2~5 格 / 反回避 / 触肤反振',
+      triggerLabel: '被动触发·2~5 格 / 反回避 / 触肤反摔',
       description: '对对手造成 2 点无法回避的投技伤害。',
       execute: () => {},
     },
     {
       id: 'jurota_heavy_swing',
-      name: '重振',
-      flavor: '毫无预兆的猛摔',
+      name: '扣摔',
+      flavor: '颠倒天地的重摔',
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '被动触发·6~9 格',
@@ -261,7 +261,7 @@ export const jurotaFighter: FighterDefinition = {
             ...s,
             kind: 'custom_skill',
             customId: 'jurota_light_swing',
-            label: '轻振',
+            label: '触肤投',
             modifiedBy: '柔和之极·振',
           };
         }
@@ -270,7 +270,7 @@ export const jurotaFighter: FighterDefinition = {
             ...s,
             kind: 'custom_skill',
             customId: 'jurota_heavy_swing',
-            label: '重振',
+            label: '扣摔',
             modifiedBy: '柔和之极·振',
           };
         }
@@ -280,7 +280,7 @@ export const jurotaFighter: FighterDefinition = {
     onCustomSlotTriggered: (ctx, self, opponent, customId) => {
       if (ctx.state.finished) return;
       if (customId === 'jurota_light_swing') {
-        triggerLightSwing(ctx, self, opponent, '轻振');
+        triggerLightSwing(ctx, self, opponent, '触肤投');
       } else if (customId === 'jurota_heavy_swing') {
         triggerHeavySwing(ctx, self, opponent);
       }
@@ -291,16 +291,16 @@ export const jurotaFighter: FighterDefinition = {
       if (check.total <= 65) {
         ctx.log(
           'skill',
-          `【柔和之极·振】${defender.def.name} 回避察觉【${check.total} ≤ 65】，仍被指尖带偏重心触发【轻振】！`,
+          `【柔和之极·振】${defender.def.name} 回避察觉【${check.total} ≤ 65】，仍被指尖带偏重心触发【触肤投】！`,
         );
-        triggerLightSwing(ctx, attacker, defender, '轻振（反回避）');
+        triggerLightSwing(ctx, attacker, defender, '触肤投（反回避）');
       }
     },
     onBeforeDamageApply: (_ctx, self, opponent, modCtx, role) => {
       if (role === 'attacker') {
         if (modCtx.request.source === 'throw_skill') {
           modCtx.addBonus(1, '柔和之极·振');
-          if (modCtx.request.label.includes('轻振') && isHeavyOrThrowResistant(opponent)) {
+          if (modCtx.request.label.includes('触肤投') && isHeavyOrThrowResistant(opponent)) {
             modCtx.addReduction(1, '柔和的矜持');
           }
         }
@@ -315,7 +315,7 @@ export const jurotaFighter: FighterDefinition = {
       }
       if (self.flags.jurotaFirstHitVulnThisTurn) {
         self.flags.jurotaFirstHitVulnThisTurn = false;
-        modCtx.addBonus(1, '地狱之振·重心破绽');
+        modCtx.addBonus(1, '背负投·重心破绽');
       }
     },
     onAfterDamageApply: (ctx, self, opponent, finalDamage, request, role) => {
@@ -333,9 +333,9 @@ export const jurotaFighter: FighterDefinition = {
         if (check.total <= 55) {
           ctx.log(
             'skill',
-            `【柔和之极·触肤反振】${opponent.def.name} 抗组技察觉【${check.total} ≤ 55】，被 ${self.def.name} 顺势借力触发【轻振】反摔！`,
+            `【柔和之极·触肤反摔】${opponent.def.name} 抗组技察觉【${check.total} ≤ 55】，被 ${self.def.name} 顺势借力触发【触肤投】反摔！`,
           );
-          triggerLightSwing(ctx, self, opponent, '轻振（触肤反振）');
+          triggerLightSwing(ctx, self, opponent, '触肤投（触肤反摔）');
         }
       }
     },

@@ -11,16 +11,18 @@
 | [docs/02-详细文档.md](./docs/02-详细文档.md) | 全部判定公式、二级判定表、伤害结算管线、组技状态机与扩展子系统 |
 | [docs/03-代码实现.md](./docs/03-代码实现.md) | 源码模块职责、类型与钩子契约、分析与导出管线、前端结构、新角色接入指南与测试体系 |
 | [docs/04-角色卡设计规范.md](./docs/04-角色卡设计规范.md) | 角色卡唯一真相源（SSOT）维护流程、被动触发技展示规范、强度基准线与验收标准 |
-| [docs/05-风味文本设计指南.md](./docs/05-风味文本设计指南.md) | 基于原著 32 强总结的风味文本五大写法、反模板化示例与单卡配比清单 |
+| [docs/05-风味文本设计指南.md](./docs/05-风味文本设计指南.md) | 风味文本定位与无状态采样 CLI / Skill 入口说明（以原著真实样本自行把握语感） |
 | [docs/06-角色设计模式深度归纳.md](./docs/06-角色设计模式深度归纳.md) | 七大机制杠杆、数值预算语法、特性十大模式、技能节拍与博弈范式、组技光谱、构筑闭环与防同质化自检铁律 |
 | [docs/07-角色卡格式与用词规范.md](./docs/07-角色卡格式与用词规范.md) | 以《拳愿阿修罗》原著 32 强为基准的角色卡格式模板、技能类型行纯净规范、去动作描写、范式化写法与统一术语词典 |
 | `app/src/engine/` | 纯 TypeScript 战斗引擎、淘汰赛赛程、统计分析、人物卡格式化与战报导出层（零 React/DOM 依赖） |
 | `app/src/fighters/` | 44 名角色定义与共享子系统（含 `index.ts` 注册表与 `jujutsu.ts` 咒术辅助模块） |
 | `app/src/components/` | 前端功能视图与共享组件（`BattleShared.tsx`、`TournamentView.tsx`、`AnalyticsView.tsx`、`FighterCodexView.tsx`、`MatchRecapPanel.tsx`） |
 | `app/src/App.tsx` | React 主入口：五模式导航切换、自由对决双侧人物卡、中央战报流与悬浮公式提示 |
-| `app/scripts/sync-cards.mjs` | 将代码中托管的续作/新增角色卡一键同步导出至 `角色卡/*.txt` |
+| `app/scripts/sync-cards.mjs` | 将代码中托管的续作/联动角色卡一键同步导出至 `角色卡/*.txt` |
+| `app/scripts/flavor-cli.mjs` | 面向 Agent 的无状态风味文本采样 CLI（仅返回角色特性/技能名与风味文本） |
 | `app/scripts/tourney-cli.mjs` | 面向 Agent 的无状态淘汰赛 CLI（抽签 / 模拟 / 查进程 / 查单局） |
 | `.agents/skills/kengan-tournament/SKILL.md` | 项目内淘汰赛 Agent Skill（封装无状态 CLI 调用规范） |
+| `.agents/skills/kengan-flavor/SKILL.md` | 项目内风味文本采样 Agent Skill（通过 CLI 拉取真实样本把握语感） |
 | `app/src/__tests__/` | Vitest 自动化测试套件（`engine.test.ts`、`fighters.test.ts`、`tournament.test.ts`、`analytics.test.ts`） |
 | `app/RULES_AMBIGUITIES.md` | 规则考据与引擎默认裁定记录 |
 | `原文/` | 原帖全量文本（`tieba_lz_7038463764.md`）与分段索引（`索引.md`） |

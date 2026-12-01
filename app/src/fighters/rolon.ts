@@ -20,7 +20,7 @@ export const rolonFighter: FighterDefinition = {
     },
     {
       name: '关节消力',
-      flavor: '越沉重的拳头，越打不进里面',
+      flavor: '旋转肩胛，卸去一切重击',
       description:
         '自身受到的大伤害与特大伤害伤害减半（向上取整），且自身受到单次直接伤害技能的最终伤害上限为 4 点。\n（对小伤害、中伤害、流血伤害及多段低额直伤无减免效果。）',
     },
@@ -29,7 +29,7 @@ export const rolonFighter: FighterDefinition = {
     {
       id: 'rolon_invisible_elbow',
       name: '不可视之肘',
-      flavor: '贴到这个距离，你的视野里已经没有肘尖了',
+      flavor: '在视野死角切入的利刃',
       category: 'strike',
       ct: 3,
       priority: 7,
@@ -84,7 +84,7 @@ export const rolonFighter: FighterDefinition = {
     {
       id: 'rolon_shoulder_flurry',
       name: '转肩连打·封步',
-      flavor: '别想拉开架势出大招',
+      flavor: '不要妄想拉开距离。',
       category: 'strike',
       ct: 4,
       priority: 6,
@@ -147,7 +147,7 @@ export const rolonFighter: FighterDefinition = {
     {
       id: 'rolon_change_of_scenery',
       name: '天地的变幻',
-      flavor: '被关进极近身的人，出不去了',
+      flavor: '欢迎来到极近身的地狱。',
       category: 'strike',
       ct: 6,
       priority: 5,
