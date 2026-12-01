@@ -129,8 +129,11 @@ export function FighterCodexView({
               <h2>{fighter.name}</h2>
               {fighter.title && <span className="fighter-title">「{fighter.title}」</span>}
               <span className={`style-tag style-${fighter.style}`}>{STYLE_LABELS[fighter.style]}</span>
-              {fighter.combatDieSides && fighter.combatDieSides !== 100 && (
-                <span className="codex-meta-pill">拼点 1d{fighter.combatDieSides}</span>
+              {((fighter.combatDieCount && fighter.combatDieCount !== 1) ||
+                (fighter.combatDieSides && fighter.combatDieSides !== 100)) && (
+                <span className="codex-meta-pill">
+                  拼点 {fighter.combatDieCount ?? 1}d{fighter.combatDieSides ?? 100}
+                </span>
               )}
               {fighter.startingArmor && fighter.startingArmor > 0 && (
                 <span className="armor-badge">初始护甲 {fighter.startingArmor}</span>
@@ -185,7 +188,9 @@ export function FighterCodexView({
           </div>
           <div className="codex-stat-tile">
             <span>拼点骰面</span>
-            <strong>1d{fighter.combatDieSides ?? 100}</strong>
+            <strong>
+              {fighter.combatDieCount ?? 1}d{fighter.combatDieSides ?? 100}
+            </strong>
           </div>
         </div>
 

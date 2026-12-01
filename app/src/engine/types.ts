@@ -68,6 +68,7 @@ export interface DamageRequest {
   isTrueDamage?: boolean;
   nonLethal?: boolean;
   ignoreArmor?: boolean;
+  unavoidable?: boolean;
   label: string;
 }
 
@@ -175,6 +176,7 @@ export interface SkillDefinition {
   passiveOnly?: boolean;
   unblockable?: boolean;
   triggerLabel?: string;
+  tagNote?: string;
   description: string;
   canUse?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => boolean;
   execute: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
@@ -199,6 +201,8 @@ export interface ClashResolvedInfo {
   oppTotal: number;
   overflow: number;
   viaPredict: boolean;
+  selfRoll?: number;
+  oppRoll?: number;
 }
 
 export interface FighterHooks {
@@ -396,6 +400,7 @@ export interface FighterDefinition {
   baseAtk: number;
   maxHp: number;
   startingArmor?: number;
+  combatDieCount?: number;
   combatDieSides?: number;
   basePerception: number;
   baseGrapple: number;

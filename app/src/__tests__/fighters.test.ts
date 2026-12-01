@@ -1063,22 +1063,29 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     }
   });
 
-  it('Koga, Ryuki, and Jurota core mechanics work as designed', () => {
-    // Koga: 拳眼 seen-skill bonus (+20), anti_grapple (+15), small & large -> dodge
+  it('Koga, Ryuki, Jurota, Rolon, Fei, and Shen redesigned mechanics work as specified in txt cards', () => {
+    // 1. Koga: 拳眼 seen-skill bonus (+30), anti_grapple (+15), 1 small -> dodge, 破绽 stacks (+4 ATK/stack) & 铁碎 consumes
     const kEngine = new BattleEngine(kogaFighter, adamFighter, 42);
     const kCtx = kEngine.getContext();
     const koga = kEngine.state.fighters.A;
+    const kOpp = kEngine.state.fighters.B;
+    expect(koga.baseAtk).toBe(250);
+    expect(koga.maxHp).toBe(20);
     expect(koga.flags.senseFirstSeenBonus).toBe(true);
-    expect(koga.counters.senseFirstSeenBonusAmount).toBe(20);
-    expect(kCtx.getStat(koga, 'perception', 'anti_grapple')).toBe(40);
-    kCtx.resolveStrikeAttack(kEngine.state.fighters.B, koga);
+    expect(koga.counters.senseFirstSeenBonusAmount).toBe(30);
+    expect(kCtx.getStat(koga, 'perception', 'anti_grapple')).toBe(35);
+    kCtx.resolveStrikeAttack(kOpp, koga);
     const kTable = kEngine.state.events.find((e) => e.kind === 'damage_table');
-    expect(kTable?.tableDisplay?.slots.filter((s) => s.label === '回避（拳眼）')).toHaveLength(2);
+    expect(kTable?.tableDisplay?.slots.filter((s) => s.label === '回避（拳眼）')).toHaveLength(1);
+    kogaFighter.hooks!.onDodge!(kCtx, koga, kOpp, 'defender');
+    expect(kOpp.counters.kogaFlawStacks).toBe(1);
+    expect(kCtx.getStat(koga, 'atk', 'normal')).toBe(254);
 
-    // Ryuki: 杀意解放 triggers at HP <= 12 (+10 ATK, -5 perception) & lethal saves to 1 HP once
+    // 2. Ryuki: 杀意 triggers at HP <= 10 (+10 ATK, -10 perc) & etches opponent table slots to 罗刹螺旋
     const rEngine = new BattleEngine(ryukiFighter, adamFighter, 42);
     const rCtx = rEngine.getContext();
     const ryuki = rEngine.state.fighters.A;
+    const rOpp = rEngine.state.fighters.B;
     rCtx.dealDamage({
       attackerId: 'B',
       defenderId: 'A',
@@ -1086,64 +1093,67 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
       source: 'strike_skill',
       label: '重击测试',
     });
-    expect(ryuki.hp).toBe(11);
+    expect(ryuki.hp).toBe(10);
     expect(ryuki.flags.ryukiMurderousIntent).toBe(true);
-    expect(ryuki.baseAtk).toBe(275);
-    expect(ryuki.basePerception).toBe(10);
-    rCtx.dealDamage({
-      attackerId: 'B',
-      defenderId: 'A',
-      amount: 20,
-      source: 'strike_skill',
-      label: '致死测试',
-    });
-    expect(ryuki.hp).toBe(1);
-    expect(ryuki.flags.ryukiLethalSaved).toBe(true);
+    expect(ryuki.baseAtk).toBe(270);
+    expect(ryuki.basePerception).toBe(5);
+    rOpp.basePerception = -100;
+    ryukiFighter.skills.find((s) => s.id === 'ryuki_earth_crouching')!.execute(rCtx, ryuki, rOpp);
+    expect(ryuki.counters.ryukiEtchedSlots).toBe(1);
+    rCtx.resolveStrikeAttack(ryuki, rOpp);
+    const rTable = [...rEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
+    expect(rTable?.tableDisplay?.slots[1].label).toBe('罗刹螺旋');
 
-    // Jurota: 柔打结合 triggers at HP <= 14 (+8 ATK, +5 perception) & lethal saves to 3 HP with counter swing
+    // 3. Jurota: 2~5 -> 轻振, 6~9 -> 重振; 柔打结合 unlocks at HP <= 12; 无拍子起手 deals 4 (3+1 passive)
     const jEngine = new BattleEngine(jurotaFighter, adamFighter, 42);
     const jCtx = jEngine.getContext();
     const jurota = jEngine.state.fighters.A;
+    const jOpp = jEngine.state.fighters.B;
+    const jOppHpBefore = jOpp.hp;
+    jurotaFighter.skills.find((s) => s.id === 'jurota_no_tempo_start')!.execute(jCtx, jurota, jOpp);
+    expect(jOppHpBefore - jOpp.hp).toBe(4);
+    expect(jOpp.nextTurnAtkMod).toBe(-15);
+    jCtx.resolveStrikeAttack(jurota, jOpp);
+    const jTable = [...jEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
+    expect(jTable?.tableDisplay?.slots[1].label).toBe('轻振');
+    expect(jTable?.tableDisplay?.slots[5].label).toBe('重振');
     jCtx.dealDamage({
       attackerId: 'B',
       defenderId: 'A',
-      amount: 12,
+      amount: 13,
       source: 'strike_skill',
       label: '重击测试',
     });
-    expect(jurota.hp).toBe(13);
+    expect(jurota.hp).toBe(12);
     expect(jurota.flags.jurotaHybridMode).toBe(true);
-    expect(jurota.baseAtk).toBe(288);
-    expect(jurota.basePerception).toBe(25);
-    const adamHpBefore = jEngine.state.fighters.B.hp;
-    jCtx.dealDamage({
-      attackerId: 'B',
-      defenderId: 'A',
-      amount: 25,
-      source: 'strike_skill',
-      label: '致死测试',
-    });
-    expect(jurota.hp).toBe(1);
-    expect(jurota.flags.jurotaLethalSaved).toBe(true);
-    expect(jEngine.state.fighters.B.hp).toBeLessThan(adamHpBefore);
 
-    // Rolon: seen-skill bonus (+15) & lethal saves to 1 HP once
+    // 4. Rolon: 2d50 clash die, 关节消力 halves large/xlarge (ceil) and caps direct skills at 4
     const rolonEngine = new BattleEngine(rolonFighter, adamFighter, 42);
     const rolonCtx = rolonEngine.getContext();
     const rolon = rolonEngine.state.fighters.A;
-    expect(rolon.flags.senseFirstSeenBonus).toBe(true);
-    expect(rolon.counters.senseFirstSeenBonusAmount).toBe(15);
-    rolonCtx.dealDamage({
+    expect(rolon.def.combatDieCount).toBe(2);
+    expect(rolon.def.combatDieSides).toBe(50);
+    const rolonHpBefore = rolon.hp;
+    const capped = rolonCtx.dealDamage({
       attackerId: 'B',
       defenderId: 'A',
-      amount: 30,
+      amount: 10,
       source: 'strike_skill',
-      label: '致死测试',
+      label: '爆发测试',
     });
-    expect(rolon.hp).toBe(1);
-    expect(rolon.flags.rolonLethalSaved).toBe(true);
+    expect(capped).toBe(4);
+    expect(rolonHpBefore - rolon.hp).toBe(4);
+    const halvedLarge = rolonCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 3,
+      tier: 'large',
+      source: 'normal_strike',
+      label: '普通打击（大伤害）',
+    });
+    expect(halvedLarge).toBe(2); // ceil(3 / 2) = 2
 
-    // Fei: 神魔 triggers at HP <= 15 (+20 ATK, +10 perception)
+    // 5. Fei: 常态 -2 skill dmg, 神魔 triggers at HP <= 14 (+25 ATK, +10 perc, loses dodge)
     const feiEngine = new BattleEngine(feiFighter, adamFighter, 42);
     const feiCtx = feiEngine.getContext();
     const fei = feiEngine.state.fighters.A;
@@ -1154,40 +1164,30 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
       source: 'strike_skill',
       label: '重击测试',
     });
-    // 10 - 2 (操流卸力) = 8 -> HP 14 <= 15
+    // 10 - 2 (新派生二虎流) = 8 -> HP 14 <= 14
     expect(fei.hp).toBe(14);
     expect(fei.flags.feiDivineDemon).toBe(true);
-    expect(fei.baseAtk).toBe(295);
+    expect(fei.baseAtk).toBe(300);
     expect(fei.basePerception).toBe(30);
+    feiCtx.resolveStrikeAttack(feiEngine.state.fighters.B, fei);
+    const feiDefTable = [...feiEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
+    expect(feiDefTable?.tableDisplay?.slots[0].kind).toBe('small');
 
-    // Shen: starts with limiter (-15 ATK -> 265), releases at HP <= 15 (+20 -> 285), lethal saves to 2 HP
+    // 6. Shen: 自我限幅 caps effective ATK to min(285, opp+5), halves opp turnBonusAtk, immune to bleed, releases on HP<=13 or opp +30 ATK
     const shenEngine = new BattleEngine(shenFighter, adamFighter, 42);
     const shenCtx = shenEngine.getContext();
     const shen = shenEngine.state.fighters.A;
-    expect(shen.baseAtk).toBe(265);
+    const sOpp = shenEngine.state.fighters.B; // Adam baseAtk = 250 -> cap 255
     expect(shen.flags.shenLimiterActive).toBe(true);
-    shenCtx.dealDamage({
-      attackerId: 'B',
-      defenderId: 'A',
-      amount: 11,
-      source: 'strike_skill',
-      label: '重击测试',
-    });
-    // 11 - 1 (原理消力) = 10 -> HP 15 <= 15
-    expect(shen.hp).toBe(15);
+    expect(shenCtx.getStat(shen, 'atk', 'normal')).toBe(255);
+    shenCtx.applyBleed(shen, 3, sOpp);
+    expect(shen.bleedTurns).toBe(0);
+    shenCtx.addTurnBonusAtk(sOpp, 20, '测试增益');
+    expect(shenCtx.getStat(sOpp, 'atk', 'normal')).toBe(260); // 250 + floor(20/2) = 260
+    shenCtx.addTurnBonusAtk(sOpp, 15, '爆发增益'); // total 35 >= 30
+    shenFighter.hooks!.onPostSkillPhase!(shenCtx, shen, sOpp);
+    expect(shen.flags.shenLimiterActive).toBe(false);
     expect(shen.flags.shenSeriousMode).toBe(true);
-    expect(shen.baseAtk).toBe(285);
-    const breathing = shenFighter.skills.find((s) => s.id === 'shen_breathing')!;
-    breathing.execute(shenCtx, shen, shenEngine.state.fighters.B);
-    expect(shen.hp).toBe(19);
-    shenCtx.dealDamage({
-      attackerId: 'B',
-      defenderId: 'A',
-      amount: 30,
-      source: 'strike_skill',
-      label: '致死测试',
-    });
-    expect(shen.hp).toBe(2);
-    expect(shen.flags.shenLethalSaved).toBe(true);
+    expect(shenCtx.getStat(shen, 'atk', 'normal')).toBe(285);
   });
 });

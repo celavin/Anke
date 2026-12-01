@@ -26,8 +26,10 @@ export function formatFighterCardText(f: FighterDefinition): string {
   lines.push(`Hp：${f.maxHp}${f.startingArmor ? `（护甲 ${f.startingArmor}）` : ''}`);
   lines.push(`察觉：${f.basePerception}`);
   lines.push(`组技：${f.baseGrapple}`);
-  if (f.combatDieSides && f.combatDieSides !== 100) {
-    lines.push(`拼点骰：1d${f.combatDieSides}`);
+  const dieCount = f.combatDieCount ?? 1;
+  const dieSides = f.combatDieSides ?? 100;
+  if (dieCount !== 1 || dieSides !== 100) {
+    lines.push(`拼点骰：${dieCount}d${dieSides}`);
   }
 
   lines.push('');
@@ -45,8 +47,10 @@ export function formatFighterCardText(f: FighterDefinition): string {
     for (const s of activeSkills) {
       const tags: string[] = [];
       if (s.ct) tags.push(`CT${s.ct}`);
+      if (s.phase === 'post_buff') tags.push('后置反制');
       if (s.oncePerMatch) tags.push('一场限一次');
       if (s.unblockable) tags.push('无法被封锁/破解');
+      if (s.tagNote) tags.push(s.tagNote);
       const tagStr = tags.length > 0 ? `（${tags.join('，')}）` : '';
       lines.push(`【${s.name}】${s.flavor ? s.flavor : ''}`);
       lines.push(`${SKILL_CAT_TEXT[s.category]}${tagStr}`);

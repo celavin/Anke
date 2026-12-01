@@ -221,6 +221,13 @@ export class BattleEngine {
         items.push({ amount: fighter.turnBonusAtk - attributed, source: '回合ATK修正' });
       }
       current += fighter.turnBonusAtk;
+      if (fighter.turnBonusAtk > 0 && opp.flags.halveOpponentTurnBonusAtk) {
+        const reduced = fighter.turnBonusAtk - Math.floor(fighter.turnBonusAtk / 2);
+        if (reduced > 0) {
+          items.push({ amount: -reduced, source: '连接者的“原理”·卸除蛮力' });
+          current -= reduced;
+        }
+      }
     }
 
     if (fighter.def.hooks?.getEffectiveStat) {
@@ -437,6 +444,7 @@ export class BattleEngine {
     const defender = this.state.fighters[req.defenderId];
 
     if (
+      !req.unavoidable &&
       (req.source === 'strike_skill' || req.source === 'throw_skill') &&
       defender.def.hooks?.onDirectSkillIncoming?.(this.ctx, defender, attacker, req)
     ) {
@@ -795,6 +803,10 @@ export class BattleEngine {
   }
 
   private applyBleed(target: FighterState, turns: number, sourceAttacker?: FighterState): void {
+    if (target.flags.immuneToBleed) {
+      this.log('status', `${target.def.name} 免疫流血效果！`);
+      return;
+    }
     if (sourceAttacker && (sourceAttacker.counters.bleedDamagePerTick ?? 1) > 1) {
       target.counters.bleedDamagePerTick = Math.max(
         target.counters.bleedDamagePerTick ?? 1,
@@ -1462,8 +1474,18 @@ export class BattleEngine {
 
     const atkA = bdA.base + extrasA.reduce((s, x) => s + x.amount, 0);
     const atkB = bdB.base + extrasB.reduce((s, x) => s + x.amount, 0);
+    const dieCountA = a.def.combatDieCount ?? 1;
+    const dieCountB = b.def.combatDieCount ?? 1;
     const dieA = a.def.combatDieSides ?? 100;
     const dieB = b.def.combatDieSides ?? 100;
+    const dieLabelA = `${dieCountA}d${dieA}出目`;
+    const dieLabelB = `${dieCountB}d${dieB}出目`;
+    const maxRollB = dieCountB * dieB;
+    const rollDie = (count: number, sides: number): number => {
+      let sum = 0;
+      for (let i = 0; i < count; i++) sum += this.rng.d(sides);
+      return sum;
+    };
     const hasSpecialClash = Boolean(
       a.def.hooks?.onAfterClashRoll ||
         b.def.hooks?.onAfterClashRoll ||
@@ -1476,13 +1498,13 @@ export class BattleEngine {
     );
 
     for (let attempt = 0; attempt < 5; attempt++) {
-      let rollA = this.rng.d(dieA);
+      let rollA = rollDie(dieCountA, dieA);
       if (a.turnClashRollFloor) rollA = Math.max(rollA, a.turnClashRollFloor);
       const formulaAInit = buildSumFormula(
         bdA.base,
         bdA.baseSource,
         extrasA,
-        { roll: rollA, label: `1d${dieA}出目` },
+        { roll: rollA, label: dieLabelA },
         'ATK拼点总值',
       );
       let totalA = formulaAInit.result;
@@ -1510,7 +1532,7 @@ export class BattleEngine {
         return { winner: b, loser: a };
       }
 
-      if (totalA >= atkB + dieB && !hasSpecialClash) {
+      if (totalA >= atkB + maxRollB && !hasSpecialClash) {
         this.state.lastClashDiff = totalA - atkB;
         const clash: ClashDisplay = {
           winner: 'A',
@@ -1520,20 +1542,20 @@ export class BattleEngine {
         };
         this.log(
           'clash',
-          `${a.def.name} 的攻击【${formulaAInit.plainText}】≥ ${b.def.name} ATK+${dieB}，自动成功！`,
+          `${a.def.name} 的攻击【${formulaAInit.plainText}】≥ ${b.def.name} ATK+${maxRollB}，自动成功！`,
           {
             clash,
             segments: [
               { type: 'text', text: `${a.def.name} 的攻击【` },
               { type: 'formula', formula: formulaAInit },
-              { type: 'text', text: `】≥ ${b.def.name} ATK+${dieB}，自动成功！` },
+              { type: 'text', text: `】≥ ${b.def.name} ATK+${maxRollB}，自动成功！` },
             ],
           },
         );
         return { winner: a, loser: b };
       }
 
-      let rollB = this.rng.d(dieB);
+      let rollB = rollDie(dieCountB, dieB);
       if (b.turnClashRollFloor) rollB = Math.max(rollB, b.turnClashRollFloor);
       let totalB = atkB + rollB;
 
@@ -1562,8 +1584,8 @@ export class BattleEngine {
 
       if (predictWinnerSide) {
         const winnerSide: Side = predictWinnerSide;
-        const fA = buildSumFormula(bdA.base, bdA.baseSource, extrasA, { roll: rollA, label: `1d${dieA}出目` }, 'ATK拼点总值');
-        const fB = buildSumFormula(bdB.base, bdB.baseSource, extrasB, { roll: rollB, label: `1d${dieB}出目` }, 'ATK拼点总值');
+        const fA = buildSumFormula(bdA.base, bdA.baseSource, extrasA, { roll: rollA, label: dieLabelA }, 'ATK拼点总值');
+        const fB = buildSumFormula(bdB.base, bdB.baseSource, extrasB, { roll: rollB, label: dieLabelB }, 'ATK拼点总值');
         const clash: ClashDisplay = {
           winner: winnerSide,
           autoWinSide: winnerSide,
@@ -1589,12 +1611,16 @@ export class BattleEngine {
         const loser = winnerSide === 'A' ? b : a;
         const winTotal = winnerSide === 'A' ? totalA : totalB;
         const loseTotal = winnerSide === 'A' ? totalB : totalA;
+        const winRoll = winnerSide === 'A' ? rollA : rollB;
+        const loseRoll = winnerSide === 'A' ? rollB : rollA;
         winner.def.hooks?.onClashResolved?.(this.ctx, winner, loser, {
           won: true,
           selfTotal: winTotal,
           oppTotal: loseTotal,
           overflow: Math.max(0, winTotal - loseTotal),
           viaPredict: true,
+          selfRoll: winRoll,
+          oppRoll: loseRoll,
         });
         loser.def.hooks?.onClashResolved?.(this.ctx, loser, winner, {
           won: false,
@@ -1602,6 +1628,8 @@ export class BattleEngine {
           oppTotal: winTotal,
           overflow: 0,
           viaPredict: true,
+          selfRoll: loseRoll,
+          oppRoll: winRoll,
         });
         return { winner, loser };
       }
@@ -1642,8 +1670,8 @@ export class BattleEngine {
         continue;
       }
 
-      const fA = buildSumFormula(bdA.base, bdA.baseSource, clashExtrasA, { roll: rollA, label: `1d${dieA}出目` }, 'ATK拼点总值');
-      const fB = buildSumFormula(bdB.base, bdB.baseSource, clashExtrasB, { roll: rollB, label: `1d${dieB}出目` }, 'ATK拼点总值');
+      const fA = buildSumFormula(bdA.base, bdA.baseSource, clashExtrasA, { roll: rollA, label: dieLabelA }, 'ATK拼点总值');
+      const fB = buildSumFormula(bdB.base, bdB.baseSource, clashExtrasB, { roll: rollB, label: dieLabelB }, 'ATK拼点总值');
       this.state.lastClashDiff = Math.abs(totalA - totalB);
       const winnerSide: Side = totalA > totalB ? 'A' : 'B';
       const clash: ClashDisplay = {
@@ -1669,12 +1697,16 @@ export class BattleEngine {
       const loser = winnerSide === 'A' ? b : a;
       const winTotal = winnerSide === 'A' ? totalA : totalB;
       const loseTotal = winnerSide === 'A' ? totalB : totalA;
+      const winRoll = winnerSide === 'A' ? rollA : rollB;
+      const loseRoll = winnerSide === 'A' ? rollB : rollA;
       winner.def.hooks?.onClashResolved?.(this.ctx, winner, loser, {
         won: true,
         selfTotal: winTotal,
         oppTotal: loseTotal,
         overflow: Math.max(0, winTotal - loseTotal),
         viaPredict: false,
+        selfRoll: winRoll,
+        oppRoll: loseRoll,
       });
       loser.def.hooks?.onClashResolved?.(this.ctx, loser, winner, {
         won: false,
@@ -1682,6 +1714,8 @@ export class BattleEngine {
         oppTotal: winTotal,
         overflow: 0,
         viaPredict: false,
+        selfRoll: loseRoll,
+        oppRoll: winRoll,
       });
       return { winner, loser };
     }

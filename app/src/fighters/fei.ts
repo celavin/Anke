@@ -2,13 +2,14 @@ import type { CombatContext, FighterDefinition, FighterState } from '../engine/t
 
 function checkDivineDemon(ctx: CombatContext, self: FighterState): void {
   if (self.flags.feiDivineDemon) return;
-  if ((self.hp > 0 && self.hp <= 15) || ctx.state.turn >= 4) {
+  if ((self.hp > 0 && self.hp <= 14) || ctx.state.turn >= 5) {
     self.flags.feiDivineDemon = true;
-    self.baseAtk += 20;
+    self.counters.feiDivineDemonStartTurn = ctx.state.turn;
+    self.baseAtk += 25;
     self.basePerception += 10;
     ctx.log(
       'status',
-      `【神魔】开启！${self.def.name} 凭神与堕落鬼双重叠加：基础 ATK +20（当前 ${self.baseAtk}），基础察觉 +10（当前 ${self.basePerception}），普攻与主动攻击技伤害 +2！`,
+      `【神魔】开启！${self.def.name} 凭神与堕落鬼双重解放：基础 ATK +25（当前 ${self.baseAtk}），基础察觉 +10（当前 ${self.basePerception}），【虎之器·新派生二虎流】失效且失去受击回避，解锁【血弹】与【最大出力·神魔冲拳】！`,
     );
   }
 }
@@ -25,52 +26,72 @@ export const feiFighter: FighterDefinition = {
   passives: [
     {
       name: '虎之器·新派生二虎流',
-      flavor: '这才是真正的二虎流',
+      flavor: '老旧的二虎流，早就该淘汰了',
       description:
-        '受到打击系或投系技能伤害时减免 2 点；受击表 1 个大伤害视为回避；小伤害视为中伤害；中伤害获得 1 点护甲（上限 2 点，【神魔】下不触发）；大伤害 +2；特大伤害 +1 并顺势摔投追加 2 点投技伤害。',
+        '仅在未开启【神魔】的常态下生效：\n受到打击系与投系技能伤害 -2；自身受到的 1 个大伤害视为小伤害（卸力化劲）；\n自身造成中伤害时使对手下回合 ATK -10；造成特大伤害时顺势摔投追加 2 点投技伤害。',
     },
     {
       name: '神魔',
-      flavor: '凭神与堕落鬼，凌驾于常理之上',
+      flavor: '凭神与堕落鬼，凌驾于你们之上',
       description:
-        'HP ≤ 15 或第 4 回合开始时自动开启（持续至结束）：基础 ATK +20、基础察觉 +10，普攻与主动攻击技伤害 +2，解锁【血弹】与【最大出力·神魔冲拳】。代价：每回合初受到 2 点非致命真实自伤（若已为 1 HP 则改为基础 ATK 永久 -5）。',
+        '当前 HP ≤ 14 或第 5 回合开始时自动开启（持续至战斗结束）：\n开启后立即失效【虎之器·新派生二虎流】的全部效果，且自身受击表失去回避（第 1 格改为小伤害）；\n获得基础 ATK +25、基础察觉 +10，自身造成的普通打击伤害均视为大伤害 +2（掷出特大伤害时再额外 +2），并解锁【血弹】与【最大出力·神魔冲拳】。\n致命过载代价：开启【神魔】后，每回合开始时自身承受 2 点可致命真实自伤；自开启后的第 4 回合起，每回合开始时的可致命真实自伤递增为 3 点。',
     },
   ],
   skills: [
     {
-      id: 'fei_flashfire_ironbreaker',
-      name: '闪火·铁碎',
-      flavor: '这边？不对，在另一边',
+      id: 'fei_flashfire_flick',
+      name: '闪火·弹指',
+      flavor: '太慢了，跟静止了一样',
       category: 'strike',
       ct: 3,
       priority: 6,
       description:
-        '对手进行 1d100 察觉判定，若 ≥ 80 则释放失败；成功时本回合 ATK +15 并造成 3+1d3 点打击伤害；【神魔】状态下转为真实伤害。',
+        '对手进行 1d100 察觉判定，≥80 则释放失败。\n常态下：造成 2+1d3 点打击伤害，并使对手下回合 ATK -15。\n【神魔】状态下：转为造成 4+1d3 点真实伤害，并额外消耗自身 1 点可致命 HP。',
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
           opponent,
-          { id: 'fei_flashfire_ironbreaker', name: '闪火·铁碎', category: 'strike' },
+          { id: 'fei_flashfire_flick', name: '闪火·弹指', category: 'strike' },
           80,
           '>=',
         );
         if (perceived) return;
-        ctx.addTurnBonusAtk(self, 15, '闪火·铁碎');
-        const r = ctx.rng.d(3);
-        const raw = 3 + r;
         const dd = Boolean(self.flags.feiDivineDemon);
-        ctx.log(
-          'skill',
-          `${self.def.name} 施放【闪火·铁碎】！ATK +15，【3+1d3(${r})=${raw}】${dd ? '（神魔真伤）' : ''}`,
-        );
-        ctx.dealDamage({
-          attackerId: self.side,
-          defenderId: opponent.side,
-          amount: raw,
-          source: 'strike_skill',
-          isTrueDamage: dd,
-          label: '闪火·铁碎',
-        });
+        const r = ctx.rng.d(3);
+        if (dd) {
+          ctx.dealDamage({
+            attackerId: self.side,
+            defenderId: self.side,
+            amount: 1,
+            source: 'self',
+            isTrueDamage: true,
+            label: '闪火·弹指（神魔过载）',
+          });
+          if (ctx.state.finished) return;
+          const raw = 4 + r;
+          ctx.log('skill', `${self.def.name} 在【神魔】下施放【闪火·弹指】！【4+1d3(${r})=${raw}】真实伤害！`);
+          ctx.dealDamage({
+            attackerId: self.side,
+            defenderId: opponent.side,
+            amount: raw,
+            source: 'strike_skill',
+            isTrueDamage: true,
+            label: '闪火·弹指',
+          });
+        } else {
+          const raw = 2 + r;
+          ctx.log('skill', `${self.def.name} 施放【闪火·弹指】！【2+1d3(${r})=${raw}】打击伤害，使对手下回合 ATK -15！`);
+          const dealt = ctx.dealDamage({
+            attackerId: self.side,
+            defenderId: opponent.side,
+            amount: raw,
+            source: 'strike_skill',
+            label: '闪火·弹指',
+          });
+          if (dealt > 0 && !ctx.state.finished) {
+            ctx.addNextTurnAtkMod(opponent, -15, '闪火·弹指');
+          }
+        }
       },
     },
     {
@@ -80,8 +101,10 @@ export const feiFighter: FighterDefinition = {
       category: 'throw',
       ct: 4,
       priority: 6,
+      tagNote: '仅常态可用',
       description:
-        '对手进行 1d100 察觉判定，若 ≥ 75 则释放失败；成功时本回合拼点自动胜利，并对对手造成 2+1d4 点投技伤害。',
+        '对手进行 1d100 察觉判定，≥75 则释放失败。\n释放成功时本回合自身拼点自动胜利，并对对手造成 2+1d4 点投技伤害。',
+      canUse: (_ctx, self) => !self.flags.feiDivineDemon,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -107,26 +130,27 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_blood_bullets',
       name: '血弹',
-      flavor: '连鲜血也是武器',
+      flavor: '连血液也是子弹',
       category: 'strike',
-      ct: 4,
+      ct: 3,
       priority: 7,
+      tagNote: '仅【神魔】状态下可用',
       description:
-        '仅【神魔】状态下可用，免除对手察觉判定（必定命中）；消耗自身 1 点非致命 HP，造成 3+1d3 点真实伤害并使对手下回合 ATK -15。',
+        '免除对手察觉判定（必定命中）；主动消耗自身 2 点可致命 HP，对对手造成 4+1d3 点真实伤害，并使对手下回合 ATK -15。',
       canUse: (_ctx, self) => Boolean(self.flags.feiDivineDemon),
       execute: (ctx, self, opponent) => {
         ctx.dealDamage({
           attackerId: self.side,
           defenderId: self.side,
-          amount: 1,
+          amount: 2,
           source: 'self',
           isTrueDamage: true,
-          nonLethal: true,
           label: '血弹（鲜血消耗）',
         });
+        if (ctx.state.finished) return;
         const r = ctx.rng.d(3);
-        const raw = 3 + r;
-        ctx.log('skill', `${self.def.name} 甩出必中【血弹】！【3+1d3(${r})=${raw}】真实伤害，干扰视线使对手下回合 ATK -15！`);
+        const raw = 4 + r;
+        ctx.log('skill', `${self.def.name} 甩出必中【血弹】！【4+1d3(${r})=${raw}】真实伤害，使对手下回合 ATK -15！`);
         const dealt = ctx.dealDamage({
           attackerId: self.side,
           defenderId: opponent.side,
@@ -143,13 +167,15 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_max_output_divine_demon',
       name: '最大出力·神魔冲拳',
-      flavor: '燃烧生命，倾尽全力的一击！',
+      flavor: '给我看好了，这就是百分百的出力！！',
       category: 'strike',
-      ct: 7,
+      ct: 6,
       oncePerMatch: true,
+      unblockable: true,
       priority: 8,
+      tagNote: '仅【神魔】状态下可用',
       description:
-        '仅【神魔】状态下可用，一场限一次；对手察觉 ≥ 85 才释放失败；消耗自身 3 点非致命 HP，本回合 ATK +35，造成 7+1d4 点真实伤害并使对手抗异常察觉 ≤ 65 时眩晕。',
+        '无法被封锁；对手进行 1d100 察觉判定，≥85 才释放失败。\n主动消耗自身 4 点可致命 HP，本回合获得 +45 额外 ATK，对对手造成 8+1d4 点真实伤害，使对手抗异常察觉 ≤70 时陷入眩晕并附加一次标准肢体破坏。\n血管爆裂反噬：施放本技能后的下一回合结束时，若对手仍未倒下，飞王芳因心血管极限过载当场爆裂判负。',
       canUse: (_ctx, self) => Boolean(self.flags.feiDivineDemon),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -163,16 +189,17 @@ export const feiFighter: FighterDefinition = {
         ctx.dealDamage({
           attackerId: self.side,
           defenderId: self.side,
-          amount: 3,
+          amount: 4,
           source: 'self',
           isTrueDamage: true,
-          nonLethal: true,
           label: '最大出力（血管过载）',
         });
-        ctx.addTurnBonusAtk(self, 35, '最大出力·神魔冲拳');
+        if (ctx.state.finished) return;
+        self.counters.feiBurstDefeatTurn = ctx.state.turn + 1;
+        ctx.addTurnBonusAtk(self, 45, '最大出力·神魔冲拳');
         const r = ctx.rng.d(4);
-        const raw = 7 + r;
-        ctx.log('skill', `${self.def.name} 燃烧生命轰出【最大出力·神魔冲拳】！ATK +35，【7+1d4(${r})=${raw}】真实伤害！`);
+        const raw = 8 + r;
+        ctx.log('skill', `${self.def.name} 百分百出力轰出【最大出力·神魔冲拳】！ATK +45，【8+1d4(${r})=${raw}】真实伤害！`);
         const dealt = ctx.dealDamage({
           attackerId: self.side,
           defenderId: opponent.side,
@@ -183,9 +210,12 @@ export const feiFighter: FighterDefinition = {
         });
         if (dealt > 0 && !ctx.state.finished) {
           const check = ctx.rollPerceptionFor(opponent, 'anti_status');
-          if (check.total <= 65) {
-            ctx.log('status', `【最大出力·神魔冲拳】剧烈冲击：${opponent.def.name} 察觉【${check.total} ≤ 65】，陷入眩晕！`);
+          if (check.total <= 70) {
+            ctx.log('status', `【最大出力·神魔冲拳】剧烈冲击：${opponent.def.name} 察觉【${check.total} ≤ 70】，陷入眩晕！`);
             ctx.applyStun(opponent, 'skill');
+          }
+          if (!ctx.state.finished) {
+            ctx.applyLimbBreak(opponent, undefined, 'major');
           }
         }
       },
@@ -194,75 +224,79 @@ export const feiFighter: FighterDefinition = {
   hooks: {
     onTurnStart: (ctx, self) => {
       if (self.flags.feiDivineDemon) {
-        if (self.hp > 1) {
-          ctx.log('status', `【神魔】过载反噬：${self.def.name} 承受 2 点非致命真实自伤！`);
-          ctx.dealDamage({
-            attackerId: self.side,
-            defenderId: self.side,
-            amount: 2,
-            source: 'self',
-            isTrueDamage: true,
-            nonLethal: true,
-            label: '神魔过载自伤',
-          });
-        } else {
-          self.baseAtk = Math.max(1, self.baseAtk - 5);
-          ctx.log('status', `【神魔】血管濒临极限：${self.def.name} 基础 ATK 永久 -5（当前 ${self.baseAtk}）！`);
-        }
+        const elapsed = ctx.state.turn - (self.counters.feiDivineDemonStartTurn ?? ctx.state.turn);
+        const selfDmg = elapsed >= 4 ? 3 : 2;
+        ctx.log(
+          'status',
+          `【神魔】致命过载（第 ${elapsed} 回合）：${self.def.name} 承受 ${selfDmg} 点可致命真实自伤！`,
+        );
+        ctx.dealDamage({
+          attackerId: self.side,
+          defenderId: self.side,
+          amount: selfDmg,
+          source: 'self',
+          isTrueDamage: true,
+          label: '神魔过载自伤',
+        });
       } else {
         checkDivineDemon(ctx, self);
       }
     },
-    onModifyDamageTable: (_ctx, _self, _opp, slots, role) => {
+    onModifyDamageTable: (_ctx, self, _opp, slots, role) => {
       if (role === 'attacker') {
+        if (!self.flags.feiDivineDemon) return slots;
         return slots.map((s) =>
-          s.kind === 'small'
-            ? { ...s, kind: 'medium', label: '中伤害（新派二虎流）', modifiedBy: '虎之器·新派生二虎流' }
+          s.kind === 'small' || s.kind === 'medium'
+            ? { ...s, kind: 'large', label: '大伤害（神魔）', modifiedBy: '神魔' }
             : s,
         );
       }
       const updated = slots.map((s) => ({ ...s }));
-      const lgIdx = updated.findIndex((s) => s.kind === 'large');
-      if (lgIdx >= 0) {
-        updated[lgIdx] = { ...updated[lgIdx], kind: 'dodge', label: '回避（火天身法）', modifiedBy: '虎之器·新派生二虎流' };
+      if (self.flags.feiDivineDemon) {
+        if (updated[0] && updated[0].kind === 'dodge') {
+          updated[0] = { ...updated[0], kind: 'small', label: '小伤害（神魔过载）', modifiedBy: '神魔' };
+        }
+      } else {
+        const lgIdx = updated.findIndex((s) => s.kind === 'large');
+        if (lgIdx >= 0) {
+          updated[lgIdx] = {
+            ...updated[lgIdx],
+            kind: 'small',
+            label: '小伤害（卸力化劲）',
+            modifiedBy: '虎之器·新派生二虎流',
+          };
+        }
       }
       return updated;
     },
     onBeforeDamageApply: (_ctx, self, _opp, modCtx, role) => {
       if (role === 'defender') {
-        if (modCtx.request.source === 'strike_skill' || modCtx.request.source === 'throw_skill') {
-          modCtx.addReduction(2, '操流卸力');
+        if (
+          !self.flags.feiDivineDemon &&
+          (modCtx.request.source === 'strike_skill' || modCtx.request.source === 'throw_skill')
+        ) {
+          modCtx.addReduction(2, '虎之器·新派生二虎流');
         }
         return;
       }
-      if (modCtx.request.tier === 'large') {
-        modCtx.addBonus(2, '虎之器·新派生二虎流');
-      } else if (modCtx.request.tier === 'xlarge') {
-        modCtx.addBonus(1, '虎之器·新派生二虎流');
-      }
-      if (
-        self.flags.feiDivineDemon &&
-        (modCtx.request.source === 'normal_strike' ||
-          modCtx.request.source === 'strike_skill' ||
-          modCtx.request.source === 'throw_skill')
-      ) {
-        modCtx.addBonus(2, '神魔·极致爆发');
+      if (self.flags.feiDivineDemon && modCtx.request.source === 'normal_strike') {
+        modCtx.addBonus(2, '神魔');
+        if (modCtx.request.tier === 'xlarge') {
+          modCtx.addBonus(2, '神魔·特大强化');
+        }
       }
     },
     onDamageTierResolved: (ctx, self, opponent, tier, _dealt, role) => {
-      if (role !== 'attacker' || ctx.state.finished) return;
-      if (tier === 'medium' && !self.flags.feiDivineDemon) {
-        if (self.armor < 2) {
-          self.armor += 1;
-          ctx.log('status', `【金刚型·不坏】${self.def.name} 获得 1 点护甲（当前 ${self.armor}）！`);
-        }
+      if (role !== 'attacker' || self.flags.feiDivineDemon || ctx.state.finished) return;
+      if (tier === 'medium') {
+        ctx.addNextTurnAtkMod(opponent, -10, '虎之器·新派生二虎流');
       } else if (tier === 'xlarge') {
-        ctx.log('skill', `【操流摔投】顺势追击，对 ${opponent.def.name} 造成 2 点投技伤害！`);
+        ctx.log('skill', `【虎之器·新派生二虎流】顺势摔投追击，对 ${opponent.def.name} 造成 2 点投技伤害！`);
         ctx.dealDamage({
           attackerId: self.side,
           defenderId: opponent.side,
           amount: 2,
-          source: 'other',
+          source: 'throw_skill',
           label: '操流摔投',
         });
       }
@@ -270,6 +304,15 @@ export const feiFighter: FighterDefinition = {
     onAfterDamageApply: (ctx, self, _opp, _finalDamage, _req, role) => {
       if (role === 'defender' && !ctx.state.finished) {
         checkDivineDemon(ctx, self);
+      }
+    },
+    onTurnEnd: (ctx, self, opponent) => {
+      if (
+        self.counters.feiBurstDefeatTurn !== undefined &&
+        ctx.state.turn >= self.counters.feiBurstDefeatTurn &&
+        !ctx.state.finished
+      ) {
+        ctx.forceWin(opponent.side, `${self.def.name} 因心血管极限过载当场爆裂`);
       }
     },
   },
