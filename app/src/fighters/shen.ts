@@ -53,7 +53,7 @@ export const shenFighter: FighterDefinition = {
     },
     {
       name: '千年一息',
-      flavor: '不过是把呼吸放慢了一点',
+      flavor: '以近乎停滞的呼吸，维系超越常理的肉体',
       description:
         '自身免疫流血与非面部肢体破坏，且眩晕解除阈值不因 HP 降低而提高（固定为 35）。\n自身受到的 1 个中伤害视为小伤害。\n本场首次 HP 降至 ≤ 12 时，恢复 5 点 HP、获得 2 点护甲并解除自身眩晕。',
     },
@@ -62,7 +62,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_plain_palm',
       name: '素掌',
-      flavor: '没必要想那么多，伸手就够了。',
+      flavor: '没有架势，也没有死角。',
       category: 'strike',
       ct: 3,
       priority: 7,
@@ -102,7 +102,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_redirect_throw',
       name: '引落',
-      flavor: '太用力了，这样反而站不稳。',
+      flavor: '力量越强，失去重心时便越致命',
       category: 'throw',
       phase: 'post_buff',
       ct: 4,
@@ -144,7 +144,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_piercing_palm',
       name: '贯掌',
-      flavor: '再怎么防，力道还是会透进去的。',
+      flavor: '穿透一切防御的极致发力',
       category: 'strike',
       ct: 6,
       oncePerMatch: true,
@@ -182,7 +182,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_light_brush',
       name: '轻拂',
-      flavor: '只是稍微偏了一点角度。',
+      flavor: '轻描淡写的重创',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·受击表替换',
