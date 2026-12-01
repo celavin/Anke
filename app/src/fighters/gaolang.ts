@@ -23,9 +23,15 @@ export const gaolangFighter: FighterDefinition = {
         '自身造成小伤害后追加一次普通打击；自身造成中伤害后，使对手下回合 ATK 降低本回合双方拼点差值；自身造成大伤害时进行 1d2 判定：掷出 1 时使对手眩晕，掷出 2 时本次伤害 +2；自身造成特大伤害时本次伤害 +1，且对手下回合无法使用技能。',
     },
     {
-      name: '自傲 / 新式泰拳',
+      name: '自傲',
+      flavor: '平庸者，不配战斗',
+      description: '在 HP ≤ 8 前，不会解放【加奥朗流新式泰拳】。',
+    },
+    {
+      name: '加奥朗流新式泰拳',
+      flavor: '不是越古越强，而是新式的改良',
       description:
-        '自身 HP ≤ 8 时解放【加奥朗流新式泰拳】：解锁【肘击切割】与【关节侧踢】，自身普通打击与打击技能伤害均 +1，且【无呼吸连打】即使对手闪避骰高于自身攻击骰也会造成两者差值的伤害。',
+        '解锁【肘击切割】与【关节侧踢】，自身普通打击与打击技能伤害均 +1，且【无呼吸连打】即使对手闪避骰高于自身攻击骰也会造成两者差值的伤害。',
     },
   ],
   skills: [
@@ -137,6 +143,7 @@ export const gaolangFighter: FighterDefinition = {
     {
       id: 'gaolang_elbow_cut',
       name: '肘击切割',
+      flavor: '现在，踏入生死的领域',
       category: 'strike',
       oncePerMatch: true,
       priority: 8,
@@ -169,6 +176,7 @@ export const gaolangFighter: FighterDefinition = {
     {
       id: 'gaolang_joint_side_kick',
       name: '关节侧踢',
+      flavor: '局势逆转！！',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·HP≤8落后≤10',

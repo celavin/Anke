@@ -54,7 +54,7 @@ export const ohmaFighter: FighterDefinition = {
     },
     {
       name: '二虎流·王马',
-      flavor: '你的武学……有着二虎流的影子',
+      flavor: '谢谢你，二虎',
       description:
         '金刚：对手本回合获得额外 ATK 时，自身获得（对手额外 ATK - 10，最低 0）点本回合额外 ATK，且本回合自身受伤 -1；极·抱骨：肢体破坏伤害减半且免疫直接败北；水天：对手 HP ≤ 14 时，对手回避自身攻击改为发动【水天型组技】；极·水镜：反制对手组技；操流：自身受到对手打击系或投系技能伤害时减免（1+1d3）点；极·傀儡：每场首次濒死时自身 HP 锁定为 1 并续战 1 回合（下回合开始判负）；火天：自身受到的 1 个大伤害视为回避，且释放可升级技能时自身察觉判定 ≥ 50 则升级；极·缩地：回避本场首次受到的打击系技能，且本场首次释放可升级技能必定升级。',
     },
@@ -67,6 +67,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_advance',
       name: '二虎流奥义·凭神',
+      flavor: '加快血液的流动',
       category: 'status',
       phase: 'status',
       oncePerMatch: true,
@@ -85,7 +86,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_ironbreaker',
       name: '金刚型·铁碎',
-      flavor: '顾名思义，就像用钢铁砸碎你的对手',
+      flavor: '铁碎，可不是名词啊。',
       category: 'strike',
       ct: 3,
       priority: 4,
@@ -101,7 +102,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_willow',
       name: '操流型·柳',
-      flavor: '借力打力',
+      flavor: '果然还是柳适合我',
       category: 'throw',
       ct: 4,
       priority: 5,
@@ -128,6 +129,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_bind_pisces',
       name: '水天型·捻切地藏',
+      flavor: '反折，关节锁',
       category: 'grapple',
       phase: 'status',
       ct: 6,
@@ -162,6 +164,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_stardrop',
       name: '操流型·星落',
+      flavor: '哼，这我也做得到。',
       category: 'throw',
       ct: 7,
       priority: 6,
@@ -191,6 +194,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_water_sky',
       name: '水天型组技',
+      flavor: '让对手感受如同溺水般的恐惧',
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技 / 对手HP≤14回避替换',
@@ -201,6 +205,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_indestructible',
       name: '金刚型·不坏',
+      flavor: '挡住了！',
       category: 'status',
       passiveOnly: true,
       triggerLabel: '被动触发·每回合首次受击前',
@@ -229,6 +234,7 @@ export const ohmaFighter: FighterDefinition = {
     {
       id: 'ohma_demonsbane',
       name: '二虎流奥义·鬼鏖',
+      flavor: '抱歉…… 二虎。',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动反击（一场1次）',

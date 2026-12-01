@@ -52,6 +52,7 @@ export const chibaFighter: FighterDefinition = {
     {
       id: 'chiba_perfect_act',
       name: '完美演绎·随机模仿',
+      flavor: '杂七杂八的技能，够用了。应该吧？',
       category: 'status',
       ct: 1,
       unblockable: true,

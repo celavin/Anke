@@ -68,6 +68,7 @@ export const hanafusaFighter: FighterDefinition = {
     {
       id: 'hanafusa_lethal_stab',
       name: '绝刺 / 绝刺·剑',
+      flavor: '问题在如何绕到背后',
       category: 'strike',
       ct: 5,
       priority: 7,

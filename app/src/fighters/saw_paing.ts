@@ -13,10 +13,12 @@ export const sawPaingFighter: FighterDefinition = {
   passives: [
     {
       name: '咆哮的斗魂',
+      flavor: '啊啊啊啊啊啊啊啊啊啊啊啊啊！！！！！！！！！！',
       description: '自身受到的所有伤害 -1；自身受到对手打击系或投系技能攻击后（含护甲吸收）获得 1 点护甲；自身造成的小伤害 +1。',
     },
     {
       name: '缅甸里卫·萨帕因',
+      flavor: '超级狂热！！！！！！！！！！！！！',
       description:
         '开场拥有 2 点护甲；自身免疫头部肢体破坏与敌方造成的眩晕；自身受到的小伤害、中伤害、大伤害均视为特大伤害；对手攻击被自身护甲吸收时，对手下回合 ATK -5；自身造成的大伤害视为特大伤害，造成的中伤害视为小伤害。',
     },
@@ -25,6 +27,7 @@ export const sawPaingFighter: FighterDefinition = {
     {
       id: 'saw_paing_front_kick',
       name: '快速前踢！',
+      flavor: '就很快！！！！',
       category: 'strike',
       ct: 3,
       priority: 5,
@@ -47,6 +50,7 @@ export const sawPaingFighter: FighterDefinition = {
     {
       id: 'saw_paing_flying_knee',
       name: '飞膝踢击！',
+      flavor: '超级厉害！！！！',
       category: 'strike',
       ct: 5,
       priority: 6,
@@ -60,6 +64,7 @@ export const sawPaingFighter: FighterDefinition = {
     {
       id: 'saw_paing_burma',
       name: '缅甸的铁槌！',
+      flavor: '超级绝招！！！！！！！',
       category: 'strike',
       ct: 7,
       unblockable: true,
@@ -97,6 +102,7 @@ export const sawPaingFighter: FighterDefinition = {
     {
       id: 'saw_paing_elbow',
       name: '抵抗性肘击！',
+      flavor: '别逼我哦！！！！',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '首次受组技影响时触发（一场1次）',
