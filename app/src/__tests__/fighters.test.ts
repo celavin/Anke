@@ -1173,21 +1173,44 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     const feiDefTable = [...feiEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
     expect(feiDefTable?.tableDisplay?.slots[0].kind).toBe('small');
 
-    // 6. Shen: 自我限幅 caps effective ATK to min(285, opp+5), halves opp turnBonusAtk, immune to bleed, releases on HP<=13 or opp +30 ATK
+    // 6. Shen: 连接者的“原理” (halves opp turnBonusAtk, mitigates >=3 dmg incl. true dmg, overtakes clash <=15, table mods) & 千年一息 (bleed/non-face limb immune, HP<=12 heals 5 + 2 armor + clears stun)
     const shenEngine = new BattleEngine(shenFighter, adamFighter, 42);
     const shenCtx = shenEngine.getContext();
     const shen = shenEngine.state.fighters.A;
-    const sOpp = shenEngine.state.fighters.B; // Adam baseAtk = 250 -> cap 255
-    expect(shen.flags.shenLimiterActive).toBe(true);
-    expect(shenCtx.getStat(shen, 'atk', 'normal')).toBe(255);
+    const sOpp = shenEngine.state.fighters.B;
+    expect(shen.baseAtk).toBe(287);
+    expect(shen.maxHp).toBe(26);
     shenCtx.applyBleed(shen, 3, sOpp);
     expect(shen.bleedTurns).toBe(0);
     shenCtx.addTurnBonusAtk(sOpp, 20, '测试增益');
     expect(shenCtx.getStat(sOpp, 'atk', 'normal')).toBe(260); // 250 + floor(20/2) = 260
-    shenCtx.addTurnBonusAtk(sOpp, 15, '爆发增益'); // total 35 >= 30
-    shenFighter.hooks!.onPostSkillPhase!(shenCtx, shen, sOpp);
-    expect(shen.flags.shenLimiterActive).toBe(false);
-    expect(shen.flags.shenSeriousMode).toBe(true);
-    expect(shenCtx.getStat(shen, 'atk', 'normal')).toBe(285);
+    const clashMod = shenFighter.hooks!.onAfterClashRoll!(shenCtx, shen, sOpp, 300, 315);
+    expect(clashMod?.selfBonus).toBe(16);
+    const trueDealt = shenCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 5,
+      source: 'strike_skill',
+      isTrueDamage: true,
+      label: '真伤卸力测试',
+    });
+    expect(trueDealt).toBe(4); // 5 - 1 (连接者的“原理”·卸力)
+    shen.stunned = true;
+    shenCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 11,
+      source: 'strike_skill',
+      isTrueDamage: true,
+      label: '触发千年一息测试',
+    });
+    // 26 - 4 - (11 - 1) = 12 <= 12 -> 千年一息 heals 5 (->17), +2 armor, clears stun
+    expect(shen.flags.shenBreathRecovered).toBe(true);
+    expect(shen.hp).toBe(17);
+    expect(shen.armor).toBe(2);
+    expect(shen.stunned).toBe(false);
+    shenCtx.resolveStrikeAttack(shen, sOpp);
+    const shenAtkTable = [...shenEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
+    expect(shenAtkTable?.tableDisplay?.slots.filter((s) => s.label === '技能【轻拂】')).toHaveLength(2);
   });
 });

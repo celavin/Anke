@@ -57,7 +57,7 @@ export interface MatchRecap {
 }
 
 const CLUTCH_RE =
-  /复活|锁1血|锁 1 血|锁 \d+ HP|锁定 \d+ HP|免疫致死|免死|完全恢复|续命|鬼鏖|世界斩击|无量空处|伏魔御厨子|凭神|神魔|降魔|柔打结合|自我限幅解除|杀意解放|因陀罗/;
+  /复活|锁1血|锁 1 血|锁 \d+ HP|锁定 \d+ HP|免疫致死|免死|完全恢复|续命|鬼鏖|世界斩击|无量空处|伏魔御厨子|凭神|神魔|降魔|柔打结合|千年一息|杀意解放|因陀罗/;
 
 function extractBracketTag(text: string): string | null {
   const m = text.match(/【([^】]+)】/);

@@ -77,6 +77,8 @@ function getSafeguardItems(fighter: FighterState): Array<{ label: string; availa
     items.push({ label: '首次破组技', available: !fighter.flags.nezuBrokeFirstGrapple });
   } else if (id === 'saw_paing') {
     items.push({ label: '抵抗性肘击', available: !fighter.flags.sawPaingElbowUsed });
+  } else if (id === 'shen') {
+    items.push({ label: '千年一息调息', available: !fighter.flags.shenBreathRecovered });
   } else if (id === 'sukuna') {
     items.push({ label: '受肉完全恢复', available: !fighter.flags.sukunaIncarnationUsed });
   } else if (id === 'ryuki') {
