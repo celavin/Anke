@@ -1,0 +1,263 @@
+import type { CombatContext, FighterDefinition, FighterState, GrappleSpec } from '../engine/types';
+
+function createKanohGrapple(): GrappleSpec {
+  return {
+    id: 'kanoh_formless_grapple',
+    name: '综合组技',
+    duration: 5,
+    escapeThreshold: 70,
+    damagePerTurn: 2,
+    atkPenaltyPerTurn: 3,
+    onFinish: (ctx: CombatContext, controller: FighterState, victim: FighterState) => {
+      ctx.dealDamage({
+        attackerId: controller.side,
+        defenderId: victim.side,
+        amount: 8,
+        source: 'grapple_finish',
+        label: '综合组技（终结）',
+      });
+      if (!ctx.state.finished) {
+        victim.baseAtk = Math.max(1, victim.baseAtk - 10);
+        ctx.log('grapple', `【综合组技】终结，${victim.def.name} 基础 ATK -10（当前 ${victim.baseAtk}）！`);
+      }
+    },
+  };
+}
+
+export const kanohFighter: FighterDefinition = {
+  id: 'kanoh',
+  name: '加纳 咢',
+  title: '第五代灭堂之牙',
+  style: 'hybrid',
+  baseAtk: 280,
+  maxHp: 30, // 26 (+4)
+  basePerception: 20,
+  baseGrapple: 60,
+  passives: [
+    {
+      name: '第五代灭堂之牙',
+      flavor: '最强之牙',
+      description:
+        '最大 HP +4；自身造成的所有伤害 +1，受到的所有伤害 -1；当前 HP ≥ 16 时，每次受击前获得 1 点护甲；首次陷入眩晕时直接解除；首次即将受到致命伤害前获得 3 点护甲；每次因对手组技降低 ATK 时，自身基础 ATK +2；受到打击或投技技能伤害时，伤害额外 -1 并在受击后获得 1 点护甲。',
+    },
+    {
+      name: '无形',
+      flavor: '心理创伤',
+      description:
+        '自身造成的小伤害视为释放【复合流打击】（造成 2+1d2 点打击伤害），中伤害视为释放【综合组技】，大伤害视为释放【投摔】（造成 1+1d4 点投技伤害）；自身造成的特大伤害 +1，并使对手进行察觉判定，若 < 65 则陷入眩晕；自身受到打击或投技技能伤害 3 回合后，自身基础 ATK +3（首次适应时额外使自身对技能察觉 +10）。',
+    },
+  ],
+  defaultGrapple: () => createKanohGrapple(),
+  customGrapples: {
+    kanoh_formless_grapple: () => createKanohGrapple(),
+  },
+  skills: [
+    {
+      id: 'kanoh_distortion',
+      name: '扭曲·无形',
+      flavor: '动真格',
+      category: 'status',
+      phase: 'status',
+      ct: 6,
+      priority: 5,
+      description: '自身获得 2 点护甲，本回合额外 ATK +40，且本回合自身造成的所有伤害 +1。',
+      execute: (ctx, self) => {
+        self.armor += 2;
+        ctx.addTurnBonusAtk(self, 40, '扭曲·无形');
+        self.flags.distortionBuffThisTurn = true;
+        ctx.log('skill', `【扭曲·无形】动真格！护甲 +2，本回合额外 ATK +40，所有伤害 +1！`);
+      },
+    },
+    {
+      id: 'kanoh_tailor_made',
+      name: '量身定制·无形',
+      category: 'status',
+      phase: 'main',
+      oncePerMatch: true,
+      priority: 9,
+      description: '一场限一次，第 10 回合起可用：随机封锁对手一个非被动技能，自身基础 ATK +20，并对对手造成 3+1d6 点打击伤害。',
+      canUse: (ctx) => ctx.state.turn >= 10,
+      execute: (ctx, self, opponent) => {
+        const sealable = opponent.def.skills.filter(
+          (s) => !s.passiveOnly && !opponent.sealedSkillIds.includes(s.id),
+        );
+        if (sealable.length > 0) {
+          const picked = sealable[ctx.rng.d(sealable.length) - 1];
+          opponent.sealedSkillIds.push(picked.id);
+          ctx.log('skill', `【量身定制·无形】彻底破解并封印了 ${opponent.def.name} 的【${picked.name}】！`);
+        }
+        self.baseAtk += 20;
+        const dmg = 3 + ctx.rng.d(6);
+        ctx.log('skill', `${self.def.name} 基础 ATK +20（${self.baseAtk}），量身反击造成 ${dmg} 点伤害！`);
+        ctx.dealDamage({
+          attackerId: self.side,
+          defenderId: opponent.side,
+          amount: dmg,
+          source: 'strike_skill',
+          label: '量身定制·无形',
+        });
+      },
+    },
+    {
+      id: 'kanoh_hybrid_strike',
+      name: '复合流打击',
+      flavor: '下一招是？什么！',
+      category: 'strike',
+      passiveOnly: true,
+      triggerLabel: '判定触发·小伤害',
+      description: '受【无形】影响，自身攻击判定表中的小伤害格替换为【复合流打击】，对对手造成 2+1d2 点打击伤害。',
+      execute: () => {},
+    },
+    {
+      id: 'kanoh_formless_grapple',
+      name: '综合组技',
+      category: 'grapple',
+      passiveOnly: true,
+      triggerLabel: '组技 / 中伤害触发',
+      description:
+        '自身打出中伤害或发动默认组技时进入（持续 5 回合，对手挣脱阈值 70）：每回合对对手造成 2 点伤害并使其基础 ATK -3；完整终结时对对手造成 8 点伤害并使其基础 ATK -10。',
+      execute: () => {},
+    },
+    {
+      id: 'kanoh_throw',
+      name: '投摔',
+      flavor: '专门对付大块头',
+      category: 'throw',
+      passiveOnly: true,
+      triggerLabel: '判定触发·大伤害',
+      description: '受【无形】影响，自身攻击判定表中的大伤害格替换为【投摔】，对对手造成 1+1d4 点投技伤害。',
+      execute: () => {},
+    },
+  ],
+  hooks: {
+    onBattleStart: (_ctx, self) => {
+      self.flags.autoCleanseFirstStun = true;
+    },
+    onTurnStart: (_ctx, self) => {
+      self.flags.distortionBuffThisTurn = false;
+    },
+    onModifyDamageTable: (_ctx, _self, _opp, slots, role) => {
+      if (role !== 'attacker') return slots;
+      return slots.map((s) => {
+        if (s.kind === 'small') {
+          return {
+            ...s,
+            kind: 'custom_skill',
+            label: '复合流打击',
+            customId: 'kanoh_hybrid_strike',
+            modifiedBy: '无形',
+          };
+        }
+        if (s.kind === 'medium') {
+          return {
+            ...s,
+            kind: 'custom_grapple',
+            label: '综合组技',
+            customId: 'kanoh_formless_grapple',
+            modifiedBy: '无形',
+          };
+        }
+        if (s.kind === 'large') {
+          return {
+            ...s,
+            kind: 'custom_skill',
+            label: '投摔',
+            customId: 'kanoh_throw',
+            modifiedBy: '无形',
+          };
+        }
+        return s;
+      });
+    },
+    onCustomSlotTriggered: (ctx, self, opponent, customId) => {
+      if (customId === 'kanoh_hybrid_strike') {
+        const dmg = 2 + ctx.rng.d(2);
+        ctx.log('skill', `【复合流打击】命中，造成 ${dmg} 点打击伤害！`);
+        ctx.dealDamage({
+          attackerId: self.side,
+          defenderId: opponent.side,
+          amount: dmg,
+          source: 'strike_skill',
+          label: '复合流打击',
+        });
+      } else if (customId === 'kanoh_throw') {
+        const dmg = 1 + ctx.rng.d(4);
+        ctx.log('skill', `【投摔】命中，造成 ${dmg} 点投技伤害！`);
+        ctx.dealDamage({
+          attackerId: self.side,
+          defenderId: opponent.side,
+          amount: dmg,
+          source: 'throw_skill',
+          label: '投摔',
+        });
+      }
+    },
+    onBeforeLethalDamage: (ctx, self) => {
+      if (!self.flags.kanohPreLethalArmorUsed) {
+        self.flags.kanohPreLethalArmorUsed = true;
+        self.armor += 3;
+        ctx.log('status', `【第五代灭堂之牙】致命危机前获得 +3 护甲（当前 ${self.armor}）！`);
+      }
+    },
+    onGrappleAtkReduced: (ctx, self) => {
+      self.baseAtk += 2;
+      ctx.log('info', `【第五代灭堂之牙】在绞技中适应，基础 ATK +2（当前 ${self.baseAtk}）`);
+    },
+    onBeforeDamageApply: (_ctx, self, _opp, modCtx, role) => {
+      if (role === 'attacker') {
+        modCtx.addBonus(1, '第五代灭堂之牙·全伤加成');
+        if (self.flags.distortionBuffThisTurn) {
+          modCtx.addBonus(1, '扭曲·无形');
+        }
+        if (modCtx.request.tier === 'xlarge') {
+          modCtx.addBonus(1, '无形·特大加伤');
+        }
+      }
+      if (role === 'defender') {
+        if (self.hp >= 16) {
+          self.armor += 1;
+        }
+        modCtx.addReduction(1, '第五代灭堂之牙·全伤减免');
+        if (modCtx.request.source === 'strike_skill' || modCtx.request.source === 'throw_skill') {
+          modCtx.addReduction(1, '第五代灭堂之牙·技能减免');
+        }
+      }
+    },
+    onAfterDamageApply: (ctx, self, _opp, _dmg, req, role) => {
+      if (
+        role === 'defender' &&
+        (req.source === 'strike_skill' || req.source === 'throw_skill')
+      ) {
+        self.armor += 1;
+        if (!self.flags.kanohAdaptedPerc) {
+          self.flags.kanohAdaptedPerc = true;
+          self.scheduledEffects.push({
+            triggerTurn: ctx.state.turn + 3,
+            label: `【无形】适应对手技能，${self.def.name} 基础 ATK +3，对技能察觉 +10`,
+            apply: () => {
+              self.baseAtk += 3;
+              self.counters.skillPerceptionBonus = (self.counters.skillPerceptionBonus ?? 0) + 10;
+            },
+          });
+        } else {
+          self.scheduledEffects.push({
+            triggerTurn: ctx.state.turn + 3,
+            label: `【无形】适应对手技能，${self.def.name} 基础 ATK +3`,
+            apply: () => {
+              self.baseAtk += 3;
+            },
+          });
+        }
+      }
+    },
+    onDamageTierResolved: (ctx, _self, opponent, tier, _dealt, role) => {
+      if (role === 'attacker' && tier === 'xlarge') {
+        const check = ctx.rollPerceptionFor(opponent, 'anti_status');
+        ctx.log('info', `【无形】特大伤害眩晕判定：${opponent.def.name} 察觉【${check.total}】`);
+        if (check.total < 65) {
+          ctx.applyStun(opponent, 'strike');
+        }
+      }
+    },
+  },
+};

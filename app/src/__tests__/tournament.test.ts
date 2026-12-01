@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BattleEngine,
+  CANONICAL_KAT_32_IDS,
+  createDoubleElim8,
+  createTournamentBracket,
+  drawTournamentStateless,
+  getCurrentActiveRoundIndex,
+  getReadyDoubleElimMatchIds,
+  getTournamentMatchDetailStateless,
+  listPresetFighters,
+  shuffleWithSeed,
+  simulateDoubleElimAll,
+  simulateTournamentAll,
+  simulateTournamentMatch,
+  simulateTournamentRound,
+  simulateTournamentStateless,
+} from '../engine';
+import { FIGHTER_MAP, STARTER_FIGHTERS } from '../fighters';
+
+describe('Tournament engine & bracket simulation', () => {
+  it('defines canonical 32-fighter KAT pool with zero duplicates and 6 excluded fighters', () => {
+    expect(CANONICAL_KAT_32_IDS).toHaveLength(32);
+    expect(new Set(CANONICAL_KAT_32_IDS).size).toBe(32);
+    for (const id of CANONICAL_KAT_32_IDS) {
+      expect(FIGHTER_MAP[id]).toBeDefined();
+    }
+    const excluded = STARTER_FIGHTERS.filter((f) => !CANONICAL_KAT_32_IDS.includes(f.id)).map(
+      (f) => f.id,
+    );
+    expect(excluded.sort()).toEqual([
+      'fei',
+      'gojo',
+      'jurota',
+      'kanoh_martial',
+      'kanoh_wu',
+      'koga',
+      'niko',
+      'rolon',
+      'ryuki',
+      'shen',
+      'sukuna',
+      'yumigahama',
+    ]);
+  });
+
+  it('builds deterministic brackets for sizes 4, 8, 16, and 32', () => {
+    for (const size of [4, 8, 16, 32] as const) {
+      const pool = CANONICAL_KAT_32_IDS.slice(0, size);
+      const b1 = createTournamentBracket(pool, size, 'seed-alpha');
+      const b2 = createTournamentBracket(pool, size, 'seed-alpha');
+      const b3 = createTournamentBracket(pool, size, 'seed-beta');
+
+      expect(b1.rounds).toHaveLength(Math.log2(size));
+      expect(b1.rounds[0]).toHaveLength(size / 2);
+      expect(b1.rounds[0].every((m) => m.status === 'ready')).toBe(true);
+      expect(b1.rounds.slice(1).every((r) => r.every((m) => m.status === 'pending'))).toBe(true);
+      expect(b1.rounds[0].map((m) => [m.fighterAId, m.fighterBId])).toEqual(
+        b2.rounds[0].map((m) => [m.fighterAId, m.fighterBId]),
+      );
+
+      if (size >= 8) {
+        expect(b1.rounds[0].map((m) => [m.fighterAId, m.fighterBId])).not.toEqual(
+          b3.rounds[0].map((m) => [m.fighterAId, m.fighterBId]),
+        );
+      }
+    }
+
+    expect(() => createTournamentBracket(CANONICAL_KAT_32_IDS.slice(0, 7), 8, 'x')).toThrow();
+    expect(shuffleWithSeed(['a', 'b', 'c', 'd'], 'same')).toEqual(
+      shuffleWithSeed(['a', 'b', 'c', 'd'], 'same'),
+    );
+  });
+
+  it('supports canonical unshuffled order and advances winners across rounds cleanly', () => {
+    let bracket = createTournamentBracket(CANONICAL_KAT_32_IDS.slice(0, 8), 8, 'order-test', {
+      shuffle: false,
+    });
+    expect(bracket.rounds[0][0].fighterAId).toBe('adam');
+    expect(bracket.rounds[0][0].fighterBId).toBe('wakatsuki');
+
+    bracket = simulateTournamentMatch(bracket, 0, 0, FIGHTER_MAP);
+    bracket = simulateTournamentMatch(bracket, 0, 1, FIGHTER_MAP);
+
+    const m0 = bracket.rounds[0][0];
+    const m1 = bracket.rounds[0][1];
+    expect(m0.status).toBe('finished');
+    expect(m1.status).toBe('finished');
+    expect(bracket.rounds[1][0].fighterAId).toBe(m0.winnerId);
+    expect(bracket.rounds[1][0].fighterBId).toBe(m1.winnerId);
+    expect(bracket.rounds[1][0].status).toBe('ready');
+
+    expect(getCurrentActiveRoundIndex(bracket)).toBe(0);
+    bracket = simulateTournamentRound(bracket, 0, FIGHTER_MAP);
+    expect(getCurrentActiveRoundIndex(bracket)).toBe(1);
+  });
+
+  it('completes full 4/8/16/32 tournaments and deterministically replays every match detail', () => {
+    for (const size of [4, 8, 16, 32] as const) {
+      const pool = CANONICAL_KAT_32_IDS.slice(0, size);
+      const initial = createTournamentBracket(pool, size, `kat-${size}-run`);
+      const done = simulateTournamentAll(initial, FIGHTER_MAP);
+
+      expect(done.championId).toBeTruthy();
+      expect(FIGHTER_MAP[done.championId!]).toBeDefined();
+      expect(getCurrentActiveRoundIndex(done)).toBe(-1);
+
+      for (const round of done.rounds) {
+        for (const m of round) {
+          expect(m.status).toBe('finished');
+          expect(m.winnerId).toBeTruthy();
+          const replay = new BattleEngine(
+            FIGHTER_MAP[m.fighterAId!],
+            FIGHTER_MAP[m.fighterBId!],
+            m.seed,
+          ).runFullBattle(60);
+          expect(replay.turn).toBe(m.turns);
+          if (!m.wasDrawTiebreak) {
+            const expectedWinnerId = replay.winner === 'A' ? m.fighterAId : m.fighterBId;
+            expect(expectedWinnerId).toBe(m.winnerId);
+          }
+        }
+      }
+    }
+  });
+
+  it('stateless tournament API supports kat32 & dynamic kengan presets with deterministic draw/simulate/match', () => {
+    const kenganList = listPresetFighters('kengan', STARTER_FIGHTERS, FIGHTER_MAP);
+    expect(kenganList.count).toBe(40);
+    expect(kenganList.fighters.some((f) => f.id === 'gojo' || f.id === 'kanoh_wu')).toBe(false);
+
+    const tweaked = listPresetFighters('kengan', STARTER_FIGHTERS, FIGHTER_MAP, {
+      exclude: ['申武龙', 'koga'],
+      include: ['五条悟'],
+    });
+    expect(tweaked.count).toBe(39);
+    expect(tweaked.fighters.some((f) => f.id === 'shen' || f.id === 'koga')).toBe(false);
+    expect(tweaked.fighters.some((f) => f.id === 'gojo')).toBe(true);
+
+    const draw1 = drawTournamentStateless({ preset: 'kengan', seed: 'api-s1' }, STARTER_FIGHTERS, FIGHTER_MAP);
+    const draw2 = drawTournamentStateless({ preset: 'kengan', seed: 'api-s1' }, STARTER_FIGHTERS, FIGHTER_MAP);
+    expect(draw1).toEqual(draw2);
+    expect(draw1.r1).toHaveLength(16);
+
+    const r1 = simulateTournamentStateless(
+      { preset: 'kengan', seed: 'api-s1', upToRound: 1 },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect(r1.completedRounds).toBe(1);
+    expect(r1.champion).toBeNull();
+    expect(r1.rounds).toHaveLength(2);
+
+    const full = simulateTournamentStateless(
+      { preset: 'kat32', seed: 'api-s2' },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect(full.champion).toBeTruthy();
+
+    const summary = getTournamentMatchDetailStateless(
+      { preset: 'kat32', seed: 'api-s2', matchId: 'R1-M1', detail: 'summary' },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect('winner' in summary && summary.winner).toBe(full.rounds[0].matches[0].w);
+
+    const turns = getTournamentMatchDetailStateless(
+      { preset: 'kat32', seed: 'api-s2', matchId: 'R1-M1', detail: 'turns' },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect('turns' in turns && Array.isArray(turns.turns) && turns.turns.length).toBeGreaterThan(0);
+  });
+
+  it('8-player double elimination routes WB/LB/GF cleanly and determines podium', () => {
+    const eightIds = ['kuroki', 'ohma', 'kanoh', 'gaolang', 'jurota', 'rolon', 'fei', 'shen'];
+    const init = createDoubleElim8(eightIds, 'de-seed-1');
+    expect(getReadyDoubleElimMatchIds(init)).toEqual([
+      'WB-R1-M1',
+      'WB-R1-M2',
+      'WB-R1-M3',
+      'WB-R1-M4',
+    ]);
+
+    const done = simulateDoubleElimAll(init, FIGHTER_MAP);
+    expect(done.championId).toBeTruthy();
+    expect(done.runnerUpId).toBeTruthy();
+    expect(done.thirdPlaceId).toBeTruthy();
+    expect(new Set([done.championId, done.runnerUpId, done.thirdPlaceId]).size).toBe(3);
+    expect(getReadyDoubleElimMatchIds(done)).toHaveLength(0);
+    // Either GF-R was played (finished) or skipped when WB champ won GF-M1
+    const gfr = done.matches['GF-R'];
+    expect(gfr.status === 'finished' || gfr.skipped === true).toBe(true);
+  });
+});

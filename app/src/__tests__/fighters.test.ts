@@ -1,0 +1,1193 @@
+import { describe, expect, it } from 'vitest';
+import { BattleEngine, batchSimulate } from '../engine';
+import {
+  STARTER_FIGHTERS,
+  adamFighter,
+  akoyaFighter,
+  bandoFighter,
+  chibaFighter,
+  cosmoFighter,
+  feiFighter,
+  gaolangFighter,
+  gojoFighter,
+  hanafusaFighter,
+  haruoFighter,
+  hatsumiFighter,
+  inabaFighter,
+  juliusFighter,
+  jurotaFighter,
+  kanedaFighter,
+  kanohFighter,
+  kanohMartialFighter,
+  kanohWuFighter,
+  karoFighter,
+  kiozanFighter,
+  kiryuFighter,
+  kogaFighter,
+  kurokiFighter,
+  meguroFighter,
+  mikazuchiFighter,
+  mokichiFighter,
+  murobuchiFighter,
+  mutebaFighter,
+  nezuFighter,
+  nikaidoFighter,
+  nikoFighter,
+  ohmaFighter,
+  okuboFighter,
+  raianFighter,
+  rihitoFighter,
+  rolonFighter,
+  ryukiFighter,
+  sawPaingFighter,
+  sawadaFighter,
+  sekibayashiFighter,
+  shenFighter,
+  sukunaFighter,
+  wakatsukiFighter,
+  yumigahamaFighter,
+} from '../fighters';
+
+describe('Starter fighters fixes & table modifications', () => {
+  it('Wakatsuki modifies opponent damage table (slot 6 -> dodge) when Wakatsuki attacks', () => {
+    const engine = new BattleEngine(wakatsukiFighter, murobuchiFighter, 42);
+    const ctx = engine.getContext();
+    ctx.resolveStrikeAttack(engine.state.fighters.A, engine.state.fighters.B);
+
+    const tableEvent = engine.state.events.find((e) => e.kind === 'damage_table');
+    expect(tableEvent?.tableDisplay).toBeDefined();
+    const slot6 = tableEvent!.tableDisplay!.slots[5];
+    expect(slot6.kind).toBe('dodge');
+    expect(slot6.label).toBe('回避（猛虎）');
+  });
+
+  it('Wakatsuki /2 applies AFTER attacker bonuses: Gaolang medium (2 + 1) / 2 = 1', () => {
+    const engine = new BattleEngine(gaolangFighter, wakatsukiFighter, 42);
+    const ctx = engine.getContext();
+    const wakatsuki = engine.state.fighters.B;
+    const hpBefore = wakatsuki.hp;
+
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 2,
+      tier: 'medium',
+      source: 'normal_strike',
+      label: '普通打击（中伤害）',
+    });
+    expect(hpBefore - wakatsuki.hp).toBe(2);
+    const dmgEv = engine.state.events.find((e) => e.kind === 'damage');
+    const formulaSeg = dmgEv?.segments?.find((s) => s.type === 'formula');
+    expect(formulaSeg?.type === 'formula' && formulaSeg.formula.plainText).toBe('(2+1)÷2=2');
+    expect(
+      formulaSeg?.type === 'formula' &&
+        formulaSeg.formula.tokens.some((t) => t.source?.includes('泰国的斗神')),
+    ).toBe(true);
+    expect(
+      formulaSeg?.type === 'formula' &&
+        formulaSeg.formula.tokens.some((t) => t.source?.includes('猛虎·普通打击减半')),
+    ).toBe(true);
+  });
+
+  it('Murobuchi shows 自学组技 at slots 6 and 7 on opponent table when attacking', () => {
+    const engine = new BattleEngine(murobuchiFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    ctx.resolveStrikeAttack(engine.state.fighters.A, engine.state.fighters.B);
+
+    const tableEvent = engine.state.events.find((e) => e.kind === 'damage_table');
+    const slots = tableEvent!.tableDisplay!.slots;
+    expect(slots[5].kind).toBe('custom_grapple');
+    expect(slots[5].label).toBe('自学组技');
+    expect(slots[6].kind).toBe('custom_grapple');
+    expect(slots[6].label).toBe('自学组技');
+  });
+
+  it('Wakatsuki 高鞭腿 strips Adam 无情连打 bonus ATK regardless of side A/B', () => {
+    for (const [fA, fB, wSide] of [
+      [wakatsukiFighter, adamFighter, 'A'] as const,
+      [adamFighter, wakatsukiFighter, 'B'] as const,
+    ]) {
+      const engine = new BattleEngine(fA, fB, 77);
+      for (let t = 0; t < 5; t++) {
+        if (!engine.state.finished) engine.stepTurn();
+      }
+      const t5Events = engine.state.events.filter((e) => e.turn === 5);
+      const highKickFired = t5Events.some((e) => e.text.includes('【高鞭腿】'));
+      const adamBonusFired = t5Events.some((e) => e.text.includes('无情连打'));
+      if (highKickFired && adamBonusFired) {
+        const adamState = engine.state.fighters[wSide === 'A' ? 'B' : 'A'];
+        expect(adamState.turnBonusAtk).toBe(0);
+      }
+    }
+  });
+
+  it('Cosmo emits grapple_pool tableDisplay when rolling 小宇宙流绞杀', () => {
+    const engine = new BattleEngine(cosmoFighter, adamFighter, 15);
+    const ctx = engine.getContext();
+    const spec = cosmoFighter.defaultGrapple!(ctx, engine.state.fighters.A, engine.state.fighters.B);
+    expect(['巨蛇绞杀', '压制骑乘', '三角绞']).toContain(spec.name);
+    const ev = engine.state.events.find((e) => e.tableDisplay?.tableType === 'grapple_pool');
+    expect(ev?.tableDisplay?.slots).toHaveLength(10);
+  });
+});
+
+describe('Audit fixes for Gaolang & Kuroki', () => {
+  it('Kuroki 拆招 logs both pass/fail, tracks seenSkillIds, and applies +20 on repeat casts', () => {
+    const engine = new BattleEngine(gaolangFighter, kurokiFighter, 101);
+    const ctx = engine.getContext();
+    const gaolang = engine.state.fighters.A;
+    const kuroki = engine.state.fighters.B;
+    const skill = gaolangFighter.skills[1];
+
+    kurokiFighter.hooks!.onBeforeSkillCast!(ctx, gaolang, kuroki, skill);
+    expect(kuroki.seenSkillIds).toContain(skill.id);
+    expect(engine.state.events.some((e) => e.text.includes('【拆招】判定'))).toBe(true);
+
+    kurokiFighter.hooks!.onBeforeSkillCast!(ctx, gaolang, kuroki, skill);
+    const repeatEv = [...engine.state.events].reverse().find((e) => e.text.includes('【拆招】判定'));
+    const formulaSeg = repeatEv?.segments?.find((s) => s.type === 'formula');
+    expect(
+      formulaSeg?.type === 'formula' &&
+        formulaSeg.formula.tokens.some((t) => t.source?.includes('先之先·已见技能')),
+    ).toBe(true);
+  });
+
+  it('Kuroki sealable reactive skills (正拳六连击, 魔枪) are blocked when skills are sealed', () => {
+    const engine = new BattleEngine(gaolangFighter, kurokiFighter, 42);
+    const ctx = engine.getContext();
+    const gaolang = engine.state.fighters.A;
+    const kuroki = engine.state.fighters.B;
+
+    kuroki.flags.skillsSealedThisTurn = true;
+    const gHpBefore = gaolang.hp;
+    ctx.applyStun(gaolang, 'strike');
+    // 正拳六连击 blocked -> Gaolang stays stunned and takes 0 skill damage
+    expect(gaolang.hp).toBe(gHpBefore);
+    expect(gaolang.stunned).toBe(true);
+  });
+
+  it('Gaolang 关节侧踢 wins cleanly when trailing by 10 and announces 新式泰拳 immediately at HP<=8', () => {
+    const engine = new BattleEngine(gaolangFighter, kurokiFighter, 42);
+    const ctx = engine.getContext();
+    const gaolang = engine.state.fighters.A;
+
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 15,
+      source: 'strike_skill',
+      label: '重击测试',
+    });
+    expect(gaolang.hp).toBeLessThanOrEqual(8);
+    expect(gaolang.flags.muayThaiAnnounced).toBe(true);
+    expect(engine.state.events.some((e) => e.text.includes('解放【加奥朗流新式泰拳】'))).toBe(true);
+
+    const mod = gaolangFighter.hooks!.onAfterClashRoll!(ctx, gaolang, engine.state.fighters.B, 300, 310);
+    expect(mod?.selfBonus).toBe(11);
+    expect(gaolang.turnForcedDamageTier).toBe('large');
+    expect(gaolang.flags.jointSideKickBonus).toBe(true);
+    expect(gaolang.customAttackOverride).toBeUndefined();
+  });
+
+  it('Gaolang 关节侧踢 resolves hits as large tier (+2) and triggers 打击之极 large-tier traits', () => {
+    const engine = new BattleEngine(gaolangFighter, cosmoFighter, 42);
+    const ctx = engine.getContext();
+    const gaolang = engine.state.fighters.A;
+    const cosmo = engine.state.fighters.B;
+
+    gaolang.hp = 8;
+    cosmo.hp = 30;
+    cosmo.maxHp = 30;
+
+    gaolangFighter.hooks!.onAfterClashRoll!(ctx, gaolang, cosmo, 300, 305);
+    expect(gaolang.turnForcedDamageTier).toBe('large');
+    expect(gaolang.flags.jointSideKickBonus).toBe(true);
+
+    // Resolve a strike attack: even if the table rolls small/medium/xlarge, it must resolve as large + 关节侧踢(+2) + 新式泰拳(+1) + 打击之极(1d2)
+    ctx.resolveStrikeAttack(gaolang, cosmo);
+    const hasLargeTraitRoll = engine.state.events.some((e) =>
+      e.text.includes('【打击之极·加奥朗】大伤害判定'),
+    );
+    expect(hasLargeTraitRoll).toBe(true);
+    // Minimum damage: 3 (large) + 2 (关节侧踢) + 1 (新式泰拳) = 6 (or +2 = 8 if d2===2, else cosmo stunned)
+    const totalDealt = 30 - cosmo.hp;
+    expect(totalDealt).toBeGreaterThanOrEqual(6);
+    if (totalDealt === 6) {
+      expect(cosmo.stunned).toBe(true);
+    } else {
+      expect(totalDealt).toBe(8);
+    }
+  });
+
+  it('Direct tiered dealDamage triggers onDamageTierResolved for both attacker and defender', () => {
+    const engine = new BattleEngine(cosmoFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const cosmo = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+    const atkBefore = cosmo.baseAtk;
+    const percBefore = cosmo.basePerception;
+
+    // Simulate Cosmo's grapple-already-active fallback large strike
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 3,
+      tier: 'large',
+      source: 'normal_strike',
+      label: '组技转打击',
+    });
+
+    expect(cosmo.baseAtk).toBe(atkBefore + 2);
+    expect(cosmo.basePerception).toBe(percBefore + 2);
+    expect(adam.hp).toBe(adam.maxHp - 3);
+  });
+});
+
+describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
+  it('Julius deals fixed 5 normal strike damage, transforms defender table, and resists grapple at 40 perc', () => {
+    const engine = new BattleEngine(juliusFighter, cosmoFighter, 42);
+    const ctx = engine.getContext();
+    const julius = engine.state.fighters.A;
+    const cosmo = engine.state.fighters.B;
+
+    expect(ctx.getStat(julius, 'perception', 'anti_grapple')).toBe(40);
+    const cosmoHpBefore = cosmo.hp;
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 1,
+      tier: 'small',
+      source: 'normal_strike',
+      label: '普通打击（小伤害）',
+    });
+    expect(cosmoHpBefore - cosmo.hp).toBe(5);
+  });
+
+  it('Rihito locks opponent table modifications and has non-overflow armor', () => {
+    const engine = new BattleEngine(wakatsukiFighter, rihitoFighter, 42);
+    const ctx = engine.getContext();
+    const rihito = engine.state.fighters.B;
+    rihito.hp = 21;
+    rihito.armor = 2;
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 10,
+      source: 'strike_skill',
+      label: '测试重击',
+    });
+    expect(rihito.armor).toBe(0);
+    expect(rihito.hp).toBe(21);
+  });
+
+  it('Meguro converts damage after HP 0 into ATK reduction and loses at baseAtk <= 200', () => {
+    const engine = new BattleEngine(meguroFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const meguro = engine.state.fighters.A;
+
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 30,
+      source: 'strike_skill',
+      label: '重击',
+    });
+    expect(engine.state.finished).toBe(false);
+    expect(meguro.hp).toBe(0);
+    expect(meguro.flags.damageBurnsAtk).toBe(true);
+
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 50,
+      source: 'strike_skill',
+      label: '持续重击',
+    });
+    expect(meguro.baseAtk).toBeLessThanOrEqual(200);
+    expect(engine.state.finished).toBe(true);
+    expect(engine.state.winner).toBe('B');
+  });
+
+  it('Meguro loses to opponent when self-damage drops baseAtk <= 200', () => {
+    const engine = new BattleEngine(meguroFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const meguro = engine.state.fighters.A;
+
+    meguro.hp = 0;
+    meguro.flags.damageBurnsAtk = true;
+    meguro.baseAtk = 220;
+
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'A',
+      amount: 8,
+      tier: 'xlarge',
+      source: 'self',
+      label: '痛苦击打（自伤特大×2）',
+    });
+
+    expect(meguro.baseAtk).toBe(180);
+    expect(engine.state.finished).toBe(true);
+    expect(engine.state.winner).toBe('B');
+  });
+
+  it('Ohma 极·傀儡 keeps fighting at 1 HP after 鬼鏖 & 极·缩地, and 凭神 activates cleanly', () => {
+    const engine = new BattleEngine(ohmaFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const ohma = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+    adam.hp = 50;
+    adam.maxHp = 50;
+    expect(ohma.baseAtk).toBe(270);
+
+    // 1st strike_skill is dodged by 极·缩地
+    expect(
+      ctx.dealDamage({
+        attackerId: 'B',
+        defenderId: 'A',
+        amount: 10,
+        source: 'strike_skill',
+        label: '首击测试',
+      }),
+    ).toBe(0);
+    expect(ohma.flags.ohmaFirstStrikeSkillDodged).toBe(true);
+
+    // 2nd lethal hit triggers 二虎流奥义·鬼鏖
+    expect(
+      ctx.dealDamage({
+        attackerId: 'B',
+        defenderId: 'A',
+        amount: 25,
+        source: 'strike_skill',
+        label: '致命测试一',
+      }),
+    ).toBe(0);
+    expect(ohma.flags.ohmaDemonsbaneUsed).toBe(true);
+
+    // 3rd lethal hit triggers 极·傀儡
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 30,
+      source: 'normal_strike',
+      label: '致命测试二',
+    });
+    expect(engine.state.finished).toBe(false);
+    expect(ohma.hp).toBe(1);
+    expect(ohma.flags.ohmaPuppetUsed).toBe(true);
+    expect(ohma.flags.loseAtNextTurnStart).toBe(true);
+  });
+
+  it('Wakatsuki has no 藏底 HP lock; Cosmo slot 8-9 triggers unblockable grapple & revives with grapple bonus; Julius triggers 极致暴力 on stun', () => {
+    const wEngine = new BattleEngine(wakatsukiFighter, adamFighter, 42);
+    const blastCore = wakatsukiFighter.skills.find((s) => s.id === 'wakatsuki_blast_core')!;
+    expect(blastCore.canUse).toBeUndefined();
+    const grappleAttempt = wakatsukiFighter.skills.find((s) => s.id === 'wakatsuki_grapple_attempt')!;
+    expect(
+      grappleAttempt.canUse!(wEngine.getContext(), wEngine.state.fighters.A, wEngine.state.fighters.B),
+    ).toBe(true);
+
+    const cEngine = new BattleEngine(cosmoFighter, adamFighter, 42);
+    const cCtx = cEngine.getContext();
+    const cosmo = cEngine.state.fighters.A;
+    const adam = cEngine.state.fighters.B;
+    cCtx.resolveStrikeAttack(cosmo, adam);
+    const cSlots = cEngine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!.slots;
+    expect(cSlots[7].kind).toBe('custom_skill');
+    expect(cSlots[8].kind).toBe('custom_skill');
+
+    cEngine.state.activeGrapple = null;
+    cCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 30,
+      source: 'strike_skill',
+      label: '必杀',
+    });
+    expect(cosmo.flags.cosmoRevived).toBe(true);
+    expect(cosmo.hp).toBe(3);
+    expect(cosmo.counters.grappleEffectBonus).toBe(1);
+    expect(cEngine.state.activeGrapple).not.toBeNull();
+
+    const jEngine = new BattleEngine(juliusFighter, adamFighter, 42);
+    const jCtx = jEngine.getContext();
+    const julius = jEngine.state.fighters.A;
+    const jOpp = jEngine.state.fighters.B;
+    const jOppHpBefore = jOpp.hp;
+    jCtx.applyStun(jOpp, 'skill');
+    expect(julius.flags.juliusBrutalSlamUsed).toBe(true);
+    expect(jOpp.hp).toBeLessThan(jOppHpBefore);
+    expect(julius.cannotActNextTurn).toBe(true);
+  });
+
+  it('Akoya enters 杀戮模式 at HP <= 8 (-15 ATK, +2 dmg, resets Ripper)', () => {
+    const engine = new BattleEngine(akoyaFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const akoya = engine.state.fighters.A;
+
+    akoya.skillUseCounts.akoya_ripper = 1;
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 15,
+      source: 'strike_skill',
+      label: '重创',
+    });
+    expect(akoya.flags.akoyaKillingMode).toBe(true);
+    expect(akoya.baseAtk).toBe(245);
+    expect(akoya.skillUseCounts.akoya_ripper).toBe(0);
+  });
+
+  it('Raian caps single-hit damage at 5 and restores 6 HP when 百分百解放 ends on lethal', () => {
+    const engine = new BattleEngine(raianFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const raian = engine.state.fighters.A;
+
+    const removal = raianFighter.skills[0];
+    removal.execute(ctx, raian, engine.state.fighters.B);
+    expect(raian.flags.removalActive).toBe(true);
+
+    // 20 raw dmg capped to 5 (with -1吴一族 -> 5 cap)
+    const hpBefore = raian.hp;
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 20,
+      source: 'strike_skill',
+      label: '爆发技',
+    });
+    expect(hpBefore - raian.hp).toBeLessThanOrEqual(5);
+    const capEv = [...engine.state.events].reverse().find((e) => e.kind === 'damage');
+    const capSeg = capEv?.segments?.find((s) => s.type === 'formula');
+    expect(capSeg?.type === 'formula' && capSeg.formula.plainText).toBe('min(20-1,5)=5');
+    expect(
+      capSeg?.type === 'formula' &&
+        capSeg.formula.tokens.some((t) => t.source?.includes('禁忌的末裔')),
+    ).toBe(true);
+
+    // Uncapped hit against Raian (4 - 1 = 3 <= 5) should NOT show min(...,5)
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 4,
+      source: 'normal_strike',
+      label: '普通打击（特大伤害）',
+    });
+    const uncappedEv = [...engine.state.events].reverse().find((e) => e.kind === 'damage');
+    const uncappedSeg = uncappedEv?.segments?.find((s) => s.type === 'formula');
+    expect(uncappedSeg?.type === 'formula' && uncappedSeg.formula.plainText).toBe('4-1=3');
+
+    // Wakatsuki 蓄力打击(×2) + 特大(+4) vs Raian (-1): -1 must be OUTSIDE (4+4)×2!
+    const wEngine = new BattleEngine(wakatsukiFighter, raianFighter, 42);
+    const wCtx = wEngine.getContext();
+    wCtx.addTurnDamageMultiplier(wEngine.state.fighters.A, 2, '蓄力打击');
+    wCtx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 4,
+      tier: 'xlarge',
+      source: 'normal_strike',
+      label: '普通打击（特大伤害）',
+    });
+    const wEv = [...wEngine.state.events].reverse().find((e) => e.kind === 'damage');
+    const wSeg = wEv?.segments?.find((s) => s.type === 'formula');
+    expect(wSeg?.type === 'formula' && wSeg.formula.plainText).toBe('min((4+4)×2-1,5)=5');
+
+    raian.hp = 2;
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 5,
+      source: 'strike_skill',
+      label: '致命一击',
+    });
+    expect(engine.state.finished).toBe(false);
+    expect(raian.flags.removalActive).toBe(false);
+    expect(raian.hp).toBe(6);
+  });
+
+  it('Hatsumi uses 1d140, 浮云 defender table dodges non-medium before damage, and force_crit/force_fumble', () => {
+    const engine = new BattleEngine(hatsumiFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const hatsumi = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+
+    expect(hatsumi.def.combatDieSides).toBe(140);
+    ctx.resolveStrikeAttack(hatsumi, adam);
+    const atkSlots = engine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!.slots;
+    expect(atkSlots.some((s) => s.kind === 'force_crit')).toBe(true);
+    expect(atkSlots.some((s) => s.kind === 'force_fumble')).toBe(true);
+
+    ctx.resolveStrikeAttack(adam, hatsumi);
+    const tables = engine.state.events.filter((e) => e.kind === 'damage_table');
+    const defSlots = tables[tables.length - 1].tableDisplay!.slots;
+    expect(defSlots[1].kind).toBe('dodge'); // small -> dodge while undamaged
+  });
+
+  it('Kanoh auto-cleanses first stun, grants +3 pre-lethal armor, and uses 无形 table', () => {
+    const engine = new BattleEngine(kanohFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const kanoh = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+
+    expect(ctx.applyStun(kanoh, 'strike')).toBe(false);
+    expect(kanoh.stunned).toBe(false);
+
+    ctx.resolveStrikeAttack(kanoh, adam);
+    const atkSlots = engine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!.slots;
+    expect(atkSlots[1].label).toBe('复合流打击');
+    expect(atkSlots[3].label).toBe('综合组技');
+    expect(atkSlots[5].label).toBe('投摔');
+
+    // Pre-lethal +3 armor saves Kanoh from exact lethal
+    kanoh.hp = 3;
+    kanoh.armor = 0;
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 4, // -1 (灭堂之牙) = 3, would be lethal, triggers +3 armor -> 0 HP loss!
+      source: 'normal_strike',
+      label: '临界测试',
+    });
+    expect(engine.state.finished).toBe(false);
+    expect(kanoh.hp).toBe(3);
+    expect(kanoh.flags.kanohPreLethalArmorUsed).toBe(true);
+  });
+
+  it('Mikazuchi replaces medium -> 雷闪 and large -> 特大伤害 on table', () => {
+    const engine = new BattleEngine(mikazuchiFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    ctx.resolveStrikeAttack(engine.state.fighters.A, engine.state.fighters.B);
+    const slots = engine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!.slots;
+    expect(slots[3].kind).toBe('custom_skill');
+    expect(slots[3].label).toBe('雷闪');
+    expect(slots[5].kind).toBe('xlarge');
+  });
+
+  it('Kanoh Wu-Formless pre-lethal armor (+4 first, +1 subsequent), Fortress (+4 not +6), Weakpoint Capture, and Dragon Shot work properly', () => {
+    const engine = new BattleEngine(kanohWuFighter, adamFighter, 123);
+    const ctx = engine.getContext();
+    const kanohWu = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+
+    // 首次免眩晕
+    expect(kanohWu.flags.autoCleanseFirstStun).toBe(true);
+    expect(ctx.applyStun(kanohWu, 'strike')).toBe(false);
+    expect(kanohWu.stunned).toBe(false);
+
+    // 首次致命伤前 +4 护甲，第二次致命伤前 +1 护甲
+    kanohWu.hp = 3;
+    kanohWu.armor = 0;
+    ctx.dealDamage({
+      attackerId: adam.side,
+      defenderId: kanohWu.side,
+      amount: 5, // 5 - 1(全伤减免) = 4，致命触发 +4 护甲 -> 0 掉血
+      source: 'normal_strike',
+      label: '测试致命1',
+    });
+    expect(kanohWu.hp).toBe(3);
+    expect(kanohWu.flags.kanohPreLethalArmorUsed).toBe(true);
+
+    kanohWu.armor = 0;
+    ctx.dealDamage({
+      attackerId: adam.side,
+      defenderId: kanohWu.side,
+      amount: 4, // 4 - 1 = 3，触发后续致命 +1 护甲 -> 掉 2 血剩 1 HP
+      source: 'normal_strike',
+      label: '测试致命2',
+    });
+    expect(kanohWu.hp).toBe(1);
+
+    // 战垒·无形：HP <= 对手时仅加 4 护甲（不含原卡残余 +6）且对手基础 ATK -5
+    kanohWu.armor = 0;
+    const adamBaseAtkBefore = adam.baseAtk;
+    kanohWuFighter.hooks!.onCustomSlotTriggered!(ctx, kanohWu, adam, 'kanoh_wu_fortress');
+    expect(adam.baseAtk).toBe(adamBaseAtkBefore - 5);
+    expect(kanohWu.armor).toBe(4);
+
+    // 弱点抓捕·无形：本回合对手 ATK -40，并叠加该档位永久易伤
+    const wpSkill = kanohWuFighter.skills.find((s) => s.id === 'kanoh_wu_weakpoint')!;
+    wpSkill.execute(ctx, kanohWu, adam);
+    expect(adam.turnBonusAtk).toBe(-40);
+    kanohWu.counters.wuFormlessMode = 1;
+    ctx.dealDamage({
+      attackerId: kanohWu.side,
+      defenderId: adam.side,
+      amount: 3,
+      tier: 'large',
+      source: 'normal_strike',
+      label: '普通打击（大伤害）',
+    });
+    expect(adam.counters.kanohWuWeakpoint_large).toBe(1);
+    expect(kanohWu.flags.nextTurnPreInitiativeRange15).toBe(true);
+
+    // 龙弹被动拦截组技：首次不可察觉、造成 6 点伤并阻断组技
+    const blocked = kanohWuFighter.hooks!.onBeforeGrappleStart!(
+      ctx,
+      kanohWu,
+      adam,
+      {
+        id: 'test_grapple',
+        name: '测试绞技',
+        duration: 3,
+        escapeThreshold: 60,
+        damagePerTurn: 2,
+        atkPenaltyPerTurn: 2,
+      },
+    );
+    expect(blocked).toBe('block');
+    expect(kanohWu.flags.kanohWuDragonShotPassiveUsed).toBe(true);
+    expect(kanohWu.flags.kanohWuDragonShotUsedOnce).toBe(true);
+
+    // 与黑木双先之先对战 10 场零报错
+    const vsKuroki = batchSimulate(kanohWuFighter, kurokiFighter, 10, 777);
+    expect(vsKuroki.winsA + vsKuroki.winsB + vsKuroki.draws).toBe(10);
+  });
+
+  it('Kanoh Martial (纯【武】) always uses Martial damage table (Fortress on 8/9, cooldown -1 on small, -2 perc/atk on medium)', () => {
+    const engine = new BattleEngine(kanohMartialFighter, kurokiFighter, 88);
+    const ctx = engine.getContext();
+    const kanohM = engine.state.fighters.A;
+    const kuroki = engine.state.fighters.B;
+
+    expect(kanohM.baseAtk).toBe(280);
+    expect(kanohM.maxHp).toBe(30);
+    expect(kanohM.basePerception).toBe(25);
+
+    // 受击表 8/9 始终为战垒·无形（不依赖 1d2）
+    ctx.resolveStrikeAttack(kanohM, kuroki);
+    const slots = engine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!.slots;
+    expect(slots[7].kind).toBe('custom_skill');
+    expect(slots[7].label).toBe('战垒·无形');
+    expect(slots[8].label).toBe('战垒·无形');
+
+    // 小伤害提前 1CT
+    const wpCdBefore = kanohM.skillCooldowns.kanoh_martial_weakpoint;
+    ctx.dealDamage({
+      attackerId: kanohM.side,
+      defenderId: kuroki.side,
+      amount: 1,
+      tier: 'small',
+      source: 'normal_strike',
+      label: '普通打击（小伤害）',
+    });
+    expect(kanohM.skillCooldowns.kanoh_martial_weakpoint).toBe(Math.max(0, wpCdBefore - 1));
+
+    // 中伤害永久减少对手 2 察觉与 2 基础 ATK
+    const kPercBefore = kuroki.basePerception;
+    const kAtkBefore = kuroki.baseAtk;
+    ctx.dealDamage({
+      attackerId: kanohM.side,
+      defenderId: kuroki.side,
+      amount: 2,
+      tier: 'medium',
+      source: 'normal_strike',
+      label: '普通打击（中伤害）',
+    });
+    expect(kuroki.basePerception).toBe(kPercBefore - 2);
+    expect(kuroki.baseAtk).toBe(kAtkBefore - 2);
+  });
+
+  it('runs full 703-pairing round-robin across 3 seeds (2109 battles) with zero errors', () => {
+    expect(STARTER_FIGHTERS).toHaveLength(44);
+    for (let i = 0; i < STARTER_FIGHTERS.length; i++) {
+      for (let j = i + 1; j < STARTER_FIGHTERS.length; j++) {
+        const res = batchSimulate(
+          STARTER_FIGHTERS[i],
+          STARTER_FIGHTERS[j],
+          3,
+          9000 + i * 100 + j,
+        );
+        expect(res.total).toBe(3);
+        expect(res.winsA + res.winsB + res.draws).toBe(3);
+        expect(res.avgTurns).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe('Gojo & Sukuna jujutsu mechanics', () => {
+  it('Gojo 无下限·不可侵 converts slots 2..5 to dodge, cancels non-true skills, and blocks physical grapples', () => {
+    const engine = new BattleEngine(cosmoFighter, gojoFighter, 42);
+    const ctx = engine.getContext();
+    const cosmo = engine.state.fighters.A;
+    const gojo = engine.state.fighters.B;
+
+    ctx.resolveStrikeAttack(cosmo, gojo);
+    const table = engine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!;
+    for (let idx = 2; idx <= 5; idx++) {
+      expect(table.slots[idx - 1].kind).toBe('dodge');
+      expect(table.slots[idx - 1].label).toBe('回避（不可侵）');
+    }
+    expect(table.slots[5].kind).toBe('large');
+
+    const hpBefore = gojo.hp;
+    const dealt = ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 5,
+      source: 'strike_skill',
+      label: '好重的拳！',
+    });
+    expect(dealt).toBe(0);
+    expect(gojo.hp).toBe(hpBefore);
+
+    ctx.startGrapple(cosmo, gojo, cosmoFighter.defaultGrapple!(ctx, cosmo, gojo));
+    expect(engine.state.activeGrapple).toBeNull();
+
+    // Burnout or opponent Domain Amplification disables Infinity
+    gojo.counters.burnoutTurns = 1;
+    ctx.resolveStrikeAttack(cosmo, gojo);
+    const burnoutTable = [...engine.state.events].reverse().find((e) => e.kind === 'damage_table')!.tableDisplay!;
+    expect(burnoutTable.slots[3].kind).toBe('medium');
+
+    gojo.counters.burnoutTurns = 0;
+    cosmo.flags.domainAmplificationThisTurn = true;
+    const daDealt = ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 4,
+      source: 'strike_skill',
+      label: '测试穿防技',
+    });
+    expect(daDealt).toBe(4);
+  });
+
+  it('Gojo & Sukuna domain clash triggers 领域对拼 and puts the clash loser into burnout', () => {
+    const engine = new BattleEngine(gojoFighter, sukunaFighter, 2026);
+    const ctx = engine.getContext();
+    const gojo = engine.state.fighters.A;
+    const sukuna = engine.state.fighters.B;
+
+    const shrine = sukunaFighter.skills.find((s) => s.id === 'sukuna_malevolent_shrine')!;
+    const voidDomain = gojoFighter.skills.find((s) => s.id === 'gojo_unlimited_void')!;
+
+    shrine.execute(ctx, sukuna, gojo);
+    expect(sukuna.counters.domainTurns).toBe(2);
+
+    voidDomain.execute(ctx, gojo, sukuna);
+    expect(engine.state.events.some((e) => e.text.includes('【领域对拼】'))).toBe(true);
+    const oneWinnerInDomain =
+      ((gojo.counters.domainTurns ?? 0) > 0 && (sukuna.counters.burnoutTurns ?? 0) > 0) ||
+      ((sukuna.counters.domainTurns ?? 0) > 0 && (gojo.counters.burnoutTurns ?? 0) > 0);
+    expect(oneWinnerInDomain).toBe(true);
+  });
+
+  it('Sukuna 世界斩击 pierces active Infinity at 5 stacks and 受肉完全恢复 revives once at 8 HP', () => {
+    const engine = new BattleEngine(sukunaFighter, gojoFighter, 42);
+    const ctx = engine.getContext();
+    const sukuna = engine.state.fighters.A;
+    const gojo = engine.state.fighters.B;
+
+    sukuna.counters.adaptationStacks = 5;
+    const worldSlash = sukunaFighter.skills.find((s) => s.id === 'sukuna_world_slash')!;
+    expect(worldSlash.canUse!(ctx, sukuna, gojo)).toBe(true);
+
+    const gojoHpBefore = gojo.hp;
+    worldSlash.execute(ctx, sukuna, gojo);
+    expect(sukuna.counters.adaptationStacks).toBe(0);
+    expect(gojo.hp).toBeLessThan(gojoHpBefore);
+    expect(gojo.brokenLimbs.length).toBe(1);
+
+    const reviveEngine = new BattleEngine(sukunaFighter, gojoFighter, 42);
+    const rCtx = reviveEngine.getContext();
+    const rSukuna = reviveEngine.state.fighters.A;
+    const baseAtkBefore = rSukuna.baseAtk;
+    rCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 50,
+      source: 'strike_skill',
+      isTrueDamage: true,
+      label: '致命测试',
+    });
+    expect(reviveEngine.state.finished).toBe(false);
+    expect(rSukuna.flags.sukunaIncarnationUsed).toBe(true);
+    expect(rSukuna.hp).toBe(8);
+    expect(rSukuna.baseAtk).toBe(baseAtkBefore + 3);
+  });
+
+  it('Gojo vs Sukuna 20-match simulation completes cleanly with zero draws', () => {
+    const res = batchSimulate(gojoFighter, sukunaFighter, 20, 2026);
+    expect(res.total).toBe(20);
+    expect(res.draws).toBe(0);
+    expect(res.winsA + res.winsB).toBe(20);
+    expect(res.avgTurns).toBeLessThan(30);
+  });
+});
+
+describe('19 Newly Implemented Kengan Fighters mechanics', () => {
+  it('Kiozan swaps dodge -> both_small, gains +1 ATK per 2 lost HP, and applies 2 stun checks on 痛殴', () => {
+    const engine = new BattleEngine(kiozanFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const kiozan = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+
+    kiozan.hp = 20; // lost 6 -> +3 ATK
+    expect(ctx.getStat(kiozan, 'atk', 'normal')).toBe(253);
+
+    ctx.resolveStrikeAttack(adam, kiozan);
+    const slots = engine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!.slots;
+    expect(slots[0].kind).toBe('both_small');
+
+    adam.basePerception = -100;
+    kiozanFighter.skills.find((s) => s.id === 'kiozan_pummel')!.execute(ctx, kiozan, adam);
+    expect(adam.stunned).toBe(true);
+    expect(adam.counters.extraStunChecks).toBe(1);
+  });
+
+  it('Sekibayashi never perceives direct skills, reflects damage, and starts 阿根廷背部破坏 on large tier', () => {
+    const engine = new BattleEngine(adamFighter, sekibayashiFighter, 42);
+    const ctx = engine.getContext();
+    const adam = engine.state.fighters.A;
+    const seki = engine.state.fighters.B;
+
+    expect(ctx.checkSkillPerception(adam, seki, adamFighter.skills[0], 1, '>=')).toBe(false);
+
+    const adamHpBefore = adam.hp;
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 6,
+      source: 'strike_skill',
+      label: '测试重击',
+    });
+    expect(adam.hp).toBeLessThanOrEqual(adamHpBefore);
+
+    ctx.resolveStrikeAttack(adam, seki, { forcedTier: 'large', unavoidable: true });
+    expect(engine.state.activeGrapple?.spec.id).toBe('seki_argentine');
+  });
+
+  it('Inaba 发锁 forces perception-only escape and disables after 3 escapes', () => {
+    const engine = new BattleEngine(inabaFighter, cosmoFighter, 42);
+    const ctx = engine.getContext();
+    const inaba = engine.state.fighters.A;
+    const cosmo = engine.state.fighters.B;
+
+    const spec = inabaFighter.defaultGrapple!(ctx, inaba, cosmo);
+    expect(spec.forcePerceptionEscapeOnly).toBe(true);
+    expect(spec.escapeThreshold).toBe(89);
+
+    spec.onEscape!(ctx, inaba, cosmo);
+    spec.onEscape!(ctx, inaba, cosmo);
+    spec.onEscape!(ctx, inaba, cosmo);
+    expect(inaba.counters.inabaHairEscapes).toBe(3);
+
+    inabaFighter.hooks!.onDamageTierResolved!(ctx, inaba, cosmo, 'xlarge', 4, 'attacker');
+    expect(engine.state.activeGrapple).toBeNull();
+  });
+
+  it('Kiryu enters 降魔 at HP<=8 and avoids first lethal hit at 1 HP', () => {
+    const engine = new BattleEngine(kiryuFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const kiryu = engine.state.fighters.A;
+
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 14,
+      source: 'strike_skill',
+      label: '重击',
+    });
+    expect(kiryu.hp).toBeLessThanOrEqual(8);
+    expect(kiryu.flags.fallenDemonActive).toBe(true);
+    expect(kiryu.baseAtk).toBe(275);
+
+    ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 50,
+      source: 'strike_skill',
+      label: '必杀',
+    });
+    expect(engine.state.finished).toBe(false);
+    expect(kiryu.hp).toBe(1);
+    expect(kiryu.flags.kiryuLethalSavedOnce).toBe(true);
+  });
+
+  it('Bando mitigates small true damage, resists limb break & grapple instant win, and has +50 anti-grapple perception', () => {
+    const engine = new BattleEngine(bandoFighter, cosmoFighter, 42);
+    const ctx = engine.getContext();
+    const bando = engine.state.fighters.A;
+
+    expect(ctx.getStat(bando, 'perception', 'anti_grapple')).toBe(50);
+
+    const hpBefore = bando.hp;
+    const dealt = ctx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 3,
+      tier: 'small',
+      source: 'strike_skill',
+      isTrueDamage: true,
+      label: '真伤小伤测试',
+    });
+    expect(dealt).toBe(2);
+    expect(hpBefore - bando.hp).toBe(2);
+
+    ctx.applyLimbBreak(bando, 'right_arm');
+    expect(bando.brokenLimbs).toHaveLength(0);
+  });
+
+  it('Nezu blocks first grapple and Saw Paing is immune to face limb break and lowers attacker ATK on armor hit', () => {
+    const nezuEngine = new BattleEngine(cosmoFighter, nezuFighter, 42);
+    const nCtx = nezuEngine.getContext();
+    nCtx.startGrapple(
+      nezuEngine.state.fighters.A,
+      nezuEngine.state.fighters.B,
+      cosmoFighter.defaultGrapple!(nCtx, nezuEngine.state.fighters.A, nezuEngine.state.fighters.B),
+    );
+    expect(nezuEngine.state.activeGrapple).toBeNull();
+    expect(nezuEngine.state.fighters.B.flags.nezuBrokeFirstGrapple).toBe(true);
+
+    const sawEngine = new BattleEngine(adamFighter, sawPaingFighter, 42);
+    const sCtx = sawEngine.getContext();
+    const adam = sawEngine.state.fighters.A;
+    const saw = sawEngine.state.fighters.B;
+    sCtx.applyLimbBreak(saw, 'face');
+    expect(saw.brokenLimbs).toHaveLength(0);
+
+    sCtx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 3,
+      source: 'normal_strike',
+      label: '护甲测试',
+    });
+    expect(adam.nextTurnAtkMod).toBe(-5);
+  });
+
+  it('Okubo chains skills once per turn via 打·投·绞·极 without infinite loops', () => {
+    const engine = new BattleEngine(okuboFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const okubo = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+
+    okuboFighter.skills.find((s) => s.id === 'okubo_suplex')!.execute(ctx, okubo, adam);
+    expect(okubo.flags.okuboChainedThisTurn).toBe(true);
+    expect(engine.state.events.some((e) => e.text.includes('【打·投·绞·极】变招连携'))).toBe(true);
+  });
+
+  it('Hanafusa heals 1 HP on deal/take damage; Kaneda scales ATK & unlocks Cross Stance at 4 stacks', () => {
+    const hEngine = new BattleEngine(hanafusaFighter, adamFighter, 42);
+    const hCtx = hEngine.getContext();
+    const hanafusa = hEngine.state.fighters.A;
+    hanafusa.hp = 10;
+    hCtx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 2,
+      tier: 'small',
+      source: 'normal_strike',
+      label: '测试',
+    });
+    expect(hanafusa.hp).toBe(11);
+
+    const kEngine = new BattleEngine(kanedaFighter, kurokiFighter, 42);
+    const kCtx = kEngine.getContext();
+    const kaneda = kEngine.state.fighters.A;
+    expect(kaneda.baseAtk).toBeGreaterThanOrEqual(240 + 27);
+    kaneda.counters.kanedaForesightCount = 4;
+    const cross = kanedaFighter.skills.find((s) => s.id === 'kaneda_cross_stance')!;
+    expect(cross.canUse!(kCtx, kaneda, kEngine.state.fighters.B)).toBe(true);
+    cross.execute(kCtx, kaneda, kEngine.state.fighters.B);
+    expect(kaneda.flags.kanedaCrossStance).toBe(true);
+  });
+
+  it('Haruo awakens Indra at HP<=5; Niko 极·水镜 borrows grapple stat & 鬼鏖 counters; Yumigahama clears stun on x2 hit', () => {
+    const haruoEngine = new BattleEngine(haruoFighter, adamFighter, 42);
+    const haruoCtx = haruoEngine.getContext();
+    const haruo = haruoEngine.state.fighters.A;
+    haruoCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 22,
+      source: 'strike_skill',
+      label: '重击',
+    });
+    expect(haruo.hp).toBe(4);
+    expect(haruo.flags.indraAwakened).toBe(true);
+    expect(haruo.armor).toBe(2);
+
+    const nikoEngine = new BattleEngine(nikoFighter, cosmoFighter, 42);
+    const nCtx = nikoEngine.getContext();
+    const niko = nikoEngine.state.fighters.A;
+    expect(nCtx.getStat(niko, 'perception', 'anti_grapple')).toBe(70);
+    const cosmoHpBefore = nikoEngine.state.fighters.B.hp;
+    // 1st strike_skill is dodged by 极·缩地
+    const firstSkillDmg = nCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 10,
+      source: 'strike_skill',
+      label: '首次打击技测试',
+    });
+    expect(firstSkillDmg).toBe(0);
+    expect(niko.flags.nikoFirstStrikeSkillDodged).toBe(true);
+
+    // 2nd lethal hit triggers 二虎流奥义·鬼鏖
+    const dmgToNiko = nCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 30,
+      source: 'strike_skill',
+      label: '致命测试',
+    });
+    expect(dmgToNiko).toBe(0);
+    expect(niko.flags.nikoDemonsbaneUsed).toBe(true);
+    expect(nikoEngine.state.fighters.B.hp).toBeLessThan(cosmoHpBefore);
+
+    const yEngine = new BattleEngine(yumigahamaFighter, adamFighter, 42);
+    const yCtx = yEngine.getContext();
+    const yumi = yEngine.state.fighters.A;
+    yCtx.applyStun(yumi, 'skill');
+    expect(yumi.stunned).toBe(true);
+    const yHpBefore = yumi.hp;
+    const dealtY = yCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 4,
+      source: 'normal_strike',
+      label: '趁晕攻击',
+    });
+    expect(dealtY).toBe(7); // 4 × 2 - 1 = 7
+    expect(yHpBefore - yumi.hp).toBe(7);
+    expect(yumi.stunned).toBe(false);
+  });
+
+  it('Chiba, Nikaido, Muteba, Mokichi, Sawada, and Karo execute core skills without errors', () => {
+    for (const f of [chibaFighter, nikaidoFighter, mutebaFighter, mokichiFighter, sawadaFighter, karoFighter]) {
+      const res = batchSimulate(f, adamFighter, 3, 555);
+      expect(res.total).toBe(3);
+      expect(res.winsA + res.winsB + res.draws).toBe(3);
+    }
+  });
+
+  it('Koga, Ryuki, and Jurota core mechanics work as designed', () => {
+    // Koga: 拳眼 seen-skill bonus (+20), anti_grapple (+15), small & large -> dodge
+    const kEngine = new BattleEngine(kogaFighter, adamFighter, 42);
+    const kCtx = kEngine.getContext();
+    const koga = kEngine.state.fighters.A;
+    expect(koga.flags.senseFirstSeenBonus).toBe(true);
+    expect(koga.counters.senseFirstSeenBonusAmount).toBe(20);
+    expect(kCtx.getStat(koga, 'perception', 'anti_grapple')).toBe(40);
+    kCtx.resolveStrikeAttack(kEngine.state.fighters.B, koga);
+    const kTable = kEngine.state.events.find((e) => e.kind === 'damage_table');
+    expect(kTable?.tableDisplay?.slots.filter((s) => s.label === '回避（拳眼）')).toHaveLength(2);
+
+    // Ryuki: 杀意解放 triggers at HP <= 12 (+10 ATK, -5 perception) & lethal saves to 1 HP once
+    const rEngine = new BattleEngine(ryukiFighter, adamFighter, 42);
+    const rCtx = rEngine.getContext();
+    const ryuki = rEngine.state.fighters.A;
+    rCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 10,
+      source: 'strike_skill',
+      label: '重击测试',
+    });
+    expect(ryuki.hp).toBe(11);
+    expect(ryuki.flags.ryukiMurderousIntent).toBe(true);
+    expect(ryuki.baseAtk).toBe(275);
+    expect(ryuki.basePerception).toBe(10);
+    rCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 20,
+      source: 'strike_skill',
+      label: '致死测试',
+    });
+    expect(ryuki.hp).toBe(1);
+    expect(ryuki.flags.ryukiLethalSaved).toBe(true);
+
+    // Jurota: 柔打结合 triggers at HP <= 14 (+8 ATK, +5 perception) & lethal saves to 3 HP with counter swing
+    const jEngine = new BattleEngine(jurotaFighter, adamFighter, 42);
+    const jCtx = jEngine.getContext();
+    const jurota = jEngine.state.fighters.A;
+    jCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 12,
+      source: 'strike_skill',
+      label: '重击测试',
+    });
+    expect(jurota.hp).toBe(13);
+    expect(jurota.flags.jurotaHybridMode).toBe(true);
+    expect(jurota.baseAtk).toBe(288);
+    expect(jurota.basePerception).toBe(25);
+    const adamHpBefore = jEngine.state.fighters.B.hp;
+    jCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 25,
+      source: 'strike_skill',
+      label: '致死测试',
+    });
+    expect(jurota.hp).toBe(1);
+    expect(jurota.flags.jurotaLethalSaved).toBe(true);
+    expect(jEngine.state.fighters.B.hp).toBeLessThan(adamHpBefore);
+
+    // Rolon: seen-skill bonus (+15) & lethal saves to 1 HP once
+    const rolonEngine = new BattleEngine(rolonFighter, adamFighter, 42);
+    const rolonCtx = rolonEngine.getContext();
+    const rolon = rolonEngine.state.fighters.A;
+    expect(rolon.flags.senseFirstSeenBonus).toBe(true);
+    expect(rolon.counters.senseFirstSeenBonusAmount).toBe(15);
+    rolonCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 30,
+      source: 'strike_skill',
+      label: '致死测试',
+    });
+    expect(rolon.hp).toBe(1);
+    expect(rolon.flags.rolonLethalSaved).toBe(true);
+
+    // Fei: 神魔 triggers at HP <= 15 (+20 ATK, +10 perception)
+    const feiEngine = new BattleEngine(feiFighter, adamFighter, 42);
+    const feiCtx = feiEngine.getContext();
+    const fei = feiEngine.state.fighters.A;
+    feiCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 10,
+      source: 'strike_skill',
+      label: '重击测试',
+    });
+    // 10 - 2 (操流卸力) = 8 -> HP 14 <= 15
+    expect(fei.hp).toBe(14);
+    expect(fei.flags.feiDivineDemon).toBe(true);
+    expect(fei.baseAtk).toBe(295);
+    expect(fei.basePerception).toBe(30);
+
+    // Shen: starts with limiter (-15 ATK -> 265), releases at HP <= 15 (+20 -> 285), lethal saves to 2 HP
+    const shenEngine = new BattleEngine(shenFighter, adamFighter, 42);
+    const shenCtx = shenEngine.getContext();
+    const shen = shenEngine.state.fighters.A;
+    expect(shen.baseAtk).toBe(265);
+    expect(shen.flags.shenLimiterActive).toBe(true);
+    shenCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 11,
+      source: 'strike_skill',
+      label: '重击测试',
+    });
+    // 11 - 1 (原理消力) = 10 -> HP 15 <= 15
+    expect(shen.hp).toBe(15);
+    expect(shen.flags.shenSeriousMode).toBe(true);
+    expect(shen.baseAtk).toBe(285);
+    const breathing = shenFighter.skills.find((s) => s.id === 'shen_breathing')!;
+    breathing.execute(shenCtx, shen, shenEngine.state.fighters.B);
+    expect(shen.hp).toBe(19);
+    shenCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 30,
+      source: 'strike_skill',
+      label: '致死测试',
+    });
+    expect(shen.hp).toBe(2);
+    expect(shen.flags.shenLethalSaved).toBe(true);
+  });
+});

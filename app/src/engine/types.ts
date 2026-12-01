@@ -1,0 +1,582 @@
+import type { SeededRng } from './rng';
+
+export type Side = 'A' | 'B';
+
+export type FighterStyle = 'strike' | 'hybrid' | 'throw' | 'grapple';
+
+export type SkillCategory = 'strike' | 'throw' | 'grapple' | 'status';
+
+export type SkillPhase = 'status' | 'main' | 'post_buff';
+
+export type DamageTier = 'small' | 'medium' | 'large' | 'xlarge';
+
+export type DamageSlotKind =
+  | 'dodge'
+  | 'small'
+  | 'medium'
+  | 'large'
+  | 'xlarge'
+  | 'crit_or_fumble'
+  | 'force_crit'
+  | 'force_fumble'
+  | 'random_grapple'
+  | 'custom_grapple'
+  | 'custom_skill'
+  | 'both_small';
+
+export interface DamageSlot {
+  index: 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
+  kind: DamageSlotKind;
+  label: string;
+  customId?: string;
+  modifiedBy?: string;
+}
+
+export interface RollTableSlot {
+  index: number;
+  label: string;
+  kind?: string;
+  modifiedBy?: string;
+}
+
+export interface RollTableDisplay {
+  tableType: 'damage' | 'fumble' | 'limb_break' | 'grapple_pool' | 'custom';
+  title: string;
+  diceLabel: string;
+  rawRoll: number;
+  finalRoll: number;
+  resultLabel: string;
+  slots: RollTableSlot[];
+}
+
+export type DamageSource =
+  | 'normal_strike'
+  | 'strike_skill'
+  | 'throw_skill'
+  | 'grapple_tick'
+  | 'grapple_finish'
+  | 'bleed'
+  | 'self'
+  | 'other';
+
+export interface DamageRequest {
+  attackerId: Side;
+  defenderId: Side;
+  amount: number;
+  tier?: DamageTier;
+  source: DamageSource;
+  isTrueDamage?: boolean;
+  nonLethal?: boolean;
+  ignoreArmor?: boolean;
+  label: string;
+}
+
+export interface CalcToken {
+  text: string;
+  source?: string;
+  tone?: 'base' | 'bonus' | 'penalty' | 'mult' | 'dice' | 'result' | 'armor' | 'op';
+}
+
+export interface CalcFormulaDisplay {
+  tokens: CalcToken[];
+  plainText: string;
+  result: number;
+}
+
+export type BattleEventSegment =
+  | { type: 'text'; text: string }
+  | { type: 'formula'; formula: CalcFormulaDisplay };
+
+export interface ModifierItem {
+  amount: number;
+  source: string;
+}
+
+export interface DamageModifyContext {
+  request: DamageRequest;
+  flatBonus: number;
+  flatReduction: number;
+  multiplier: number;
+  attackerBonusItems: ModifierItem[];
+  attackerReductionItems: ModifierItem[];
+  defenderBonusItems: ModifierItem[];
+  defenderReductionItems: ModifierItem[];
+  multiplierItems: ModifierItem[];
+  overrideHalf?: boolean;
+  overrideHalfSource?: string;
+  overrideFixedAmount?: number;
+  overrideFixedSource?: string;
+  maxDamageCap?: number;
+  maxDamageCapSource?: string;
+  cancelDamage?: boolean;
+  addBonus: (amount: number, source: string) => void;
+  addReduction: (amount: number, source: string) => void;
+  addMultiplier: (factor: number, source: string) => void;
+  setFixed: (amount: number, source: string) => void;
+  setHalf: (source: string) => void;
+  setCap: (cap: number, source: string) => void;
+}
+
+export interface GrappleSpec {
+  id: string;
+  name: string;
+  flavor?: string;
+  duration: number;
+  escapeThreshold: number;
+  damagePerTurn?: number;
+  trueDamagePerTurn?: boolean;
+  atkPenaltyPerTurn?: number;
+  perceptionPenaltyPerTurn?: number;
+  allowNegativePerception?: boolean;
+  instantWinOnFinish?: boolean;
+  forcePerceptionEscapeOnly?: boolean;
+  onTick?: (
+    ctx: CombatContext,
+    controller: FighterState,
+    victim: FighterState,
+    turnsElapsed: number,
+  ) => void;
+  onEscape?: (ctx: CombatContext, controller: FighterState, victim: FighterState) => void;
+  onFinish?: (ctx: CombatContext, controller: FighterState, victim: FighterState) => void;
+}
+
+export interface ActiveGrappleState {
+  spec: GrappleSpec;
+  controller: Side;
+  turnsElapsed: number;
+  totalDuration: number;
+  unblockableThisTurn?: boolean;
+  atkLostByVictim: number;
+}
+
+export type LimbPart = 'left_arm' | 'right_arm' | 'left_leg' | 'right_leg' | 'face';
+
+export type LimbBreakSeverity = 'minor' | 'major';
+
+export type StatKind = 'atk' | 'perception' | 'grapple';
+
+export type StatReason = 'normal' | 'anti_status' | 'anti_grapple' | 'anti_skill';
+
+export interface ScheduledEffect {
+  triggerTurn: number;
+  label: string;
+  apply: (ctx: CombatContext) => void;
+}
+
+export interface SkillDefinition {
+  id: string;
+  name: string;
+  flavor?: string;
+  category: SkillCategory;
+  phase?: SkillPhase;
+  ct?: number;
+  oncePerMatch?: boolean;
+  priority?: number;
+  passiveOnly?: boolean;
+  unblockable?: boolean;
+  triggerLabel?: string;
+  description: string;
+  canUse?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => boolean;
+  execute: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
+}
+
+export interface PassiveInfo {
+  name: string;
+  flavor?: string;
+  description: string;
+}
+
+export interface ClashOutcome {
+  winner: FighterState;
+  loser: FighterState;
+}
+
+export type PredictClashResult = boolean | { hit: boolean; diff: number };
+
+export interface ClashResolvedInfo {
+  won: boolean;
+  selfTotal: number;
+  oppTotal: number;
+  overflow: number;
+  viaPredict: boolean;
+}
+
+export interface FighterHooks {
+  onBattleStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
+  onTurnStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
+  onCustomTurnPhase?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => boolean;
+  onPostSkillPhase?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
+  getEffectiveStat?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    stat: StatKind,
+    currentValue: number,
+    reason: StatReason,
+    onTerm?: (amount: number, source: string) => void,
+  ) => number;
+  onBeforeSkillCast?: (
+    ctx: CombatContext,
+    caster: FighterState,
+    defender: FighterState,
+    skill: SkillDefinition,
+  ) => boolean;
+  onExtraPerceptionCheck?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    skillId: string,
+  ) => boolean;
+  onSkillPerceived?: (
+    ctx: CombatContext,
+    self: FighterState,
+    caster: FighterState,
+    skillCategory: SkillCategory,
+    skillName: string,
+  ) => void;
+  onResolveClash?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+  ) => ClashOutcome | null | undefined;
+  onPredictClash?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    rollA: number,
+    rollB: number,
+  ) => PredictClashResult;
+  onClashResolved?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    info: ClashResolvedInfo,
+  ) => void;
+  onBeforeStrikeAttack?: (
+    ctx: CombatContext,
+    attacker: FighterState,
+    defender: FighterState,
+    options: StrikeAttackOptions,
+  ) => void;
+  onAfterClashRoll?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    selfTotal: number,
+    oppTotal: number,
+  ) => { selfBonus: number; oppBonus: number } | void;
+  onRerollClash?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    selfTotal: number,
+    oppTotal: number,
+  ) => number | undefined;
+  onOpponentCrit?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+  ) => boolean;
+  onBeforeLethalDamage?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    incomingDamage: number,
+  ) => void;
+  onBeforeGrappleStart?: (
+    ctx: CombatContext,
+    victim: FighterState,
+    controller: FighterState,
+    spec: GrappleSpec,
+  ) => GrappleSpec | 'block' | null;
+  onGrappleAtkReduced?: (
+    ctx: CombatContext,
+    victim: FighterState,
+    controller: FighterState,
+    amount: number,
+  ) => void;
+  onDirectSkillIncoming?: (
+    ctx: CombatContext,
+    defender: FighterState,
+    attacker: FighterState,
+    req: DamageRequest,
+  ) => boolean;
+  onModifyDamageTable?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    slots: DamageSlot[],
+    role: 'attacker' | 'defender',
+  ) => DamageSlot[];
+  onModifyDamageRoll?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    roll: number,
+    role: 'attacker' | 'defender',
+  ) => number;
+  onCustomSlotTriggered?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    customId: string,
+  ) => void;
+  onBeforeDodgeResolve?: (
+    ctx: CombatContext,
+    attacker: FighterState,
+    defender: FighterState,
+  ) => void;
+  onBeforeDamageApply?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    modCtx: DamageModifyContext,
+    role: 'attacker' | 'defender',
+  ) => void;
+  onAfterDamageApply?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    finalDamage: number,
+    request: DamageRequest,
+    role: 'attacker' | 'defender',
+    absorbed: number,
+  ) => void;
+  onDamageTierResolved?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    tier: DamageTier,
+    dealtDamage: number,
+    role: 'attacker' | 'defender',
+  ) => void;
+  onDodge?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    role: 'attacker' | 'defender',
+  ) => void;
+  onStunApplied?: (
+    ctx: CombatContext,
+    self: FighterState,
+    opponent: FighterState,
+    source: 'strike' | 'skill' | 'other',
+  ) => boolean;
+  onOpponentStunned?: (
+    ctx: CombatContext,
+    self: FighterState,
+    stunnedOpponent: FighterState,
+  ) => void;
+  onGrappleTicked?: (
+    ctx: CombatContext,
+    victim: FighterState,
+    controller: FighterState,
+    turnsElapsed: number,
+  ) => boolean;
+  onGrappleEscaped?: (
+    ctx: CombatContext,
+    victim: FighterState,
+    controller: FighterState,
+  ) => void;
+  onGrappleEnded?: (
+    ctx: CombatContext,
+    victim: FighterState,
+    controller: FighterState,
+    atkLost: number,
+  ) => void;
+  onLethal?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => boolean;
+  onTurnEnd?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
+}
+
+export interface FighterDefinition {
+  id: string;
+  name: string;
+  title?: string;
+  style: FighterStyle;
+  baseAtk: number;
+  maxHp: number;
+  startingArmor?: number;
+  combatDieSides?: number;
+  basePerception: number;
+  baseGrapple: number;
+  passives: PassiveInfo[];
+  skills: SkillDefinition[];
+  defaultGrapple?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => GrappleSpec;
+  customGrapples?: Record<string, (ctx: CombatContext, self: FighterState, opponent: FighterState) => GrappleSpec>;
+  hooks?: FighterHooks;
+}
+
+export interface FighterBattleStats {
+  totalDamageDealt: number;
+  totalDamageTaken: number;
+  selfDamageTaken: number;
+  damageBySource: {
+    normal: number;
+    skill: number;
+    grapple: number;
+    other: number;
+  };
+  damageByLabel: Record<string, number>;
+  maxSingleHit: { amount: number; label: string; turn: number } | null;
+  armorAbsorbed: number;
+  passiveMitigated: number;
+  lethalSaves: number;
+  clashWins: number;
+  clashTotal: number;
+  normalAttacks: number;
+  normalHits: number;
+  counterAttacks: number;
+  extraAttacks: number;
+  dodges: number;
+  crits: number;
+  fumbles: number;
+  skillsCast: number;
+  skillPerceptionChecksAgainst: number;
+  skillsPerceivedByOpponent: number;
+  skillsPerceivedAsDefender: number;
+  grapplesInitiated: number;
+  stunsInflicted: number;
+  stunsTaken: number;
+  limbBreaksInflicted: number;
+  limbBreaksTaken: number;
+}
+
+export interface FighterState {
+  side: Side;
+  def: FighterDefinition;
+  hp: number;
+  maxHp: number;
+  armor: number;
+  baseAtk: number;
+  basePerception: number;
+  baseGrapple: number;
+  turnBonusAtk: number;
+  turnBonusAtkItems: ModifierItem[];
+  nextTurnAtkMod: number;
+  nextTurnAtkModItems: ModifierItem[];
+  turnDamageMultiplier: number;
+  turnDamageMultiplierItems: ModifierItem[];
+  turnClashRollFloor?: number;
+  turnForcedDamageTier?: DamageTier;
+  stunned: boolean;
+  cannotActThisTurn: boolean;
+  cannotActNextTurn: boolean;
+  severeInjuryCount: number;
+  bleedTurns: number;
+  brokenLimbs: LimbPart[];
+  sealedSkillIds: string[];
+  seenSkillIds: string[];
+  allSkillsSealedUntilPerception?: number;
+  skillCooldowns: Record<string, number>;
+  skillUseCounts: Record<string, number>;
+  turnDamageDealt: number;
+  stats: FighterBattleStats;
+  flags: Record<string, boolean>;
+  counters: Record<string, number>;
+  scheduledEffects: ScheduledEffect[];
+  customAttackOverride?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
+}
+
+export type BattleEventKind =
+  | 'info'
+  | 'skill'
+  | 'clash'
+  | 'damage_table'
+  | 'damage'
+  | 'dodge'
+  | 'crit'
+  | 'fumble'
+  | 'status'
+  | 'grapple'
+  | 'limb_break'
+  | 'ko';
+
+export interface ClashDisplay {
+  winner: Side | 'draw';
+  autoFailSide?: Side;
+  autoWinSide?: Side;
+  sideA: { atk: number; roll?: number; total?: number; note?: string; formula?: CalcFormulaDisplay };
+  sideB: { atk: number; roll?: number; total?: number; note?: string; formula?: CalcFormulaDisplay };
+}
+
+export interface BattleEvent {
+  turn: number;
+  kind: BattleEventKind;
+  text: string;
+  segments?: BattleEventSegment[];
+  clash?: ClashDisplay;
+  tableDisplay?: RollTableDisplay;
+}
+
+export interface TurnSnapshot {
+  turn: number;
+  events: BattleEvent[];
+  lastClash?: ClashDisplay;
+  hpA: number;
+  hpB: number;
+}
+
+export interface BattleState {
+  turn: number;
+  finished: boolean;
+  winner?: Side | 'draw';
+  winReason?: string;
+  lastClashDiff: number;
+  fighters: Record<Side, FighterState>;
+  activeGrapple: ActiveGrappleState | null;
+  history: TurnSnapshot[];
+  events: BattleEvent[];
+}
+
+export interface StrikeAttackOptions {
+  isCounter?: boolean;
+  isExtraAttack?: boolean;
+  unavoidable?: boolean;
+  recursionDepth?: number;
+  forcedTier?: DamageTier;
+}
+
+export interface CombatContext {
+  state: BattleState;
+  rng: SeededRng;
+  getOpponent: (side: Side) => FighterState;
+  getStat: (fighter: FighterState, stat: StatKind, reason?: StatReason) => number;
+  log: (kind: BattleEventKind, text: string, extra?: Partial<BattleEvent>) => void;
+  dealDamage: (req: DamageRequest) => number;
+  applyStun: (target: FighterState, source: 'strike' | 'skill' | 'other') => boolean;
+  applySevereInjury: (target: FighterState) => void;
+  applyBleed: (target: FighterState, turns: number, sourceAttacker?: FighterState) => void;
+  applyLimbBreak: (target: FighterState, part?: LimbPart, severity?: LimbBreakSeverity) => void;
+  startGrapple: (
+    controller: FighterState,
+    victim: FighterState,
+    spec: GrappleSpec,
+    options?: { unblockableThisTurn?: boolean; durationDelta?: number },
+  ) => void;
+  resolveStrikeAttack: (
+    attacker: FighterState,
+    defender: FighterState,
+    options?: StrikeAttackOptions,
+  ) => void;
+  runSkillPhaseFor: (fighter: FighterState, opponent: FighterState, phase: SkillPhase) => void;
+  runAtkClash: (round1PerceptionBonusForDefender?: FighterState) => ClashOutcome | null;
+  forceWin: (winner: Side, reason: string) => void;
+  rollPerceptionFor: (
+    fighter: FighterState,
+    reason?: StatReason,
+    bonus?: number,
+    bonusSource?: string,
+  ) => { base: number; dieSides: number; roll: number; total: number; formula: CalcFormulaDisplay };
+  checkSkillPerception: (
+    caster: FighterState,
+    defender: FighterState,
+    skill: Pick<SkillDefinition, 'id' | 'name' | 'category'>,
+    threshold: number,
+    failIf: '>=' | '>',
+  ) => boolean;
+  areSkillsSealed: (fighter: FighterState) => boolean;
+  addTurnBonusAtk: (fighter: FighterState, amount: number, source: string) => void;
+  addNextTurnAtkMod: (fighter: FighterState, amount: number, source: string) => void;
+  addTurnDamageMultiplier: (fighter: FighterState, factor: number, source: string) => void;
+  clearTurnBonusAtk: (fighter: FighterState) => void;
+}

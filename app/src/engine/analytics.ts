@@ -1,0 +1,1123 @@
+import { BattleEngine } from './combatEngine';
+import {
+  createTournamentBracket,
+  shuffleWithSeed,
+  simulateTournamentAll,
+} from './tournament';
+import type { TournamentSize } from './tournament';
+import type {
+  BattleState,
+  FighterBattleStats,
+  FighterDefinition,
+  FighterStyle,
+  LimbPart,
+  Side,
+  SkillCategory,
+} from './types';
+
+export interface BattleHighlight {
+  turn: number;
+  kind: 'crit' | 'fumble' | 'limb_break' | 'ko' | 'clutch';
+  text: string;
+}
+
+export interface SideRecap {
+  side: Side;
+  fighterId: string;
+  name: string;
+  title?: string;
+  style: FighterStyle;
+  finalHp: number;
+  maxHp: number;
+  finalArmor: number;
+  finalAtk: number;
+  baseAtk: number;
+  stats: FighterBattleStats;
+  clashWinRate: number;
+  damageBreakdown: Array<{
+    key: 'normal' | 'skill' | 'grapple' | 'other';
+    label: string;
+    amount: number;
+    pct: number;
+  }>;
+  mvpMove: { label: string; damage: number } | null;
+  topSkills: Array<{ id: string; name: string; uses: number }>;
+  brokenLimbs: LimbPart[];
+  severeInjuryCount: number;
+}
+
+export interface MatchRecap {
+  turn: number;
+  finished: boolean;
+  winner?: Side | 'draw';
+  winReason?: string;
+  sideA: SideRecap;
+  sideB: SideRecap;
+  highlights: BattleHighlight[];
+}
+
+const CLUTCH_RE =
+  /复活|锁1血|锁 1 血|锁 \d+ HP|锁定 \d+ HP|免疫致死|免死|完全恢复|续命|鬼鏖|世界斩击|无量空处|伏魔御厨子|凭神|神魔|降魔|柔打结合|自我限幅解除|杀意解放|因陀罗/;
+
+function extractBracketTag(text: string): string | null {
+  const m = text.match(/【([^】]+)】/);
+  return m ? m[1] : null;
+}
+
+function buildSideRecap(state: BattleState, side: Side): SideRecap {
+  const f = state.fighters[side];
+  const stats = f.stats;
+  const totalDmg = stats.totalDamageDealt;
+  const pct = (val: number) =>
+    totalDmg > 0 ? Number(((val / totalDmg) * 100).toFixed(1)) : 0;
+
+  const damageBreakdown: SideRecap['damageBreakdown'] = [
+    { key: 'normal', label: '普通打击', amount: stats.damageBySource.normal, pct: pct(stats.damageBySource.normal) },
+    { key: 'skill', label: '主动技能', amount: stats.damageBySource.skill, pct: pct(stats.damageBySource.skill) },
+    { key: 'grapple', label: '组技伤害', amount: stats.damageBySource.grapple, pct: pct(stats.damageBySource.grapple) },
+    { key: 'other', label: '流血/其他', amount: stats.damageBySource.other, pct: pct(stats.damageBySource.other) },
+  ];
+
+  let mvpMove: { label: string; damage: number } | null = null;
+  for (const [label, dmg] of Object.entries(stats.damageByLabel)) {
+    if (dmg > 0 && (!mvpMove || dmg > mvpMove.damage)) {
+      mvpMove = { label, damage: dmg };
+    }
+  }
+
+  const skillNameMap = new Map(f.def.skills.map((s) => [s.id, s.name]));
+  const topSkills = Object.entries(f.skillUseCounts)
+    .filter(([, uses]) => uses > 0)
+    .map(([id, uses]) => ({ id, name: skillNameMap.get(id) ?? id, uses }))
+    .sort((a, b) => b.uses - a.uses);
+
+  const clashWinRate =
+    stats.clashTotal > 0 ? Number(((stats.clashWins / stats.clashTotal) * 100).toFixed(1)) : 0;
+
+  return {
+    side,
+    fighterId: f.def.id,
+    name: f.def.name,
+    title: f.def.title,
+    style: f.def.style,
+    finalHp: f.hp,
+    maxHp: f.maxHp,
+    finalArmor: f.armor,
+    finalAtk: f.baseAtk,
+    baseAtk: f.def.baseAtk,
+    stats,
+    clashWinRate,
+    damageBreakdown,
+    mvpMove,
+    topSkills,
+    brokenLimbs: [...f.brokenLimbs],
+    severeInjuryCount: f.severeInjuryCount,
+  };
+}
+
+export function summarizeBattle(state: BattleState): MatchRecap {
+  const highlights: BattleHighlight[] = [];
+  const seenKeys = new Set<string>();
+  const seenClutchTagsByTurn = new Set<string>();
+
+  for (const ev of state.events) {
+    let kind: BattleHighlight['kind'] | null = null;
+    if (ev.kind === 'crit') kind = 'crit';
+    else if (ev.kind === 'fumble' && ev.tableDisplay) kind = 'fumble';
+    else if (ev.kind === 'limb_break' && ev.tableDisplay) kind = 'limb_break';
+    else if (ev.kind === 'ko') kind = 'ko';
+    else if (CLUTCH_RE.test(ev.text)) {
+      // Avoid duplicate damage-echo line when the same move already logged a clutch turn event
+      if (ev.kind === 'damage') {
+        const alreadyLogged = Array.from(seenClutchTagsByTurn).some(
+          (k) => k.startsWith(`${ev.turn}:`) && ev.text.includes(k.slice(`${ev.turn}:`.length)),
+        );
+        if (alreadyLogged) continue;
+      }
+      kind = 'clutch';
+    } else if (ev.kind === 'damage') {
+      const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
+      if (dmgMatch && Number(dmgMatch[1]) >= 7) {
+        kind = 'clutch';
+      }
+    }
+
+    if (!kind) continue;
+    const dedupeKey = `${ev.turn}:${kind}:${ev.text}`;
+    if (seenKeys.has(dedupeKey)) continue;
+    seenKeys.add(dedupeKey);
+    if (kind === 'clutch') {
+      const tag = extractBracketTag(ev.text);
+      if (tag) seenClutchTagsByTurn.add(`${ev.turn}:${tag}`);
+    }
+    highlights.push({ turn: ev.turn, kind, text: ev.text });
+    if (highlights.length >= 16) break;
+  }
+
+  return {
+    turn: state.turn,
+    finished: state.finished,
+    winner: state.winner,
+    winReason: state.winReason,
+    sideA: buildSideRecap(state, 'A'),
+    sideB: buildSideRecap(state, 'B'),
+    highlights,
+  };
+}
+
+export type TierRank = 'T0' | 'T1' | 'T2' | 'T3' | 'T4';
+
+export interface PairwiseCell {
+  fighterAId: string;
+  fighterBId: string;
+  winsA: number;
+  winsB: number;
+  draws: number;
+  total: number;
+  winRateA: number;
+  avgTurns: number;
+}
+
+export interface FighterTierEntry {
+  fighterId: string;
+  name: string;
+  title?: string;
+  style: FighterStyle;
+  baseAtk: number;
+  maxHp: number;
+  tier: TierRank;
+  avgWinRate: number;
+  favorableCount: number;
+  unfavorableCount: number;
+  evenCount: number;
+  avgTurns: number;
+  bestMatchup: { opponentId: string; name: string; winRate: number } | null;
+  worstMatchup: { opponentId: string; name: string; winRate: number } | null;
+}
+
+export type WinReasonCategory =
+  | 'hp_zero'
+  | 'grapple_finish'
+  | 'severe_injury'
+  | 'limb_break'
+  | 'atk_burn'
+  | 'draw'
+  | 'other';
+
+export interface SkillTelemetryEntry {
+  skillId: string;
+  name: string;
+  category: SkillCategory;
+  ct?: number;
+  oncePerMatch?: boolean;
+  totalCasts: number;
+  avgCastsPerMatch: number;
+  castsPerTurn: number;
+  totalDamage: number;
+  avgDamagePerCast: number;
+}
+
+export interface FighterTelemetryProfile {
+  fighterId: string;
+  name: string;
+  title?: string;
+  style: FighterStyle;
+  tier: TierRank;
+  baseAtk: number;
+  maxHp: number;
+  startingArmor: number;
+  combatDieSides: number;
+  basePerception: number;
+  baseGrapple: number;
+
+  matches: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  winRate: number;
+  avgTurns: number;
+  avgWinTurns: number;
+  avgLossTurns: number;
+  avgRemainingHpOnWin: number;
+
+  avgDamageDealtPerMatch: number;
+  avgDamageDealtPerTurn: number;
+  avgDamageBySource: {
+    normal: number;
+    skill: number;
+    grapple: number;
+    other: number;
+  };
+  damageSharePct: {
+    normal: number;
+    skill: number;
+    grapple: number;
+    other: number;
+  };
+  avgMaxSingleHit: number;
+  peakSingleHit: { amount: number; label: string } | null;
+
+  avgDamageTakenPerMatch: number;
+  avgDamageTakenPerTurn: number;
+  avgSelfDamagePerMatch: number;
+  avgArmorAbsorbedPerMatch: number;
+  avgDodgesPerMatch: number;
+  avgDodgesPerTurn: number;
+
+  clashWinRate: number;
+  avgClashesPerMatch: number;
+  avgClashWinsPerMatch: number;
+  avgNormalAttacksPerMatch: number;
+  avgNormalAttacksPerTurn: number;
+  normalHitRate: number;
+  avgCounterAttacksPerMatch: number;
+  avgExtraAttacksPerMatch: number;
+  avgCritsPerMatch: number;
+  avgFumblesPerMatch: number;
+
+  avgSkillsCastPerMatch: number;
+  skillsCastPerTurn: number;
+  skillPerceivedByOpponentRate: number;
+  avgSkillsPerceivedAsDefenderPerMatch: number;
+  avgGrapplesInitiatedPerMatch: number;
+  avgStunsInflictedPerMatch: number;
+  avgStunsTakenPerMatch: number;
+  avgLimbBreaksInflictedPerMatch: number;
+  avgLimbBreaksTakenPerMatch: number;
+  avgSevereInjuriesTakenPerMatch: number;
+
+  winReasons: Record<WinReasonCategory, number>;
+  lossReasons: Record<WinReasonCategory, number>;
+  perSkillStats: SkillTelemetryEntry[];
+  bestMatchups: Array<{ opponentId: string; name: string; winRate: number }>;
+  worstMatchups: Array<{ opponentId: string; name: string; winRate: number }>;
+}
+
+export interface MatchupMatrixResult {
+  fighterIds: string[];
+  matchesPerPair: number;
+  baseSeed: string | number;
+  totalBattles: number;
+  tierList: FighterTierEntry[];
+  cells: Record<string, Record<string, PairwiseCell>>;
+  telemetry: Record<string, FighterTelemetryProfile>;
+}
+
+export interface MatchupMatrixRunner {
+  totalPairs: number;
+  getCompletedPairs: () => number;
+  step: (pairBatchSize?: number) => boolean;
+  finalize: () => MatchupMatrixResult;
+}
+
+function classifyTier(avgWinRate: number): TierRank {
+  if (avgWinRate >= 72) return 'T0';
+  if (avgWinRate >= 58) return 'T1';
+  if (avgWinRate >= 45) return 'T2';
+  if (avgWinRate >= 32) return 'T3';
+  return 'T4';
+}
+
+function classifyWinReason(state: BattleState): WinReasonCategory {
+  if (!state.winner || state.winner === 'draw') return 'draw';
+  const reason = state.winReason ?? '';
+  if (reason.includes('HP 归零')) return 'hp_zero';
+  if (reason.includes('组技')) return 'grapple_finish';
+  if (reason.includes('重伤')) return 'severe_injury';
+  if (reason.includes('肢体破坏')) return 'limb_break';
+  if (reason.includes('ATK')) return 'atk_burn';
+  return 'other';
+}
+
+function createEmptyReasons(): Record<WinReasonCategory, number> {
+  return {
+    hp_zero: 0,
+    grapple_finish: 0,
+    severe_injury: 0,
+    limb_break: 0,
+    atk_burn: 0,
+    draw: 0,
+    other: 0,
+  };
+}
+
+interface TelemetryAccumulator {
+  def: FighterDefinition;
+  matches: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  totalTurns: number;
+  winTurns: number;
+  lossTurns: number;
+  remainingHpOnWin: number;
+  damageDealt: number;
+  damageTaken: number;
+  selfDamageTaken: number;
+  damageBySource: { normal: number; skill: number; grapple: number; other: number };
+  damageByLabel: Record<string, number>;
+  sumMaxSingleHit: number;
+  peakSingleHit: { amount: number; label: string } | null;
+  armorAbsorbed: number;
+  clashWins: number;
+  clashTotal: number;
+  normalAttacks: number;
+  normalHits: number;
+  counterAttacks: number;
+  extraAttacks: number;
+  dodges: number;
+  crits: number;
+  fumbles: number;
+  skillsCast: number;
+  skillPerceptionChecksAgainst: number;
+  skillsPerceivedByOpponent: number;
+  skillsPerceivedAsDefender: number;
+  grapplesInitiated: number;
+  stunsInflicted: number;
+  stunsTaken: number;
+  limbBreaksInflicted: number;
+  limbBreaksTaken: number;
+  severeInjuriesTaken: number;
+  skillCasts: Record<string, number>;
+  winReasons: Record<WinReasonCategory, number>;
+  lossReasons: Record<WinReasonCategory, number>;
+}
+
+function createAccumulator(def: FighterDefinition): TelemetryAccumulator {
+  return {
+    def,
+    matches: 0,
+    wins: 0,
+    losses: 0,
+    draws: 0,
+    totalTurns: 0,
+    winTurns: 0,
+    lossTurns: 0,
+    remainingHpOnWin: 0,
+    damageDealt: 0,
+    damageTaken: 0,
+    selfDamageTaken: 0,
+    damageBySource: { normal: 0, skill: 0, grapple: 0, other: 0 },
+    damageByLabel: {},
+    sumMaxSingleHit: 0,
+    peakSingleHit: null,
+    armorAbsorbed: 0,
+    clashWins: 0,
+    clashTotal: 0,
+    normalAttacks: 0,
+    normalHits: 0,
+    counterAttacks: 0,
+    extraAttacks: 0,
+    dodges: 0,
+    crits: 0,
+    fumbles: 0,
+    skillsCast: 0,
+    skillPerceptionChecksAgainst: 0,
+    skillsPerceivedByOpponent: 0,
+    skillsPerceivedAsDefender: 0,
+    grapplesInitiated: 0,
+    stunsInflicted: 0,
+    stunsTaken: 0,
+    limbBreaksInflicted: 0,
+    limbBreaksTaken: 0,
+    severeInjuriesTaken: 0,
+    skillCasts: {},
+    winReasons: createEmptyReasons(),
+    lossReasons: createEmptyReasons(),
+  };
+}
+
+function recordBattleForSide(acc: TelemetryAccumulator, state: BattleState, side: Side): void {
+  const f = state.fighters[side];
+  const s = f.stats;
+  acc.matches += 1;
+  acc.totalTurns += state.turn;
+
+  const reasonCat = classifyWinReason(state);
+  if (state.winner === 'draw' || !state.winner) {
+    acc.draws += 1;
+  } else if (state.winner === side) {
+    acc.wins += 1;
+    acc.winTurns += state.turn;
+    acc.remainingHpOnWin += Math.max(0, f.hp);
+    acc.winReasons[reasonCat] += 1;
+  } else {
+    acc.losses += 1;
+    acc.lossTurns += state.turn;
+    acc.lossReasons[reasonCat] += 1;
+  }
+
+  acc.damageDealt += s.totalDamageDealt;
+  acc.damageTaken += s.totalDamageTaken;
+  acc.selfDamageTaken += s.selfDamageTaken;
+  acc.damageBySource.normal += s.damageBySource.normal;
+  acc.damageBySource.skill += s.damageBySource.skill;
+  acc.damageBySource.grapple += s.damageBySource.grapple;
+  acc.damageBySource.other += s.damageBySource.other;
+
+  for (const [label, amt] of Object.entries(s.damageByLabel)) {
+    acc.damageByLabel[label] = (acc.damageByLabel[label] ?? 0) + amt;
+  }
+  if (s.maxSingleHit) {
+    acc.sumMaxSingleHit += s.maxSingleHit.amount;
+    if (!acc.peakSingleHit || s.maxSingleHit.amount > acc.peakSingleHit.amount) {
+      acc.peakSingleHit = { amount: s.maxSingleHit.amount, label: s.maxSingleHit.label };
+    }
+  }
+
+  acc.armorAbsorbed += s.armorAbsorbed;
+  acc.clashWins += s.clashWins;
+  acc.clashTotal += s.clashTotal;
+  acc.normalAttacks += s.normalAttacks;
+  acc.normalHits += s.normalHits;
+  acc.counterAttacks += s.counterAttacks;
+  acc.extraAttacks += s.extraAttacks;
+  acc.dodges += s.dodges;
+  acc.crits += s.crits;
+  acc.fumbles += s.fumbles;
+  acc.skillsCast += s.skillsCast;
+  acc.skillPerceptionChecksAgainst += s.skillPerceptionChecksAgainst;
+  acc.skillsPerceivedByOpponent += s.skillsPerceivedByOpponent;
+  acc.skillsPerceivedAsDefender += s.skillsPerceivedAsDefender;
+  acc.grapplesInitiated += s.grapplesInitiated;
+  acc.stunsInflicted += s.stunsInflicted;
+  acc.stunsTaken += s.stunsTaken;
+  acc.limbBreaksInflicted += s.limbBreaksInflicted;
+  acc.limbBreaksTaken += s.limbBreaksTaken;
+  acc.severeInjuriesTaken += f.severeInjuryCount;
+
+  for (const [skillId, cnt] of Object.entries(f.skillUseCounts)) {
+    if (cnt > 0) {
+      acc.skillCasts[skillId] = (acc.skillCasts[skillId] ?? 0) + cnt;
+    }
+  }
+}
+
+const r2 = (n: number) => Number(n.toFixed(2));
+const r1 = (n: number) => Number(n.toFixed(1));
+
+function finalizeAccumulator(
+  acc: TelemetryAccumulator,
+  tier: TierRank,
+  oppCells: PairwiseCell[],
+  nameMap: Map<string, string>,
+): FighterTelemetryProfile {
+  const m = Math.max(1, acc.matches);
+  const t = Math.max(1, acc.totalTurns);
+  const dmgTotal = Math.max(1, acc.damageDealt);
+
+  const perSkillStats: SkillTelemetryEntry[] = acc.def.skills
+    .filter((sk) => !sk.passiveOnly)
+    .map((sk) => {
+      const totalCasts = acc.skillCasts[sk.id] ?? 0;
+      let totalDamage = 0;
+      for (const [label, amt] of Object.entries(acc.damageByLabel)) {
+        if (label === sk.name || label.includes(sk.name)) {
+          totalDamage += amt;
+        }
+      }
+      return {
+        skillId: sk.id,
+        name: sk.name,
+        category: sk.category,
+        ct: sk.ct,
+        oncePerMatch: sk.oncePerMatch,
+        totalCasts,
+        avgCastsPerMatch: r2(totalCasts / m),
+        castsPerTurn: r2(totalCasts / t),
+        totalDamage,
+        avgDamagePerCast: totalCasts > 0 ? r2(totalDamage / totalCasts) : 0,
+      };
+    });
+
+  const sortedOpps = [...oppCells]
+    .map((c) => ({
+      opponentId: c.fighterBId,
+      name: nameMap.get(c.fighterBId) ?? c.fighterBId,
+      winRate: c.winRateA,
+    }))
+    .sort((a, b) => b.winRate - a.winRate);
+
+  return {
+    fighterId: acc.def.id,
+    name: acc.def.name,
+    title: acc.def.title,
+    style: acc.def.style,
+    tier,
+    baseAtk: acc.def.baseAtk,
+    maxHp: acc.def.maxHp,
+    startingArmor: acc.def.startingArmor ?? 0,
+    combatDieSides: acc.def.combatDieSides ?? 100,
+    basePerception: acc.def.basePerception,
+    baseGrapple: acc.def.baseGrapple,
+
+    matches: acc.matches,
+    wins: acc.wins,
+    losses: acc.losses,
+    draws: acc.draws,
+    winRate: acc.matches > 0 ? r1((acc.wins / m) * 100) : 0,
+    avgTurns: r2(acc.totalTurns / m),
+    avgWinTurns: acc.wins > 0 ? r2(acc.winTurns / acc.wins) : 0,
+    avgLossTurns: acc.losses > 0 ? r2(acc.lossTurns / acc.losses) : 0,
+    avgRemainingHpOnWin: acc.wins > 0 ? r2(acc.remainingHpOnWin / acc.wins) : 0,
+
+    avgDamageDealtPerMatch: r2(acc.damageDealt / m),
+    avgDamageDealtPerTurn: r2(acc.damageDealt / t),
+    avgDamageBySource: {
+      normal: r2(acc.damageBySource.normal / m),
+      skill: r2(acc.damageBySource.skill / m),
+      grapple: r2(acc.damageBySource.grapple / m),
+      other: r2(acc.damageBySource.other / m),
+    },
+    damageSharePct: {
+      normal: acc.damageDealt > 0 ? r1((acc.damageBySource.normal / dmgTotal) * 100) : 0,
+      skill: acc.damageDealt > 0 ? r1((acc.damageBySource.skill / dmgTotal) * 100) : 0,
+      grapple: acc.damageDealt > 0 ? r1((acc.damageBySource.grapple / dmgTotal) * 100) : 0,
+      other: acc.damageDealt > 0 ? r1((acc.damageBySource.other / dmgTotal) * 100) : 0,
+    },
+    avgMaxSingleHit: r2(acc.sumMaxSingleHit / m),
+    peakSingleHit: acc.peakSingleHit,
+
+    avgDamageTakenPerMatch: r2(acc.damageTaken / m),
+    avgDamageTakenPerTurn: r2(acc.damageTaken / t),
+    avgSelfDamagePerMatch: r2(acc.selfDamageTaken / m),
+    avgArmorAbsorbedPerMatch: r2(acc.armorAbsorbed / m),
+    avgDodgesPerMatch: r2(acc.dodges / m),
+    avgDodgesPerTurn: r2(acc.dodges / t),
+
+    clashWinRate: acc.clashTotal > 0 ? r1((acc.clashWins / acc.clashTotal) * 100) : 0,
+    avgClashesPerMatch: r2(acc.clashTotal / m),
+    avgClashWinsPerMatch: r2(acc.clashWins / m),
+    avgNormalAttacksPerMatch: r2(acc.normalAttacks / m),
+    avgNormalAttacksPerTurn: r2(acc.normalAttacks / t),
+    normalHitRate: acc.normalAttacks > 0 ? r1((acc.normalHits / acc.normalAttacks) * 100) : 0,
+    avgCounterAttacksPerMatch: r2(acc.counterAttacks / m),
+    avgExtraAttacksPerMatch: r2(acc.extraAttacks / m),
+    avgCritsPerMatch: r2(acc.crits / m),
+    avgFumblesPerMatch: r2(acc.fumbles / m),
+
+    avgSkillsCastPerMatch: r2(acc.skillsCast / m),
+    skillsCastPerTurn: r2(acc.skillsCast / t),
+    skillPerceivedByOpponentRate:
+      acc.skillPerceptionChecksAgainst > 0
+        ? r1((acc.skillsPerceivedByOpponent / acc.skillPerceptionChecksAgainst) * 100)
+        : 0,
+    avgSkillsPerceivedAsDefenderPerMatch: r2(acc.skillsPerceivedAsDefender / m),
+    avgGrapplesInitiatedPerMatch: r2(acc.grapplesInitiated / m),
+    avgStunsInflictedPerMatch: r2(acc.stunsInflicted / m),
+    avgStunsTakenPerMatch: r2(acc.stunsTaken / m),
+    avgLimbBreaksInflictedPerMatch: r2(acc.limbBreaksInflicted / m),
+    avgLimbBreaksTakenPerMatch: r2(acc.limbBreaksTaken / m),
+    avgSevereInjuriesTakenPerMatch: r2(acc.severeInjuriesTaken / m),
+
+    winReasons: { ...acc.winReasons },
+    lossReasons: { ...acc.lossReasons },
+    perSkillStats,
+    bestMatchups: sortedOpps.slice(0, 5),
+    worstMatchups: [...sortedOpps].reverse().slice(0, 5),
+  };
+}
+
+export function createMatchupMatrixRunner(
+  fighters: readonly FighterDefinition[],
+  matchesPerPair: number,
+  baseSeed: string | number = 2026,
+): MatchupMatrixRunner {
+  const safeMatches = Math.max(1, Math.floor(matchesPerPair));
+  const pairs: Array<[FighterDefinition, FighterDefinition]> = [];
+  for (let i = 0; i < fighters.length; i++) {
+    for (let j = i + 1; j < fighters.length; j++) {
+      pairs.push([fighters[i], fighters[j]]);
+    }
+  }
+
+  const cells: Record<string, Record<string, PairwiseCell>> = {};
+  const accMap: Record<string, TelemetryAccumulator> = {};
+  for (const f of fighters) {
+    cells[f.id] = {};
+    accMap[f.id] = createAccumulator(f);
+  }
+
+  let pairIdx = 0;
+
+  const step = (pairBatchSize = 15): boolean => {
+    const end = Math.min(pairs.length, pairIdx + Math.max(1, pairBatchSize));
+    for (; pairIdx < end; pairIdx++) {
+      const [fA, fB] = pairs[pairIdx];
+      let winsA = 0;
+      let winsB = 0;
+      let draws = 0;
+      let totalTurns = 0;
+
+      for (let k = 0; k < safeMatches; k++) {
+        const seed = `${baseSeed}-${fA.id}-${fB.id}-${k}`;
+        const swap = k % 2 === 1;
+        const result = swap
+          ? new BattleEngine(fB, fA, seed).runFullBattle(60)
+          : new BattleEngine(fA, fB, seed).runFullBattle(60);
+
+        recordBattleForSide(accMap[fA.id], result, swap ? 'B' : 'A');
+        recordBattleForSide(accMap[fB.id], result, swap ? 'A' : 'B');
+
+        totalTurns += result.turn;
+        if (result.winner === 'draw') {
+          draws += 1;
+        } else if (swap) {
+          if (result.winner === 'A') winsB += 1;
+          else winsA += 1;
+        } else {
+          if (result.winner === 'A') winsA += 1;
+          else winsB += 1;
+        }
+      }
+
+      const avgTurns = Number((totalTurns / safeMatches).toFixed(1));
+      const winRateA = Number(((winsA / safeMatches) * 100).toFixed(1));
+      const winRateB = Number(((winsB / safeMatches) * 100).toFixed(1));
+
+      cells[fA.id][fB.id] = {
+        fighterAId: fA.id,
+        fighterBId: fB.id,
+        winsA,
+        winsB,
+        draws,
+        total: safeMatches,
+        winRateA,
+        avgTurns,
+      };
+      cells[fB.id][fA.id] = {
+        fighterAId: fB.id,
+        fighterBId: fA.id,
+        winsA: winsB,
+        winsB: winsA,
+        draws,
+        total: safeMatches,
+        winRateA: winRateB,
+        avgTurns,
+      };
+    }
+    return pairIdx >= pairs.length;
+  };
+
+  const finalize = (): MatchupMatrixResult => {
+    const nameMap = new Map(fighters.map((f) => [f.id, f.name]));
+    const tierList: FighterTierEntry[] = fighters.map((f) => {
+      const oppCells = Object.values(cells[f.id]);
+      let sumRate = 0;
+      let sumTurns = 0;
+      let favorableCount = 0;
+      let unfavorableCount = 0;
+      let evenCount = 0;
+      let bestMatchup: FighterTierEntry['bestMatchup'] = null;
+      let worstMatchup: FighterTierEntry['worstMatchup'] = null;
+
+      for (const c of oppCells) {
+        sumRate += c.winRateA;
+        sumTurns += c.avgTurns;
+        if (c.winRateA >= 55) favorableCount += 1;
+        else if (c.winRateA <= 45) unfavorableCount += 1;
+        else evenCount += 1;
+
+        const oppName = nameMap.get(c.fighterBId) ?? c.fighterBId;
+        if (!bestMatchup || c.winRateA > bestMatchup.winRate) {
+          bestMatchup = { opponentId: c.fighterBId, name: oppName, winRate: c.winRateA };
+        }
+        if (!worstMatchup || c.winRateA < worstMatchup.winRate) {
+          worstMatchup = { opponentId: c.fighterBId, name: oppName, winRate: c.winRateA };
+        }
+      }
+
+      const oppCount = Math.max(1, oppCells.length);
+      const avgWinRate = oppCells.length > 0 ? Number((sumRate / oppCount).toFixed(1)) : 0;
+      const avgTurns = oppCells.length > 0 ? Number((sumTurns / oppCount).toFixed(1)) : 0;
+
+      return {
+        fighterId: f.id,
+        name: f.name,
+        title: f.title,
+        style: f.style,
+        baseAtk: f.baseAtk,
+        maxHp: f.maxHp,
+        tier: classifyTier(avgWinRate),
+        avgWinRate,
+        favorableCount,
+        unfavorableCount,
+        evenCount,
+        avgTurns,
+        bestMatchup,
+        worstMatchup,
+      };
+    });
+
+    tierList.sort((a, b) => {
+      if (b.avgWinRate !== a.avgWinRate) return b.avgWinRate - a.avgWinRate;
+      if (b.favorableCount !== a.favorableCount) return b.favorableCount - a.favorableCount;
+      return b.baseAtk - a.baseAtk;
+    });
+
+    const telemetry: Record<string, FighterTelemetryProfile> = {};
+    for (const entry of tierList) {
+      telemetry[entry.fighterId] = finalizeAccumulator(
+        accMap[entry.fighterId],
+        entry.tier,
+        Object.values(cells[entry.fighterId]),
+        nameMap,
+      );
+    }
+
+    return {
+      fighterIds: tierList.map((t) => t.fighterId),
+      matchesPerPair: safeMatches,
+      baseSeed,
+      totalBattles: pairs.length * safeMatches,
+      tierList,
+      cells,
+      telemetry,
+    };
+  };
+
+  return {
+    totalPairs: pairs.length,
+    getCompletedPairs: () => pairIdx,
+    step,
+    finalize,
+  };
+}
+
+export function computeMatchupMatrix(
+  fighters: readonly FighterDefinition[],
+  matchesPerPair: number,
+  baseSeed: string | number = 2026,
+): MatchupMatrixResult {
+  const runner = createMatchupMatrixRunner(fighters, matchesPerPair, baseSeed);
+  runner.step(runner.totalPairs + 1);
+  return runner.finalize();
+}
+
+export interface SingleFighterTelemetryResult {
+  fighterId: string;
+  matchesPerOpponent: number;
+  totalBattles: number;
+  baseSeed: string | number;
+  profile: FighterTelemetryProfile;
+  opponentBreakdown: Array<{
+    opponentId: string;
+    name: string;
+    style: FighterStyle;
+    wins: number;
+    losses: number;
+    draws: number;
+    total: number;
+    winRate: number;
+    avgTurns: number;
+  }>;
+}
+
+export interface SingleFighterTelemetryRunner {
+  totalOpponents: number;
+  getCompletedOpponents: () => number;
+  step: (batchSize?: number) => boolean;
+  finalize: () => SingleFighterTelemetryResult;
+}
+
+export function createSingleFighterTelemetryRunner(
+  target: FighterDefinition,
+  opponents: readonly FighterDefinition[],
+  matchesPerOpponent: number,
+  baseSeed: string | number = 2026,
+): SingleFighterTelemetryRunner {
+  const safeMatches = Math.max(1, Math.floor(matchesPerOpponent));
+  const oppList = opponents.filter((o) => o.id !== target.id);
+  const acc = createAccumulator(target);
+  const oppCells: PairwiseCell[] = [];
+  const breakdown: SingleFighterTelemetryResult['opponentBreakdown'] = [];
+  const nameMap = new Map<string, string>(oppList.map((o) => [o.id, o.name]));
+
+  let oppIdx = 0;
+
+  const step = (batchSize = 4): boolean => {
+    const end = Math.min(oppList.length, oppIdx + Math.max(1, batchSize));
+    for (; oppIdx < end; oppIdx++) {
+      const opp = oppList[oppIdx];
+      let wins = 0;
+      let losses = 0;
+      let draws = 0;
+      let turns = 0;
+
+      for (let k = 0; k < safeMatches; k++) {
+        const seed = `${baseSeed}-single-${target.id}-${opp.id}-${k}`;
+        const swap = k % 2 === 1;
+        const result = swap
+          ? new BattleEngine(opp, target, seed).runFullBattle(60)
+          : new BattleEngine(target, opp, seed).runFullBattle(60);
+
+        const targetSide: Side = swap ? 'B' : 'A';
+        recordBattleForSide(acc, result, targetSide);
+
+        turns += result.turn;
+        if (result.winner === 'draw' || !result.winner) draws += 1;
+        else if (result.winner === targetSide) wins += 1;
+        else losses += 1;
+      }
+
+      const winRate = r1((wins / safeMatches) * 100);
+      const avgTurns = r1(turns / safeMatches);
+      oppCells.push({
+        fighterAId: target.id,
+        fighterBId: opp.id,
+        winsA: wins,
+        winsB: losses,
+        draws,
+        total: safeMatches,
+        winRateA: winRate,
+        avgTurns,
+      });
+      breakdown.push({
+        opponentId: opp.id,
+        name: opp.name,
+        style: opp.style,
+        wins,
+        losses,
+        draws,
+        total: safeMatches,
+        winRate,
+        avgTurns,
+      });
+    }
+    return oppIdx >= oppList.length;
+  };
+
+  const finalize = (): SingleFighterTelemetryResult => {
+    const avgRate =
+      oppCells.length > 0
+        ? oppCells.reduce((s, c) => s + c.winRateA, 0) / oppCells.length
+        : 0;
+    const profile = finalizeAccumulator(acc, classifyTier(avgRate), oppCells, nameMap);
+    const sortedBreakdown = [...breakdown].sort((a, b) => b.winRate - a.winRate);
+    return {
+      fighterId: target.id,
+      matchesPerOpponent: safeMatches,
+      totalBattles: oppList.length * safeMatches,
+      baseSeed,
+      profile,
+      opponentBreakdown: sortedBreakdown,
+    };
+  };
+
+  return {
+    totalOpponents: oppList.length,
+    getCompletedOpponents: () => oppIdx,
+    step,
+    finalize,
+  };
+}
+
+export function computeSingleFighterTelemetry(
+  target: FighterDefinition,
+  opponents: readonly FighterDefinition[],
+  matchesPerOpponent: number,
+  baseSeed: string | number = 2026,
+): SingleFighterTelemetryResult {
+  const runner = createSingleFighterTelemetryRunner(
+    target,
+    opponents,
+    matchesPerOpponent,
+    baseSeed,
+  );
+  runner.step(runner.totalOpponents + 1);
+  return runner.finalize();
+}
+
+export interface MultiTournamentOptions {
+  poolIds: readonly string[];
+  bracketSize: TournamentSize;
+  runs: number;
+  baseSeed: string | number;
+  fighterMap: Record<string, FighterDefinition>;
+}
+
+export interface FighterTournamentStats {
+  fighterId: string;
+  name: string;
+  title?: string;
+  style: FighterStyle;
+  appearances: number;
+  championships: number;
+  finalsCount: number;
+  semifinalsCount: number;
+  round1ExitCount: number;
+  totalWins: number;
+  totalMatches: number;
+  championRate: number;
+  finalsRate: number;
+  semifinalsRate: number;
+  round1ExitRate: number;
+  matchWinRate: number;
+  avgWinsPerEntry: number;
+}
+
+export interface MultiTournamentResult {
+  bracketSize: TournamentSize;
+  runs: number;
+  totalMatches: number;
+  poolSize: number;
+  baseSeed: string | number;
+  entries: FighterTournamentStats[];
+}
+
+export interface MultiTournamentRunner {
+  totalRuns: number;
+  getCompletedRuns: () => number;
+  step: (batchSize?: number) => boolean;
+  finalize: () => MultiTournamentResult;
+}
+
+export function createMultiTournamentRunner(
+  options: MultiTournamentOptions,
+): MultiTournamentRunner {
+  const { poolIds, bracketSize, runs, baseSeed, fighterMap } = options;
+  if (poolIds.length < bracketSize) {
+    throw new Error(`选手池人数（${poolIds.length}）不足 ${bracketSize} 人淘汰赛要求`);
+  }
+
+  const safeRuns = Math.max(1, Math.floor(runs));
+  const accMap = new Map<
+    string,
+    {
+      appearances: number;
+      championships: number;
+      finalsCount: number;
+      semifinalsCount: number;
+      round1ExitCount: number;
+      totalWins: number;
+      totalMatches: number;
+    }
+  >();
+
+  for (const id of poolIds) {
+    accMap.set(id, {
+      appearances: 0,
+      championships: 0,
+      finalsCount: 0,
+      semifinalsCount: 0,
+      round1ExitCount: 0,
+      totalWins: 0,
+      totalMatches: 0,
+    });
+  }
+
+  let runIdx = 0;
+  let totalMatches = 0;
+
+  const step = (batchSize = 5): boolean => {
+    const end = Math.min(safeRuns, runIdx + Math.max(1, batchSize));
+    for (; runIdx < end; runIdx++) {
+      const entrants =
+        poolIds.length > bracketSize
+          ? shuffleWithSeed(poolIds, `${baseSeed}-pool-${runIdx}`).slice(0, bracketSize)
+          : [...poolIds];
+
+      for (const id of entrants) {
+        const acc = accMap.get(id);
+        if (acc) acc.appearances += 1;
+      }
+
+      const initial = createTournamentBracket(entrants, bracketSize, `${baseSeed}-run-${runIdx}`, {
+        shuffle: true,
+      });
+      const done = simulateTournamentAll(initial, fighterMap);
+      const totalRounds = done.rounds.length;
+
+      for (let rIdx = 0; rIdx < totalRounds; rIdx++) {
+        for (const m of done.rounds[rIdx]) {
+          if (!m.fighterAId || !m.fighterBId || !m.winnerId || !m.loserId) continue;
+          totalMatches += 1;
+
+          const accA = accMap.get(m.fighterAId);
+          const accB = accMap.get(m.fighterBId);
+          if (accA) accA.totalMatches += 1;
+          if (accB) accB.totalMatches += 1;
+
+          const accWin = accMap.get(m.winnerId);
+          const accLose = accMap.get(m.loserId);
+          if (accWin) accWin.totalWins += 1;
+
+          if (rIdx === 0 && accLose) {
+            accLose.round1ExitCount += 1;
+          }
+          if (totalRounds >= 2 && rIdx === totalRounds - 2) {
+            if (accA) accA.semifinalsCount += 1;
+            if (accB) accB.semifinalsCount += 1;
+          }
+          if (rIdx === totalRounds - 1) {
+            if (accA) accA.finalsCount += 1;
+            if (accB) accB.finalsCount += 1;
+            if (accWin) accWin.championships += 1;
+          }
+        }
+      }
+    }
+    return runIdx >= safeRuns;
+  };
+
+  const finalize = (): MultiTournamentResult => {
+    const entries: FighterTournamentStats[] = [];
+    for (const id of poolIds) {
+      const def = fighterMap[id];
+      const acc = accMap.get(id)!;
+      if (!def) continue;
+      const appDenom = Math.max(1, acc.appearances);
+      const matchDenom = Math.max(1, acc.totalMatches);
+      entries.push({
+        fighterId: id,
+        name: def.name,
+        title: def.title,
+        style: def.style,
+        appearances: acc.appearances,
+        championships: acc.championships,
+        finalsCount: acc.finalsCount,
+        semifinalsCount: acc.semifinalsCount,
+        round1ExitCount: acc.round1ExitCount,
+        totalWins: acc.totalWins,
+        totalMatches: acc.totalMatches,
+        championRate: acc.appearances > 0 ? Number(((acc.championships / appDenom) * 100).toFixed(1)) : 0,
+        finalsRate: acc.appearances > 0 ? Number(((acc.finalsCount / appDenom) * 100).toFixed(1)) : 0,
+        semifinalsRate: acc.appearances > 0 ? Number(((acc.semifinalsCount / appDenom) * 100).toFixed(1)) : 0,
+        round1ExitRate: acc.appearances > 0 ? Number(((acc.round1ExitCount / appDenom) * 100).toFixed(1)) : 0,
+        matchWinRate: acc.totalMatches > 0 ? Number(((acc.totalWins / matchDenom) * 100).toFixed(1)) : 0,
+        avgWinsPerEntry: acc.appearances > 0 ? Number((acc.totalWins / appDenom).toFixed(2)) : 0,
+      });
+    }
+
+    entries.sort((a, b) => {
+      if (b.championRate !== a.championRate) return b.championRate - a.championRate;
+      if (b.finalsRate !== a.finalsRate) return b.finalsRate - a.finalsRate;
+      if (b.semifinalsRate !== a.semifinalsRate) return b.semifinalsRate - a.semifinalsRate;
+      return b.matchWinRate - a.matchWinRate;
+    });
+
+    return {
+      bracketSize,
+      runs: safeRuns,
+      totalMatches,
+      poolSize: poolIds.length,
+      baseSeed,
+      entries,
+    };
+  };
+
+  return {
+    totalRuns: safeRuns,
+    getCompletedRuns: () => runIdx,
+    step,
+    finalize,
+  };
+}
+
+export function simulateManyTournaments(
+  options: MultiTournamentOptions,
+): MultiTournamentResult {
+  const runner = createMultiTournamentRunner(options);
+  runner.step(runner.totalRuns + 1);
+  return runner.finalize();
+}

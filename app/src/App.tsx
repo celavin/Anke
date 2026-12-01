@@ -1,0 +1,972 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  BattleLogList,
+  FormulaInline,
+  LIMB_LABELS,
+  SKILL_CAT_LABELS,
+  STYLE_LABELS,
+  copyTextToClipboard,
+  downloadTextFile,
+} from './components/BattleShared';
+import { AnalyticsView } from './components/AnalyticsView';
+import { FighterCodexView } from './components/FighterCodexView';
+import { MatchRecapPanel } from './components/MatchRecapPanel';
+import { TournamentView } from './components/TournamentView';
+import {
+  BattleEngine,
+  batchSimulate,
+  buildEffectiveDamageTable,
+  exportBattleReport,
+  filterEventsForVerbosity,
+} from './engine';
+import type { BatchSimulationResult, ReportVerbosity } from './engine';
+import type { FighterState } from './engine/types';
+import { FIGHTER_MAP, STARTER_FIGHTERS } from './fighters';
+
+type AppMode = 'arena' | 'codex' | 'kat32' | 'custom' | 'analytics';
+
+const SKILL_NAME_MAP: Record<string, string> = Object.fromEntries(
+  STARTER_FIGHTERS.flatMap((f) => f.skills.map((s) => [s.id, s.name])),
+);
+
+const YUMI_WEAPON_LABELS: Record<number, string> = {
+  1: '上条流枪术',
+  2: '黑鬼二刀流',
+  3: '破魔流拳法',
+  4: '裂森流居合',
+};
+
+function getSafeguardItems(fighter: FighterState): Array<{ label: string; available: boolean }> {
+  const id = fighter.def.id;
+  const items: Array<{ label: string; available: boolean }> = [];
+  if (id === 'kuroki') {
+    items.push({ label: '首次锁1血', available: !fighter.flags.kurokiSurvived });
+  } else if (id === 'cosmo') {
+    items.push({ label: '濒死复活3HP', available: !fighter.flags.cosmoRevived });
+  } else if (id === 'ohma') {
+    items.push({ label: '极·傀儡续命', available: !fighter.flags.ohmaPuppetUsed });
+    items.push({ label: '极·缩地免首击', available: !fighter.flags.ohmaFirstStrikeSkillDodged });
+    items.push({ label: '奥义·鬼鏖', available: !fighter.flags.ohmaDemonsbaneUsed });
+    items.push({ label: '阿修罗重判大成', available: !fighter.flags.ashuraCritRerolled });
+  } else if (id === 'gaolang') {
+    items.push({ label: '斗神最后反击', available: !fighter.flags.gaolangFinalBlow });
+  } else if (id === 'rihito') {
+    items.push({ label: '濒死剃刀反杀', available: !fighter.flags.rihitoFinalRazor });
+  } else if (id === 'kanoh') {
+    items.push({ label: '首次免眩晕', available: Boolean(fighter.flags.autoCleanseFirstStun) });
+    items.push({ label: '致命前+3甲', available: !fighter.flags.kanohPreLethalArmorUsed });
+  } else if (id === 'kanoh_martial') {
+    items.push({ label: '首次免眩晕', available: Boolean(fighter.flags.autoCleanseFirstStun) });
+    items.push({ label: '首致命+4甲', available: !fighter.flags.kanohPreLethalArmorUsed });
+    items.push({ label: '龙弹被动反制', available: !fighter.flags.kanohMartialDragonShotPassiveUsed });
+    items.push({ label: '龙弹首次不可察觉', available: !fighter.flags.kanohMartialDragonShotUsedOnce });
+  } else if (id === 'kanoh_wu') {
+    items.push({ label: '首次免眩晕', available: Boolean(fighter.flags.autoCleanseFirstStun) });
+    items.push({ label: '首致命+4甲', available: !fighter.flags.kanohPreLethalArmorUsed });
+    items.push({ label: '龙弹被动反制', available: !fighter.flags.kanohWuDragonShotPassiveUsed });
+    items.push({ label: '龙弹首次不可察觉', available: !fighter.flags.kanohWuDragonShotUsedOnce });
+  } else if (id === 'kiryu') {
+    items.push({ label: '美兽首次免死', available: !fighter.flags.kiryuLethalSavedOnce });
+  } else if (id === 'haruo') {
+    items.push({ label: '因陀罗格挡致命', available: !fighter.flags.indraBlockUsed });
+  } else if (id === 'niko') {
+    items.push({ label: '极·傀儡续命', available: !fighter.flags.nikoPuppetUsed });
+    items.push({ label: '极·缩地免首击', available: !fighter.flags.nikoFirstStrikeSkillDodged });
+    items.push({ label: '奥义·鬼鏖', available: !fighter.flags.nikoDemonsbaneUsed });
+  } else if (id === 'nezu') {
+    items.push({ label: '首次破组技', available: !fighter.flags.nezuBrokeFirstGrapple });
+  } else if (id === 'saw_paing') {
+    items.push({ label: '抵抗性肘击', available: !fighter.flags.sawPaingElbowUsed });
+  } else if (id === 'sukuna') {
+    items.push({ label: '受肉完全恢复', available: !fighter.flags.sukunaIncarnationUsed });
+  } else if (id === 'ryuki') {
+    items.push({ label: '杀意首次免死', available: !fighter.flags.ryukiLethalSaved });
+  } else if (id === 'jurota') {
+    items.push({ label: '执念首次锁1血', available: !fighter.flags.jurotaLethalSaved });
+  } else if (id === 'rolon') {
+    items.push({ label: '马尼拉首次锁1血', available: !fighter.flags.rolonLethalSaved });
+  } else if (id === 'shen') {
+    items.push({ label: '呼吸首次免眩晕', available: Boolean(fighter.flags.shenFirstStunImmune) });
+    items.push({ label: '濒死调息锁2HP', available: !fighter.flags.shenLethalSaved });
+  }
+  return items;
+}
+
+function FighterPanel({
+  engine,
+  fighter,
+  opponent,
+  isWinner,
+  isInGrappleControl,
+  isGrappleVictim,
+  onHover,
+  onLeave,
+}: {
+  engine: BattleEngine;
+  fighter: FighterState;
+  opponent: FighterState;
+  isWinner: boolean;
+  isInGrappleControl: boolean;
+  isGrappleVictim: boolean;
+  onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
+  onLeave: () => void;
+}) {
+  const ctx = engine.getContext();
+  const hpPct = Math.max(0, Math.min(100, (fighter.hp / fighter.maxHp) * 100));
+  const atkDelta = fighter.baseAtk - fighter.def.baseAtk;
+  const percDelta = fighter.basePerception - fighter.def.basePerception;
+  const bleedPerTick = Math.max(1, fighter.counters.bleedDamagePerTick ?? 1);
+  const dieSides = fighter.def.combatDieSides ?? 100;
+  const safeguards = getSafeguardItems(fighter);
+  const previewTable = buildEffectiveDamageTable(ctx, opponent, fighter).finalSlots;
+
+  const turnAtkSource =
+    fighter.turnBonusAtkItems.length > 0
+      ? fighter.turnBonusAtkItems
+          .map((x) => `${x.source} (${x.amount > 0 ? `+${x.amount}` : x.amount})`)
+          .join('、')
+      : undefined;
+  const nextAtkSource =
+    fighter.nextTurnAtkModItems.length > 0
+      ? fighter.nextTurnAtkModItems
+          .map((x) => `${x.source} (${x.amount > 0 ? `+${x.amount}` : x.amount})`)
+          .join('、')
+      : undefined;
+  const multSource =
+    fighter.turnDamageMultiplierItems.length > 0
+      ? fighter.turnDamageMultiplierItems.map((x) => `${x.source} (×${x.amount})`).join('、')
+      : undefined;
+
+  const hasTrackers =
+    safeguards.length > 0 ||
+    fighter.def.id === 'kaneda' ||
+    fighter.def.id === 'inaba' ||
+    fighter.def.id === 'gojo' ||
+    fighter.def.id === 'sukuna' ||
+    (fighter.counters.storedDamage ?? 0) > 0 ||
+    (fighter.counters.rihitoBleedInflicted ?? 0) > 0 ||
+    fighter.seenSkillIds.length > 0 ||
+    fighter.scheduledEffects.length > 0;
+
+  return (
+    <section className={`fighter-card ${isWinner ? 'fighter-winner' : ''}`}>
+      <div className="fighter-header">
+        <div>
+          <span className="side-badge">{fighter.side}</span>
+          <h2>{fighter.def.name}</h2>
+          {fighter.def.title && <span className="fighter-title">「{fighter.def.title}」</span>}
+        </div>
+        <span className={`style-tag style-${fighter.def.style}`}>
+          {STYLE_LABELS[fighter.def.style]}
+        </span>
+      </div>
+
+      <div className="hp-block">
+        <div className="hp-label">
+          <span>
+            HP: <strong>{fighter.hp}</strong> / {fighter.maxHp}
+            {fighter.turnDamageDealt > 0 && (
+              <span className="turn-dmg-note">（本T输出 {fighter.turnDamageDealt}）</span>
+            )}
+          </span>
+          {fighter.armor > 0 && (
+            <span className="armor-badge">
+              护甲 {fighter.armor}
+              {fighter.flags.noArmorOverflow ? '·无溢出' : ''}
+            </span>
+          )}
+        </div>
+        <div className="hp-bar-track">
+          <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
+        </div>
+      </div>
+
+      <div className="stats-grid">
+        <div className="stat-box">
+          <span className="stat-name">ATK</span>
+          <span className="stat-val">
+            {fighter.baseAtk}
+            {atkDelta !== 0 && (
+              <span className={`stat-delta ${atkDelta > 0 ? 'pos' : 'neg'}`}>
+                {' '}
+                ({atkDelta > 0 ? `+${atkDelta}` : atkDelta})
+              </span>
+            )}
+          </span>
+          <div className="stat-sub">
+            {fighter.turnBonusAtk !== 0 && (
+              <span
+                className={`stat-chip ${fighter.turnBonusAtk > 0 ? 'pos' : 'neg'} ${turnAtkSource ? 'has-tip' : ''}`}
+                onMouseEnter={turnAtkSource ? (e) => onHover(turnAtkSource, e) : undefined}
+                onMouseMove={turnAtkSource ? (e) => onHover(turnAtkSource, e) : undefined}
+                onMouseLeave={turnAtkSource ? onLeave : undefined}
+                title={turnAtkSource}
+              >
+                本T {fighter.turnBonusAtk > 0 ? `+${fighter.turnBonusAtk}` : fighter.turnBonusAtk}
+              </span>
+            )}
+            {fighter.nextTurnAtkMod !== 0 && (
+              <span
+                className={`stat-chip ${fighter.nextTurnAtkMod > 0 ? 'pos' : 'neg'} ${nextAtkSource ? 'has-tip' : ''}`}
+                onMouseEnter={nextAtkSource ? (e) => onHover(nextAtkSource, e) : undefined}
+                onMouseMove={nextAtkSource ? (e) => onHover(nextAtkSource, e) : undefined}
+                onMouseLeave={nextAtkSource ? onLeave : undefined}
+                title={nextAtkSource}
+              >
+                下T {fighter.nextTurnAtkMod > 0 ? `+${fighter.nextTurnAtkMod}` : fighter.nextTurnAtkMod}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="stat-box">
+          <span className="stat-name">察觉</span>
+          <span className="stat-val">
+            {fighter.basePerception}
+            {percDelta !== 0 && (
+              <span className={`stat-delta ${percDelta > 0 ? 'pos' : 'neg'}`}>
+                {' '}
+                ({percDelta > 0 ? `+${percDelta}` : percDelta})
+              </span>
+            )}
+          </span>
+          <div className="stat-sub">
+            {(fighter.counters.skillPerceptionBonus ?? 0) > 0 && (
+              <span className="stat-chip pos">
+                对技能 +{fighter.counters.skillPerceptionBonus}
+              </span>
+            )}
+          </div>
+        </div>
+
+        <div className="stat-box">
+          <span className="stat-name">组技</span>
+          <span className="stat-val">{fighter.baseGrapple}</span>
+          <div className="stat-sub">
+            <span className="stat-muted">
+              {fighter.def.defaultGrapple ? '具备组技' : '无组技'}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div className="meta-strip">
+        <span className="meta-chip">拼点 1d{dieSides}</span>
+        {fighter.turnDamageMultiplier !== 1 && (
+          <span
+            className={`meta-chip mult ${multSource ? 'has-tip' : ''}`}
+            onMouseEnter={multSource ? (e) => onHover(multSource, e) : undefined}
+            onMouseMove={multSource ? (e) => onHover(multSource, e) : undefined}
+            onMouseLeave={multSource ? onLeave : undefined}
+            title={multSource}
+          >
+            本T伤害 ×{fighter.turnDamageMultiplier}
+          </span>
+        )}
+        {fighter.turnClashRollFloor !== undefined && (
+          <span className="meta-chip mult">出目保底 {fighter.turnClashRollFloor}</span>
+        )}
+        {fighter.flags.immuneToOpponentTableMod && (
+          <span className="meta-chip lock">受击表锁定</span>
+        )}
+      </div>
+
+      <div className="status-row">
+        {fighter.flags.akoyaKillingMode && <span className="status-pill form">杀戮模式</span>}
+        {fighter.flags.removalActive && <span className="status-pill form">百分百解放</span>}
+        {fighter.flags.advanceActive && <span className="status-pill form">预借</span>}
+        {fighter.flags.muayThaiAnnounced && <span className="status-pill form">新式泰拳</span>}
+        {fighter.flags.damageBurnsAtk && <span className="status-pill form">哭泣者·ATK承伤</span>}
+        {fighter.def.id === 'hatsumi' && !fighter.flags.hatsumiDamaged && (
+          <span className="status-pill form">浮云·无伤</span>
+        )}
+        {fighter.def.id === 'gojo' &&
+          (fighter.counters.burnoutTurns ?? 0) <= 0 &&
+          !opponent.flags.domainAmplificationThisTurn &&
+          (opponent.counters.domainTurns ?? 0) <= 0 && (
+            <span className="status-pill form">无下限·不可侵</span>
+          )}
+        {(fighter.counters.domainTurns ?? 0) > 0 && (
+          <span className="status-pill form">
+            领域：{fighter.def.id === 'gojo' ? '无量空处' : '伏魔御厨子'} ({fighter.counters.domainTurns}T)
+          </span>
+        )}
+        {(fighter.counters.burnoutTurns ?? 0) > 0 && (
+          <span className="status-pill warn">术式熔断 ({fighter.counters.burnoutTurns}T)</span>
+        )}
+        {fighter.flags.domainAmplificationThisTurn && (
+          <span className="status-pill form">领域展延</span>
+        )}
+        {fighter.flags.sukunaIncarnationUsed && (
+          <span className="status-pill form">四手真身</span>
+        )}
+        {fighter.flags.fallenDemonActive && (
+          <span className="status-pill form">
+            降魔 ({fighter.counters.fallenDemonTurns ?? 0}T)
+          </span>
+        )}
+        {fighter.flags.boneBladesActive && <span className="status-pill form">骨剑</span>}
+        {fighter.flags.kanedaCrossStance && <span className="status-pill form">阴阳交叉构</span>}
+        {fighter.flags.indraAwakened && <span className="status-pill form">因陀罗觉醒</span>}
+        {fighter.flags.inabaEdgingActive && <span className="status-pill form">躪步·无伤</span>}
+        {(fighter.flags.nikaidoCounterReady || fighter.flags.sawadaCounterReady) && (
+          <span className="status-pill form">反击蓄势</span>
+        )}
+        {fighter.def.id === 'yumigahama' && (fighter.counters.yumiWeaponStyle ?? 0) > 0 && (
+          <span className="status-pill form">
+            以人化物：{YUMI_WEAPON_LABELS[fighter.counters.yumiWeaponStyle]}
+          </span>
+        )}
+        {fighter.stunned && <span className="status-pill danger">眩晕</span>}
+        {fighter.bleedTurns > 0 && (
+          <span className="status-pill danger">
+            流血 ({bleedPerTick}伤/T ·{' '}
+            {Number.isFinite(fighter.bleedTurns) ? `${fighter.bleedTurns}T` : '永久'})
+          </span>
+        )}
+        {fighter.severeInjuryCount > 0 && (
+          <span className="status-pill warn">重伤×{fighter.severeInjuryCount}</span>
+        )}
+        {fighter.cannotActNextTurn && <span className="status-pill warn">下回合僵直</span>}
+        {fighter.flags.skillsSealedNextTurn && <span className="status-pill danger">下回合封技</span>}
+        {fighter.allSkillsSealedUntilPerception !== undefined && (
+          <span className="status-pill danger">
+            技能封锁 (察觉&gt;{fighter.allSkillsSealedUntilPerception})
+          </span>
+        )}
+        {isInGrappleControl && <span className="status-pill grapple">组技压制中</span>}
+        {isGrappleVictim && <span className="status-pill grapple-victim">被组技控制</span>}
+        {fighter.brokenLimbs.map((part) => (
+          <span key={part} className="status-pill warn">
+            {LIMB_LABELS[part] ?? part}
+          </span>
+        ))}
+      </div>
+
+      {hasTrackers && (
+        <div className="tracker-box">
+          {safeguards.length > 0 && (
+            <div className="tracker-row">
+              {safeguards.map((item) => (
+                <span
+                  key={item.label}
+                  className={`tracker-chip ${item.available ? 'avail' : 'spent'}`}
+                >
+                  {item.label}：{item.available ? '可用' : '已触发'}
+                </span>
+              ))}
+            </div>
+          )}
+
+          {fighter.def.id === 'kaneda' && (
+            <div className="tracker-row">
+              <span
+                className={`tracker-chip ${(fighter.counters.kanedaForesightCount ?? 0) >= 4 ? 'avail' : 'spent'}`}
+              >
+                极限预读：{fighter.counters.kanedaForesightCount ?? 0}/4
+                {(fighter.counters.kanedaForesightCount ?? 0) >= 4 ? '（阴阳交叉构就绪）' : ''}
+              </span>
+            </div>
+          )}
+
+          {fighter.def.id === 'inaba' && (
+            <div className="tracker-row">
+              <span
+                className={`tracker-chip ${(fighter.counters.inabaHairEscapes ?? 0) < 3 ? 'avail' : 'spent'}`}
+              >
+                发锁挣脱：{fighter.counters.inabaHairEscapes ?? 0}/3
+                {(fighter.counters.inabaHairEscapes ?? 0) >= 3 ? '（已失效）' : ''}
+              </span>
+            </div>
+          )}
+
+          {(fighter.def.id === 'gojo' || fighter.def.id === 'sukuna') && (
+            <div className="tracker-row">
+              <span className={`tracker-chip ${(fighter.counters.rctCharges ?? 0) > 0 ? 'avail' : 'spent'}`}>
+                反转术式出力：{fighter.counters.rctCharges ?? 0}/3
+              </span>
+              <span className={`tracker-chip ${(fighter.counters.domainUses ?? 0) < 1 ? 'avail' : 'spent'}`}>
+                领域展开：{fighter.counters.domainUses ?? 0}/1
+              </span>
+              {(fighter.counters.blackFlashCount ?? 0) > 0 && (
+                <span className="tracker-chip avail">黑闪×{fighter.counters.blackFlashCount}</span>
+              )}
+              {fighter.def.id === 'sukuna' && (
+                <span className={`tracker-chip ${(fighter.counters.adaptationStacks ?? 0) >= 5 ? 'avail' : 'spent'}`}>
+                  空间解析：{fighter.counters.adaptationStacks ?? 0}/5
+                  {(fighter.counters.adaptationStacks ?? 0) >= 5 ? '（世界斩击就绪）' : ''}
+                </span>
+              )}
+            </div>
+          )}
+
+          {(fighter.counters.storedDamage ?? 0) > 0 && (
+            <div className="tracker-row">
+              <span className="tracker-chip avail">
+                奥林匹克蓄伤：+{fighter.counters.storedDamage}
+              </span>
+            </div>
+          )}
+
+          {(fighter.counters.rihitoBleedInflicted ?? 0) > 0 && (
+            <div className="tracker-row">
+              <span className="tracker-chip avail">
+                剃刀累计流血：{Math.min(3, fighter.counters.rihitoBleedInflicted)}/3
+              </span>
+            </div>
+          )}
+
+          {fighter.seenSkillIds.length > 0 && (
+            <div className="tracker-note">
+              已识破技能{fighter.flags.senseFirstSeenBonus ? ' (+20察觉)' : ''}：
+              {fighter.seenSkillIds.map((id) => SKILL_NAME_MAP[id] ?? id).join('、')}
+            </div>
+          )}
+
+          {fighter.scheduledEffects.length > 0 && (
+            <div className="tracker-note">
+              待触发：
+              {fighter.scheduledEffects.map((e) => `T${e.triggerTurn} ${e.label}`).join('；')}
+            </div>
+          )}
+        </div>
+      )}
+
+      <details className="card-section-details">
+        <summary>实时受击表预览（被 {opponent.def.name} 攻击）</summary>
+        <div className="mini-table-grid">
+          {previewTable.map((slot) => {
+            const tip = slot.modifiedBy ? `由【${slot.modifiedBy}】修改` : undefined;
+            return (
+              <div
+                key={slot.index}
+                className={`mini-slot ${slot.modifiedBy ? 'dt-mod has-tip' : ''}`}
+                onMouseEnter={tip ? (e) => onHover(tip, e) : undefined}
+                onMouseMove={tip ? (e) => onHover(tip, e) : undefined}
+                onMouseLeave={tip ? onLeave : undefined}
+                title={tip}
+              >
+                <span className="mini-num">{slot.index}</span>
+                <span className="mini-label">{slot.label}</span>
+              </div>
+            );
+          })}
+        </div>
+      </details>
+
+      <details className="card-section-details" open>
+        <summary>被动特质（{fighter.def.passives.length}）</summary>
+        {fighter.def.passives.map((p) => (
+          <div key={p.name} className="passive-item">
+            <strong>【{p.name}】</strong>
+            <span>{p.description}</span>
+          </div>
+        ))}
+      </details>
+
+      <div className="skills-section">
+        <h3>技能列表（{fighter.def.skills.length}）</h3>
+        <ul>
+          {fighter.def.skills.map((skill) => {
+            const cd = fighter.skillCooldowns[skill.id] ?? 0;
+            const uses = fighter.skillUseCounts[skill.id] ?? 0;
+            const sealed = fighter.sealedSkillIds.includes(skill.id);
+            const exhausted = Boolean(skill.oncePerMatch && uses > 0);
+            const condOk = skill.canUse ? skill.canUse(ctx, fighter, opponent) : true;
+
+            let badge = skill.passiveOnly ? '被动触发' : '就绪';
+            let badgeCls = skill.passiveOnly ? 'passive' : 'ready';
+            if (sealed) {
+              badge = '已封印';
+              badgeCls = 'sealed';
+            } else if (exhausted) {
+              badge = '已用完';
+              badgeCls = 'used';
+            } else if (!skill.passiveOnly && cd > 0) {
+              badge = `CD ${cd}`;
+              badgeCls = 'cd';
+            } else if (!skill.passiveOnly && !condOk) {
+              badge = '条件未满';
+              badgeCls = 'locked';
+            }
+
+            return (
+              <li key={skill.id} className="skill-item" title={skill.description}>
+                <div className="skill-top">
+                  <div className="skill-title-wrap">
+                    <span className={`skill-cat skill-cat-${skill.category}`}>
+                      {SKILL_CAT_LABELS[skill.category]}
+                    </span>
+                    <span className="skill-name">【{skill.name}】</span>
+                  </div>
+                  <span className={`cd-badge ${badgeCls}`}>{badge}</span>
+                </div>
+                <div className="skill-tags">
+                  {skill.triggerLabel && <span className="skill-tag warn">{skill.triggerLabel}</span>}
+                  {skill.ct && <span className="skill-tag">CT{skill.ct}</span>}
+                  {skill.oncePerMatch && <span className="skill-tag">限一次</span>}
+                  {skill.unblockable && <span className="skill-tag warn">免封/破</span>}
+                  {skill.phase === 'post_buff' && <span className="skill-tag">后置阶段</span>}
+                  {uses > 0 && <span className="skill-tag">已用 {uses} 次</span>}
+                </div>
+                <p className="skill-desc">{skill.description}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+export default function App() {
+  const [appMode, setAppMode] = useState<AppMode>('arena');
+  const [fighterAId, setFighterAId] = useState<string>(STARTER_FIGHTERS[0].id);
+  const [fighterBId, setFighterBId] = useState<string>(STARTER_FIGHTERS[2].id);
+  const [seedInput, setSeedInput] = useState<string>('20261128');
+  const [engine, setEngine] = useState<BattleEngine>(
+    () =>
+      new BattleEngine(
+        FIGHTER_MAP[STARTER_FIGHTERS[0].id],
+        FIGHTER_MAP[STARTER_FIGHTERS[2].id],
+        '20261128',
+      ),
+  );
+  const [, setTick] = useState(0);
+  const [batchResult, setBatchResult] = useState<BatchSimulationResult | null>(null);
+  const [expandAllTables, setExpandAllTables] = useState(false);
+  const [logCollapsed, setLogCollapsed] = useState(false);
+  const [reportVerbosity, setReportVerbosity] = useState<ReportVerbosity>('standard');
+  const [quickCopied, setQuickCopied] = useState(false);
+  const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const logScrollRef = useRef<HTMLDivElement>(null);
+
+  const handleFormulaHover = (text: string, e: React.MouseEvent<HTMLElement>) => {
+    setTooltip({ text, x: e.clientX + 12, y: e.clientY - 34 });
+  };
+  const handleFormulaLeave = () => {
+    setTooltip(null);
+  };
+
+  const fA = FIGHTER_MAP[fighterAId];
+  const fB = FIGHTER_MAP[fighterBId];
+
+  const resetBattle = (nextA = fighterAId, nextB = fighterBId, nextSeed = seedInput) => {
+    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed));
+    setBatchResult(null);
+    setTick((t) => t + 1);
+  };
+
+  const handleReplayInArena = (nextA: string, nextB: string, nextSeed: string) => {
+    setFighterAId(nextA);
+    setFighterBId(nextB);
+    setSeedInput(nextSeed);
+    resetBattle(nextA, nextB, nextSeed);
+    setAppMode('arena');
+  };
+
+  const handleOpenMatchupInArena = (nextA: string, nextB: string) => {
+    setFighterAId(nextA);
+    setFighterBId(nextB);
+    resetBattle(nextA, nextB, seedInput);
+    setAppMode('arena');
+  };
+
+  const handleQuickCopyReport = async () => {
+    const ok = await copyTextToClipboard(
+      exportBattleReport(engine.state, seedInput, 'anke', reportVerbosity),
+    );
+    if (ok) {
+      setQuickCopied(true);
+      window.setTimeout(() => setQuickCopied(false), 1800);
+    }
+  };
+
+  const handleQuickDownloadReport = () => {
+    const text = exportBattleReport(engine.state, seedInput, 'anke', reportVerbosity);
+    downloadTextFile(`${fA.name}_VS_${fB.name}_${seedInput}_${reportVerbosity}.txt`, text);
+  };
+
+  const handleStep = () => {
+    engine.stepTurn();
+    setTick((t) => t + 1);
+  };
+
+  const handleAuto = () => {
+    engine.runFullBattle(50);
+    setTick((t) => t + 1);
+  };
+
+  const handleRandomSeed = () => {
+    const newSeed = String(Math.floor(Math.random() * 1_000_000));
+    setSeedInput(newSeed);
+    resetBattle(fighterAId, fighterBId, newSeed);
+  };
+
+  const handleBatch = () => {
+    const autoSeed = Math.floor(Math.random() * 900_000) + 100_000;
+    const res = batchSimulate(fA, fB, 500, autoSeed);
+    setBatchResult(res);
+  };
+
+  const state = engine.state;
+  const latestSnapshot = state.history[state.history.length - 1];
+
+  useEffect(() => {
+    const el = logScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [state.events.length, state.turn, state.finished]);
+
+  return (
+    <div className="app-shell">
+      <header className="top-bar">
+        <div className="title-area">
+          <div className="title-top-row">
+            <div>
+              <h1>平行世界的拳愿淘汰赛</h1>
+              <span className="subtitle">安科战斗引擎 · 已收录 {STARTER_FIGHTERS.length} 名斗技者</span>
+            </div>
+            <nav className="mode-tabs" aria-label="玩法模式切换">
+              <button
+                type="button"
+                className={`mode-tab ${appMode === 'arena' ? 'active' : ''}`}
+                onClick={() => setAppMode('arena')}
+              >
+                自由对决
+              </button>
+              <button
+                type="button"
+                className={`mode-tab ${appMode === 'kat32' ? 'active' : ''}`}
+                onClick={() => setAppMode('kat32')}
+              >
+                32人淘汰赛
+              </button>
+              <button
+                type="button"
+                className={`mode-tab ${appMode === 'custom' ? 'active' : ''}`}
+                onClick={() => setAppMode('custom')}
+              >
+                自定义淘汰赛
+              </button>
+              <button
+                type="button"
+                className={`mode-tab ${appMode === 'analytics' ? 'active' : ''}`}
+                onClick={() => setAppMode('analytics')}
+              >
+                战力天梯与热力图
+              </button>
+              <button
+                type="button"
+                className={`mode-tab ${appMode === 'codex' ? 'active' : ''}`}
+                onClick={() => setAppMode('codex')}
+              >
+                人物卡图鉴
+              </button>
+            </nav>
+          </div>
+        </div>
+
+        {appMode === 'arena' && (
+          <div className="controls">
+            <label>
+              选手 A
+              <select
+                value={fighterAId}
+                onChange={(e) => {
+                  setFighterAId(e.target.value);
+                  resetBattle(e.target.value, fighterBId, seedInput);
+                }}
+              >
+                {STARTER_FIGHTERS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}（{STYLE_LABELS[f.style]}）
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              选手 B
+              <select
+                value={fighterBId}
+                onChange={(e) => {
+                  setFighterBId(e.target.value);
+                  resetBattle(fighterAId, e.target.value, seedInput);
+                }}
+              >
+                {STARTER_FIGHTERS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}（{STYLE_LABELS[f.style]}）
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label>
+              随机种子
+              <div className="seed-group">
+                <input
+                  value={seedInput}
+                  onChange={(e) => setSeedInput(e.target.value)}
+                  onBlur={() => resetBattle()}
+                />
+                <button type="button" className="btn-secondary" onClick={handleRandomSeed}>
+                  换种子
+                </button>
+              </div>
+            </label>
+
+            <div className="btn-group">
+              <button type="button" className="btn-secondary" onClick={() => resetBattle()}>
+                重置
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={state.finished}
+                onClick={handleStep}
+              >
+                推进一回合
+              </button>
+              <button
+                type="button"
+                className="btn-accent"
+                disabled={state.finished}
+                onClick={handleAuto}
+              >
+                一键完赛
+              </button>
+              <button type="button" className="btn-secondary" onClick={handleBatch}>
+                批量 500 场
+              </button>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="arena-grid" style={{ display: appMode === 'arena' ? undefined : 'none' }}>
+        <FighterPanel
+          engine={engine}
+          fighter={state.fighters.A}
+          opponent={state.fighters.B}
+          isWinner={state.winner === 'A'}
+          isInGrappleControl={state.activeGrapple?.controller === 'A'}
+          isGrappleVictim={state.activeGrapple?.controller === 'B'}
+          onHover={handleFormulaHover}
+          onLeave={handleFormulaLeave}
+        />
+
+        <section className="center-stage">
+          <div className="turn-banner">
+            <span className="turn-pill">当前回合：T{state.turn}</span>
+            {state.finished ? (
+              <span className="winner-pill">
+                {state.winner === 'draw'
+                  ? `平局：${state.winReason}`
+                  : `胜者：${state.fighters[state.winner!].def.name}（${state.winReason}）`}
+              </span>
+            ) : (
+              <span className="status-hint">
+                {state.activeGrapple
+                  ? `组技状态：【${state.activeGrapple.spec.name}】(${state.activeGrapple.turnsElapsed}/${state.activeGrapple.totalDuration}T)`
+                  : '等待下一回合判定'}
+              </span>
+            )}
+          </div>
+
+          {latestSnapshot?.lastClash && (
+            <div className="stage-box">
+              <h3>最近拼点（T{latestSnapshot.turn}）</h3>
+              <div className="clash-box">
+                <div className={`clash-side ${latestSnapshot.lastClash.winner === 'A' ? 'win' : ''}`}>
+                  <strong>{state.fighters.A.def.name}</strong>
+                  <span>
+                    {latestSnapshot.lastClash.sideA.formula ? (
+                      <FormulaInline
+                        formula={latestSnapshot.lastClash.sideA.formula}
+                        onHover={handleFormulaHover}
+                        onLeave={handleFormulaLeave}
+                      />
+                    ) : (
+                      <>
+                        {latestSnapshot.lastClash.sideA.atk}
+                        {latestSnapshot.lastClash.sideA.roll !== undefined
+                          ? ` + ${latestSnapshot.lastClash.sideA.roll} = ${latestSnapshot.lastClash.sideA.total}`
+                          : ''}
+                      </>
+                    )}
+                    {latestSnapshot.lastClash.sideA.note
+                      ? ` (${latestSnapshot.lastClash.sideA.note})`
+                      : ''}
+                  </span>
+                </div>
+                <span className="vs-label">VS</span>
+                <div className={`clash-side ${latestSnapshot.lastClash.winner === 'B' ? 'win' : ''}`}>
+                  <strong>{state.fighters.B.def.name}</strong>
+                  <span>
+                    {latestSnapshot.lastClash.sideB.formula ? (
+                      <FormulaInline
+                        formula={latestSnapshot.lastClash.sideB.formula}
+                        onHover={handleFormulaHover}
+                        onLeave={handleFormulaLeave}
+                      />
+                    ) : (
+                      <>
+                        {latestSnapshot.lastClash.sideB.atk}
+                        {latestSnapshot.lastClash.sideB.roll !== undefined
+                          ? ` + ${latestSnapshot.lastClash.sideB.roll} = ${latestSnapshot.lastClash.sideB.total}`
+                          : ''}
+                      </>
+                    )}
+                    {latestSnapshot.lastClash.sideB.note
+                      ? ` (${latestSnapshot.lastClash.sideB.note})`
+                      : ''}
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {batchResult && (
+            <div className="stage-box batch-box">
+              <h3>批量模拟统计（共 {batchResult.total} 场 · 平均 {batchResult.avgTurns} 回合）</h3>
+              <div className="batch-bars">
+                <div>
+                  <strong>{fA.name}</strong>：{batchResult.winsA} 胜（{batchResult.winRateA}%）
+                </div>
+                <div>
+                  <strong>{fB.name}</strong>：{batchResult.winsB} 胜（{batchResult.winRateB}%）
+                </div>
+                {batchResult.draws > 0 && <div>平局：{batchResult.draws} 场</div>}
+              </div>
+            </div>
+          )}
+
+          {state.finished && <MatchRecapPanel state={state} seed={seedInput} />}
+
+          {(() => {
+            const visibleEvents = filterEventsForVerbosity(state.events, reportVerbosity);
+            return (
+              <div className={`stage-box log-box ${logCollapsed ? 'is-collapsed' : ''}`}>
+                <div className="log-header">
+                  <h3>
+                    战斗战报（T{state.turn} · {visibleEvents.length} 条）
+                  </h3>
+                  <div className="btn-group">
+                    <select
+                      className="compact-select"
+                      value={reportVerbosity}
+                      onChange={(e) => setReportVerbosity(e.target.value as ReportVerbosity)}
+                      aria-label="战报详细程度"
+                    >
+                      <option value="digest">精简视角</option>
+                      <option value="standard">标准视角</option>
+                      <option value="debug">全量调试</option>
+                    </select>
+                    {state.turn > 0 && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-xs"
+                          onClick={handleQuickCopyReport}
+                        >
+                          {quickCopied ? '已复制 ✓' : '复制'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-secondary btn-xs"
+                          onClick={handleQuickDownloadReport}
+                        >
+                          下载战报
+                        </button>
+                      </>
+                    )}
+                    {!logCollapsed && reportVerbosity !== 'digest' && (
+                      <button
+                        type="button"
+                        className="btn-secondary btn-xs"
+                        onClick={() => setExpandAllTables((v) => !v)}
+                      >
+                        {expandAllTables ? '折叠表格' : '展开表格'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-primary btn-xs"
+                      onClick={() => setLogCollapsed((v) => !v)}
+                    >
+                      {logCollapsed ? '展开战报' : '收起战报'}
+                    </button>
+                  </div>
+                </div>
+                {!logCollapsed && (
+                  <BattleLogList
+                    events={visibleEvents}
+                    expandAllTables={expandAllTables}
+                    onHover={handleFormulaHover}
+                    onLeave={handleFormulaLeave}
+                    scrollRef={logScrollRef}
+                  />
+                )}
+              </div>
+            );
+          })()}
+        </section>
+
+        <FighterPanel
+          engine={engine}
+          fighter={state.fighters.B}
+          opponent={state.fighters.A}
+          isWinner={state.winner === 'B'}
+          isInGrappleControl={state.activeGrapple?.controller === 'B'}
+          isGrappleVictim={state.activeGrapple?.controller === 'A'}
+          onHover={handleFormulaHover}
+          onLeave={handleFormulaLeave}
+        />
+      </main>
+
+      <div style={{ display: appMode === 'kat32' ? undefined : 'none' }}>
+        <TournamentView
+          mode="kat32"
+          onHover={handleFormulaHover}
+          onLeave={handleFormulaLeave}
+          onReplayInArena={handleReplayInArena}
+        />
+      </div>
+
+      <div style={{ display: appMode === 'custom' ? undefined : 'none' }}>
+        <TournamentView
+          mode="custom"
+          onHover={handleFormulaHover}
+          onLeave={handleFormulaLeave}
+          onReplayInArena={handleReplayInArena}
+        />
+      </div>
+
+      <div style={{ display: appMode === 'analytics' ? undefined : 'none' }}>
+        <AnalyticsView onOpenMatchupInArena={handleOpenMatchupInArena} />
+      </div>
+
+      <div style={{ display: appMode === 'codex' ? undefined : 'none' }}>
+        <FighterCodexView
+          onSelectForArena={(side, id) => {
+            const nextA = side === 'A' ? id : fighterAId;
+            const nextB = side === 'B' ? id : fighterBId;
+            setFighterAId(nextA);
+            setFighterBId(nextB);
+            resetBattle(nextA, nextB, seedInput);
+            setAppMode('arena');
+          }}
+        />
+      </div>
+
+      {tooltip && (
+        <div className="floating-tip" style={{ left: tooltip.x, top: tooltip.y }}>
+          {tooltip.text}
+        </div>
+      )}
+    </div>
+  );
+}

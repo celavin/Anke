@@ -1,0 +1,1939 @@
+import {
+  TIER_BASE_DAMAGE,
+  TIER_LABELS,
+  buildEffectiveDamageTable,
+  resolveFumbleTable,
+  resolveLimbBreak,
+} from './damageTable';
+import { buildDamageFormula, buildSumFormula } from './formula';
+import { SeededRng } from './rng';
+import type {
+  BattleEvent,
+  BattleEventKind,
+  BattleEventSegment,
+  BattleState,
+  CalcFormulaDisplay,
+  ClashDisplay,
+  ClashOutcome,
+  CombatContext,
+  DamageModifyContext,
+  DamageRequest,
+  FighterDefinition,
+  FighterState,
+  GrappleSpec,
+  ModifierItem,
+  RollTableDisplay,
+  Side,
+  SkillDefinition,
+  SkillPhase,
+  StatKind,
+  StatReason,
+  StrikeAttackOptions,
+} from './types';
+
+function createInitialFighterState(side: Side, def: FighterDefinition): FighterState {
+  const skillCooldowns: Record<string, number> = {};
+  for (const skill of def.skills) {
+    skillCooldowns[skill.id] = skill.ct && skill.ct > 1 ? skill.ct - 1 : 0;
+  }
+
+  return {
+    side,
+    def,
+    hp: def.maxHp,
+    maxHp: def.maxHp,
+    armor: def.startingArmor ?? 0,
+    baseAtk: def.baseAtk,
+    basePerception: def.basePerception,
+    baseGrapple: def.baseGrapple,
+    turnBonusAtk: 0,
+    turnBonusAtkItems: [],
+    nextTurnAtkMod: 0,
+    nextTurnAtkModItems: [],
+    turnDamageMultiplier: 1,
+    turnDamageMultiplierItems: [],
+    stunned: false,
+    cannotActThisTurn: false,
+    cannotActNextTurn: false,
+    severeInjuryCount: 0,
+    bleedTurns: 0,
+    brokenLimbs: [],
+    sealedSkillIds: [],
+    seenSkillIds: [],
+    skillCooldowns,
+    skillUseCounts: {},
+    turnDamageDealt: 0,
+    stats: {
+      totalDamageDealt: 0,
+      totalDamageTaken: 0,
+      selfDamageTaken: 0,
+      damageBySource: { normal: 0, skill: 0, grapple: 0, other: 0 },
+      damageByLabel: {},
+      maxSingleHit: null,
+      armorAbsorbed: 0,
+      passiveMitigated: 0,
+      lethalSaves: 0,
+      clashWins: 0,
+      clashTotal: 0,
+      normalAttacks: 0,
+      normalHits: 0,
+      counterAttacks: 0,
+      extraAttacks: 0,
+      dodges: 0,
+      crits: 0,
+      fumbles: 0,
+      skillsCast: 0,
+      skillPerceptionChecksAgainst: 0,
+      skillsPerceivedByOpponent: 0,
+      skillsPerceivedAsDefender: 0,
+      grapplesInitiated: 0,
+      stunsInflicted: 0,
+      stunsTaken: 0,
+      limbBreaksInflicted: 0,
+      limbBreaksTaken: 0,
+    },
+    flags: {},
+    counters: {},
+    scheduledEffects: [],
+  };
+}
+
+export interface BatchSimulationResult {
+  total: number;
+  winsA: number;
+  winsB: number;
+  draws: number;
+  avgTurns: number;
+  winRateA: number;
+  winRateB: number;
+}
+
+export class BattleEngine {
+  readonly state: BattleState;
+  readonly rng: SeededRng;
+  private currentTurnEvents: BattleEvent[] = [];
+  private lastClash?: ClashDisplay;
+  private readonly ctx: CombatContext;
+
+  constructor(fighterA: FighterDefinition, fighterB: FighterDefinition, seed: number | string = 42) {
+    this.rng = new SeededRng(seed);
+    this.state = {
+      turn: 0,
+      finished: false,
+      lastClashDiff: 0,
+      fighters: {
+        A: createInitialFighterState('A', fighterA),
+        B: createInitialFighterState('B', fighterB),
+      },
+      activeGrapple: null,
+      history: [],
+      events: [],
+    };
+
+    this.ctx = {
+      state: this.state,
+      rng: this.rng,
+      getOpponent: (side) => this.state.fighters[side === 'A' ? 'B' : 'A'],
+      getStat: (fighter, stat, reason = 'normal') => this.getStat(fighter, stat, reason),
+      log: (kind, text, extra) => this.log(kind, text, extra),
+      dealDamage: (req) => this.dealDamage(req),
+      applyStun: (target, source) => this.applyStun(target, source),
+      applySevereInjury: (target) => this.applySevereInjury(target),
+      applyBleed: (target, turns, sourceAttacker) => this.applyBleed(target, turns, sourceAttacker),
+      applyLimbBreak: (target, part, severity) => resolveLimbBreak(this.ctx, target, part, severity),
+      startGrapple: (controller, victim, spec, opts) =>
+        this.startGrapple(controller, victim, spec, opts),
+      resolveStrikeAttack: (attacker, defender, opts) =>
+        this.resolveStrikeAttack(attacker, defender, opts),
+      runSkillPhaseFor: (fighter, opponent, phase) =>
+        this.runSkillPhase(fighter, opponent, phase),
+      runAtkClash: (round1PercDefender) => this.runAtkClash(round1PercDefender),
+      forceWin: (winner, reason) => this.forceWin(winner, reason),
+      rollPerceptionFor: (fighter, reason = 'normal', bonus = 0, bonusSource = '额外加成') =>
+        this.rollPerceptionWithFormula(fighter, reason, bonus, bonusSource),
+      checkSkillPerception: (caster, defender, skill, threshold, failIf) =>
+        this.checkSkillPerception(caster, defender, skill, threshold, failIf),
+      areSkillsSealed: (fighter) => this.areSkillsSealed(fighter),
+      addTurnBonusAtk: (fighter, amount, source) => {
+        if (amount === 0) return;
+        fighter.turnBonusAtk += amount;
+        fighter.turnBonusAtkItems.push({ amount, source });
+      },
+      addNextTurnAtkMod: (fighter, amount, source) => {
+        if (amount === 0) return;
+        fighter.nextTurnAtkMod += amount;
+        fighter.nextTurnAtkModItems.push({ amount, source });
+      },
+      addTurnDamageMultiplier: (fighter, factor, source) => {
+        if (factor === 1) return;
+        fighter.turnDamageMultiplier *= factor;
+        fighter.turnDamageMultiplierItems.push({ amount: factor, source });
+      },
+      clearTurnBonusAtk: (fighter) => {
+        fighter.turnBonusAtk = 0;
+        fighter.turnBonusAtkItems = [];
+      },
+    };
+
+    this.log('info', `对战开始：${fighterA.name} VS ${fighterB.name}`);
+    fighterA.hooks?.onBattleStart?.(this.ctx, this.state.fighters.A, this.state.fighters.B);
+    fighterB.hooks?.onBattleStart?.(this.ctx, this.state.fighters.B, this.state.fighters.A);
+  }
+
+  getContext(): CombatContext {
+    return this.ctx;
+  }
+
+  private log(kind: BattleEventKind, text: string, extra?: Partial<BattleEvent>): void {
+    const entry: BattleEvent = {
+      turn: this.state.turn,
+      kind,
+      text,
+      ...extra,
+    };
+    this.currentTurnEvents.push(entry);
+    this.state.events.push(entry);
+    if (extra?.clash) this.lastClash = extra.clash;
+  }
+
+  private getStatBreakdown(
+    fighter: FighterState,
+    stat: StatKind,
+    reason: StatReason,
+  ): { base: number; baseSource: string; items: ModifierItem[]; total: number } {
+    const opp = this.ctx.getOpponent(fighter.side);
+    const base =
+      stat === 'atk'
+        ? fighter.baseAtk
+        : stat === 'perception'
+          ? fighter.basePerception
+          : fighter.baseGrapple;
+    const baseSource =
+      stat === 'atk' ? '基础ATK' : stat === 'perception' ? '基础察觉' : '基础组技';
+
+    const items: ModifierItem[] = [];
+    let current = base;
+
+    if (stat === 'atk' && fighter.turnBonusAtk !== 0) {
+      const attributed = fighter.turnBonusAtkItems.reduce((s, x) => s + x.amount, 0);
+      items.push(...fighter.turnBonusAtkItems);
+      if (fighter.turnBonusAtk !== attributed) {
+        items.push({ amount: fighter.turnBonusAtk - attributed, source: '回合ATK修正' });
+      }
+      current += fighter.turnBonusAtk;
+    }
+
+    if (fighter.def.hooks?.getEffectiveStat) {
+      const hookItems: ModifierItem[] = [];
+      const nextVal = fighter.def.hooks.getEffectiveStat(
+        this.ctx,
+        fighter,
+        opp,
+        stat,
+        current,
+        reason,
+        (amount, source) => {
+          if (amount !== 0) hookItems.push({ amount, source });
+        },
+      );
+      const hookAttributed = hookItems.reduce((s, x) => s + x.amount, 0);
+      items.push(...hookItems);
+      if (nextVal - current !== hookAttributed) {
+        items.push({ amount: nextVal - current - hookAttributed, source: '被动修正' });
+      }
+      current = nextVal;
+    }
+
+    return { base, baseSource, items, total: current };
+  }
+
+  private getStat(fighter: FighterState, stat: StatKind, reason: StatReason): number {
+    return this.getStatBreakdown(fighter, stat, reason).total;
+  }
+
+  private rollPerceptionWithFormula(
+    fighter: FighterState,
+    reason: StatReason = 'normal',
+    bonus = 0,
+    bonusSource = '额外加成',
+  ): { base: number; dieSides: number; roll: number; total: number; formula: CalcFormulaDisplay } {
+    const bd = this.getStatBreakdown(fighter, 'perception', reason);
+    const extras = [...bd.items];
+    if (bonus !== 0) {
+      extras.push({ amount: bonus, source: bonusSource });
+    }
+    const eff = bd.total + bonus;
+    const res = this.rng.rollPerception(eff);
+    const formula = buildSumFormula(
+      bd.base,
+      bd.baseSource,
+      extras,
+      res.dieSides > 0 ? { roll: res.roll, label: `1d${res.dieSides}出目` } : undefined,
+      '察觉判定总值',
+    );
+    return { ...res, formula };
+  }
+
+  private checkSkillPerception(
+    caster: FighterState,
+    defender: FighterState,
+    skill: Pick<SkillDefinition, 'id' | 'name' | 'category'>,
+    threshold: number,
+    failIf: '>=' | '>',
+  ): boolean {
+    if (
+      defender.flags.neverPerceiveDirectSkills &&
+      (skill.category === 'strike' || skill.category === 'throw')
+    ) {
+      this.log('skill', `${defender.def.name} 不回避直接伤害技能【${skill.name}】！`);
+      return false;
+    }
+
+    const alreadySeen = defender.seenSkillIds.includes(skill.id);
+    if (!alreadySeen) {
+      defender.seenSkillIds.push(skill.id);
+    }
+    const seenBonus =
+      alreadySeen && !defender.flags.senseFirstDisabled
+        ? (defender.counters.senseFirstSeenBonusAmount ?? (defender.flags.senseFirstSeenBonus ? 20 : 0))
+        : 0;
+    const extraPercBonus = defender.counters.skillPerceptionBonus ?? 0;
+
+    const bd = this.getStatBreakdown(defender, 'perception', 'anti_skill');
+    const extras = [...bd.items];
+    if (seenBonus !== 0) extras.push({ amount: seenBonus, source: '先之先·已见技能' });
+    if (extraPercBonus !== 0) extras.push({ amount: extraPercBonus, source: '无形·适应技能' });
+
+    const check = this.rng.rollPerception(bd.total + seenBonus + extraPercBonus);
+    caster.stats.skillPerceptionChecksAgainst += 1;
+    const formula = buildSumFormula(
+      bd.base,
+      bd.baseSource,
+      extras,
+      check.dieSides > 0 ? { roll: check.roll, label: `1d${check.dieSides}出目` } : undefined,
+      '察觉判定总值',
+    );
+
+    let perceived = failIf === '>=' ? check.total >= threshold : check.total > threshold;
+    let extraNote = '';
+
+    if (!perceived && defender.def.hooks?.onExtraPerceptionCheck) {
+      const extraOk = defender.def.hooks.onExtraPerceptionCheck(this.ctx, defender, caster, skill.id);
+      if (extraOk) {
+        perceived = true;
+        extraNote = '（额外察觉成功）';
+      }
+    }
+
+    if (perceived) {
+      caster.stats.skillsPerceivedByOpponent += 1;
+      defender.stats.skillsPerceivedAsDefender += 1;
+      const segs: BattleEventSegment[] = [
+        { type: 'text', text: `${defender.def.name} 察觉判定【` },
+        { type: 'formula', formula },
+        { type: 'text', text: `】${extraNote}，识破了【${skill.name}】！` },
+      ];
+      this.log(
+        'skill',
+        `${defender.def.name} 察觉判定【${formula.plainText}】${extraNote}，识破了【${skill.name}】！`,
+        { segments: segs },
+      );
+      defender.def.hooks?.onSkillPerceived?.(
+        this.ctx,
+        defender,
+        caster,
+        skill.category,
+        skill.name,
+      );
+    } else {
+      const segs: BattleEventSegment[] = [
+        { type: 'text', text: `${defender.def.name} 察觉判定【` },
+        { type: 'formula', formula },
+        { type: 'text', text: `】，未能躲开【${skill.name}】` },
+      ];
+      this.log(
+        'skill',
+        `${defender.def.name} 察觉判定【${formula.plainText}】，未能躲开【${skill.name}】`,
+        { segments: segs },
+      );
+    }
+
+    return perceived;
+  }
+
+  private forceWin(winner: Side, reason: string): void {
+    if (this.state.finished) return;
+    this.state.finished = true;
+    this.state.winner = winner;
+    this.state.winReason = reason;
+    this.log('ko', `胜者：${this.state.fighters[winner].def.name}！（${reason}）`);
+  }
+
+  private checkLethal(victim: FighterState): boolean {
+    if (this.state.finished) return true;
+    if (victim.hp > 0) return false;
+
+    const opp = this.ctx.getOpponent(victim.side);
+    if (victim.def.hooks?.onLethal) {
+      const prevented = victim.def.hooks.onLethal(this.ctx, victim, opp);
+      if (this.state.finished) return true;
+      if (prevented && (victim.hp > 0 || victim.flags.damageBurnsAtk)) {
+        victim.stats.lethalSaves += 1;
+        return false;
+      }
+    }
+
+    this.forceWin(opp.side, `${victim.def.name} HP 归零`);
+    return true;
+  }
+
+  private areSkillsSealed(fighter: FighterState): boolean {
+    return Boolean(fighter.flags.skillsSealedThisTurn || fighter.allSkillsSealedUntilPerception !== undefined);
+  }
+
+  private recordDealtDamage(
+    attacker: FighterState,
+    defender: FighterState,
+    req: DamageRequest,
+    finalHpLoss: number,
+    absorbed: number,
+  ): void {
+    if (absorbed > 0) {
+      defender.stats.armorAbsorbed += absorbed;
+    }
+    if (finalHpLoss > 0) {
+      defender.stats.totalDamageTaken += finalHpLoss;
+      if (req.source === 'self' || attacker.side === defender.side) {
+        defender.stats.selfDamageTaken += finalHpLoss;
+      }
+    }
+    if (attacker.side !== defender.side && req.source !== 'self' && finalHpLoss > 0) {
+      attacker.stats.totalDamageDealt += finalHpLoss;
+      const bucket =
+        req.source === 'normal_strike'
+          ? 'normal'
+          : req.source === 'strike_skill' || req.source === 'throw_skill'
+            ? 'skill'
+            : req.source === 'grapple_tick' || req.source === 'grapple_finish'
+              ? 'grapple'
+              : 'other';
+      attacker.stats.damageBySource[bucket] += finalHpLoss;
+      attacker.stats.damageByLabel[req.label] =
+        (attacker.stats.damageByLabel[req.label] ?? 0) + finalHpLoss;
+      if (!attacker.stats.maxSingleHit || finalHpLoss > attacker.stats.maxSingleHit.amount) {
+        attacker.stats.maxSingleHit = {
+          amount: finalHpLoss,
+          label: req.label,
+          turn: this.state.turn,
+        };
+      }
+    }
+  }
+
+  private dealDamage(req: DamageRequest): number {
+    if (this.state.finished) return 0;
+
+    const attacker = this.state.fighters[req.attackerId];
+    const defender = this.state.fighters[req.defenderId];
+
+    if (
+      (req.source === 'strike_skill' || req.source === 'throw_skill') &&
+      defender.def.hooks?.onDirectSkillIncoming?.(this.ctx, defender, attacker, req)
+    ) {
+      defender.stats.dodges += 1;
+      this.log('dodge', `${defender.def.name} 回避了 ${attacker.def.name} 的直接伤害技能【${req.label}】！`);
+      return 0;
+    }
+
+    const isStrikeSource = req.source === 'normal_strike' || req.source === 'strike_skill';
+    let currentPhase: 'attacker' | 'defender' = 'attacker';
+    const modCtx: DamageModifyContext = {
+      request: { ...req },
+      flatBonus: 0,
+      flatReduction: 0,
+      multiplier: isStrikeSource ? attacker.turnDamageMultiplier : 1,
+      attackerBonusItems: [],
+      attackerReductionItems: [],
+      defenderBonusItems: [],
+      defenderReductionItems: [],
+      multiplierItems: isStrikeSource ? [...attacker.turnDamageMultiplierItems] : [],
+      addBonus: (amount, source) => {
+        if (amount === 0) return;
+        modCtx.flatBonus += amount;
+        if (currentPhase === 'attacker') {
+          modCtx.attackerBonusItems.push({ amount, source });
+        } else {
+          modCtx.defenderBonusItems.push({ amount, source });
+        }
+      },
+      addReduction: (amount, source) => {
+        if (amount === 0) return;
+        modCtx.flatReduction += amount;
+        if (currentPhase === 'attacker') {
+          modCtx.attackerReductionItems.push({ amount, source });
+        } else {
+          modCtx.defenderReductionItems.push({ amount, source });
+        }
+      },
+      addMultiplier: (factor, source) => {
+        if (factor === 1) return;
+        modCtx.multiplier *= factor;
+        modCtx.multiplierItems.push({ amount: factor, source });
+      },
+      setFixed: (amount, source) => {
+        modCtx.overrideFixedAmount = amount;
+        modCtx.overrideFixedSource = source;
+      },
+      setHalf: (source) => {
+        modCtx.overrideHalf = true;
+        modCtx.overrideHalfSource = source;
+      },
+      setCap: (cap, source) => {
+        modCtx.maxDamageCap = cap;
+        modCtx.maxDamageCapSource = source;
+      },
+    };
+
+    let atkFlatBonus = 0;
+    let atkFlatReduction = 0;
+    let defFlatBonus = 0;
+    let defFlatReduction = 0;
+
+    if (req.source !== 'self' && req.source !== 'bleed') {
+      currentPhase = 'attacker';
+      attacker.def.hooks?.onBeforeDamageApply?.(this.ctx, attacker, defender, modCtx, 'attacker');
+      atkFlatBonus = modCtx.flatBonus;
+      atkFlatReduction = modCtx.flatReduction;
+      const atkBonusAttr = modCtx.attackerBonusItems.reduce((s, x) => s + x.amount, 0);
+      if (atkFlatBonus !== atkBonusAttr) {
+        modCtx.attackerBonusItems.push({ amount: atkFlatBonus - atkBonusAttr, source: '攻方其他加成' });
+      }
+      const atkRedAttr = modCtx.attackerReductionItems.reduce((s, x) => s + x.amount, 0);
+      if (atkFlatReduction !== atkRedAttr) {
+        modCtx.attackerReductionItems.push({ amount: atkFlatReduction - atkRedAttr, source: '攻方其他减免' });
+      }
+
+      currentPhase = 'defender';
+      defender.def.hooks?.onBeforeDamageApply?.(this.ctx, defender, attacker, modCtx, 'defender');
+      defFlatBonus = modCtx.flatBonus - atkFlatBonus;
+      defFlatReduction = modCtx.flatReduction - atkFlatReduction;
+      const defBonusAttr = modCtx.defenderBonusItems.reduce((s, x) => s + x.amount, 0);
+      if (defFlatBonus !== defBonusAttr) {
+        modCtx.defenderBonusItems.push({ amount: defFlatBonus - defBonusAttr, source: '守方易伤加成' });
+      }
+      const defRedAttr = modCtx.defenderReductionItems.reduce((s, x) => s + x.amount, 0);
+      if (defFlatReduction !== defRedAttr) {
+        modCtx.defenderReductionItems.push({ amount: defFlatReduction - defRedAttr, source: '守方其他减伤' });
+      }
+    }
+
+    if (this.state.finished) return 0;
+
+    if (modCtx.cancelDamage) {
+      defender.stats.dodges += 1;
+      this.log('dodge', `${defender.def.name} 免疫/回避了本次 ${req.label}`);
+      return 0;
+    }
+
+    const rawAmount = modCtx.overrideFixedAmount ?? modCtx.request.amount;
+    let computed: number;
+    let wasCapped = false;
+
+    if (modCtx.request.isTrueDamage) {
+      if (defender.flags.mitigateTrueDamage && defFlatReduction > 0) {
+        computed = Math.max(0, Math.floor(rawAmount * modCtx.multiplier) - defFlatReduction);
+      } else {
+        computed = Math.max(0, Math.floor(rawAmount * modCtx.multiplier));
+      }
+    } else {
+      const stage1Base = Math.max(0, rawAmount + atkFlatBonus - atkFlatReduction);
+      const outgoing = Math.max(0, Math.floor(stage1Base * modCtx.multiplier));
+      const afterHalf = modCtx.overrideHalf ? Math.ceil(outgoing / 2) : outgoing;
+      const afterMitigation = Math.max(0, afterHalf + defFlatBonus - defFlatReduction);
+      wasCapped = modCtx.maxDamageCap !== undefined && afterMitigation > modCtx.maxDamageCap;
+      computed = wasCapped ? modCtx.maxDamageCap! : afterMitigation;
+      const passiveSaved = Math.max(0, outgoing - computed);
+      if (passiveSaved > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
+        defender.stats.passiveMitigated += passiveSaved;
+      }
+    }
+
+    const effectiveArmor = modCtx.request.isTrueDamage || modCtx.request.ignoreArmor ? 0 : defender.armor;
+    if (!modCtx.request.nonLethal && computed - effectiveArmor >= defender.hp && defender.hp > 0) {
+      defender.def.hooks?.onBeforeLethalDamage?.(this.ctx, defender, attacker, computed);
+    }
+
+    let remaining = computed;
+    let absorbed = 0;
+    if (!modCtx.request.isTrueDamage && !modCtx.request.ignoreArmor && defender.armor > 0 && remaining > 0) {
+      absorbed = Math.min(defender.armor, remaining);
+      defender.armor -= absorbed;
+      if (defender.flags.noArmorOverflow) {
+        remaining = 0;
+      } else {
+        remaining -= absorbed;
+      }
+    }
+
+    const hpBefore = defender.hp;
+    let finalHpLoss = remaining;
+    if (modCtx.request.nonLethal && defender.hp - finalHpLoss < 1) {
+      finalHpLoss = Math.max(0, defender.hp - 1);
+    }
+
+    if (defender.flags.damageBurnsAtk && defender.hp <= 0) {
+      const atkBefore = defender.baseAtk;
+      const atkLoss = finalHpLoss * 5;
+      defender.baseAtk = Math.max(0, defender.baseAtk - atkLoss);
+      if (attacker.side !== defender.side) {
+        attacker.turnDamageDealt += finalHpLoss;
+      }
+      this.recordDealtDamage(attacker, defender, req, finalHpLoss, absorbed);
+      const formula = buildDamageFormula({
+        request: modCtx.request,
+        rawAmount,
+        overrideFixedSource: modCtx.overrideFixedSource,
+        attackerBonusItems: modCtx.attackerBonusItems,
+        attackerReductionItems: modCtx.attackerReductionItems,
+        defenderBonusItems: modCtx.defenderBonusItems,
+        defenderReductionItems: modCtx.defenderReductionItems,
+        overrideHalf: Boolean(modCtx.overrideHalf),
+        overrideHalfSource: modCtx.overrideHalfSource,
+        multiplier: modCtx.multiplier,
+        multiplierItems: modCtx.multiplierItems,
+        maxDamageCap: modCtx.maxDamageCap,
+        maxDamageCapSource: modCtx.maxDamageCapSource,
+        wasCapped,
+        absorbed,
+        noArmorOverflow: Boolean(defender.flags.noArmorOverflow),
+        finalHpLoss,
+        isAtkBurn: true,
+        mitigateTrueDamage: Boolean(defender.flags.mitigateTrueDamage),
+      });
+      this.log(
+        'damage',
+        `${attacker.def.name} 的 ${modCtx.request.label} 削减了 ${defender.def.name} ${formula.plainText}×5 = ${atkLoss} 点 ATK（ATK: ${atkBefore} → ${defender.baseAtk}）`,
+        {
+          segments: [
+            { type: 'text', text: `${attacker.def.name} 的 ${modCtx.request.label} 削减了 ${defender.def.name} ` },
+            { type: 'formula', formula },
+            { type: 'text', text: `×5 = ${atkLoss} 点 ATK（ATK: ${atkBefore} → ${defender.baseAtk}）` },
+          ],
+        },
+      );
+      if (modCtx.request.source !== 'self') {
+        attacker.def.hooks?.onAfterDamageApply?.(this.ctx, attacker, defender, finalHpLoss, modCtx.request, 'attacker', absorbed);
+        defender.def.hooks?.onAfterDamageApply?.(this.ctx, defender, attacker, finalHpLoss, modCtx.request, 'defender', absorbed);
+      }
+      if (defender.baseAtk <= 200) {
+        const opp = this.ctx.getOpponent(defender.side);
+        this.forceWin(opp.side, `${defender.def.name} 基础 ATK 降至 ${defender.baseAtk}（≤ 200）`);
+      } else if (
+        modCtx.request.tier &&
+        modCtx.request.source !== 'self' &&
+        modCtx.request.source !== 'bleed' &&
+        !this.state.finished
+      ) {
+        attacker.def.hooks?.onDamageTierResolved?.(
+          this.ctx,
+          attacker,
+          defender,
+          modCtx.request.tier,
+          finalHpLoss,
+          'attacker',
+        );
+        if (!this.state.finished) {
+          defender.def.hooks?.onDamageTierResolved?.(
+            this.ctx,
+            defender,
+            attacker,
+            modCtx.request.tier,
+            finalHpLoss,
+            'defender',
+          );
+        }
+      }
+      return finalHpLoss;
+    }
+
+    defender.hp -= finalHpLoss;
+
+    if (attacker.side !== defender.side) {
+      attacker.turnDamageDealt += finalHpLoss;
+    }
+    this.recordDealtDamage(attacker, defender, req, finalHpLoss, absorbed);
+
+    const formula = buildDamageFormula({
+      request: modCtx.request,
+      rawAmount,
+      overrideFixedSource: modCtx.overrideFixedSource,
+      attackerBonusItems: modCtx.attackerBonusItems,
+      attackerReductionItems: modCtx.attackerReductionItems,
+      defenderBonusItems: modCtx.defenderBonusItems,
+      defenderReductionItems: modCtx.defenderReductionItems,
+      overrideHalf: Boolean(modCtx.overrideHalf),
+      overrideHalfSource: modCtx.overrideHalfSource,
+      multiplier: modCtx.multiplier,
+      multiplierItems: modCtx.multiplierItems,
+      maxDamageCap: modCtx.maxDamageCap,
+      maxDamageCapSource: modCtx.maxDamageCapSource,
+      wasCapped,
+      absorbed,
+      noArmorOverflow: Boolean(defender.flags.noArmorOverflow),
+      finalHpLoss,
+      mitigateTrueDamage: Boolean(defender.flags.mitigateTrueDamage),
+    });
+
+    const trueNote = modCtx.request.isTrueDamage ? '[真伤]' : '';
+    const prefix = `${attacker.def.name} 的 ${modCtx.request.label}${trueNote} 对 ${defender.def.name} 造成 `;
+    const suffix = ` 点伤害（HP: ${hpBefore} → ${defender.hp}）`;
+    this.log('damage', `${prefix}${formula.plainText}${suffix}`, {
+      segments: [
+        { type: 'text', text: prefix },
+        { type: 'formula', formula },
+        { type: 'text', text: suffix },
+      ],
+    });
+
+    if (modCtx.request.source !== 'self') {
+      attacker.def.hooks?.onAfterDamageApply?.(
+        this.ctx,
+        attacker,
+        defender,
+        finalHpLoss,
+        modCtx.request,
+        'attacker',
+        absorbed,
+      );
+      defender.def.hooks?.onAfterDamageApply?.(
+        this.ctx,
+        defender,
+        attacker,
+        finalHpLoss,
+        modCtx.request,
+        'defender',
+        absorbed,
+      );
+    }
+
+    this.checkLethal(defender);
+    if (
+      modCtx.request.tier &&
+      modCtx.request.source !== 'self' &&
+      modCtx.request.source !== 'bleed' &&
+      !this.state.finished
+    ) {
+      attacker.def.hooks?.onDamageTierResolved?.(
+        this.ctx,
+        attacker,
+        defender,
+        modCtx.request.tier,
+        finalHpLoss,
+        'attacker',
+      );
+      if (!this.state.finished) {
+        defender.def.hooks?.onDamageTierResolved?.(
+          this.ctx,
+          defender,
+          attacker,
+          modCtx.request.tier,
+          finalHpLoss,
+          'defender',
+        );
+      }
+    }
+    return finalHpLoss;
+  }
+
+  private applyStun(target: FighterState, source: 'strike' | 'skill' | 'other'): boolean {
+    if (this.state.finished) return false;
+    if (target.flags.autoCleanseFirstStun) {
+      target.flags.autoCleanseFirstStun = false;
+      this.log('status', `${target.def.name} 首次眩晕被直接解除！`);
+      return false;
+    }
+    const opp = this.ctx.getOpponent(target.side);
+    if (target.def.hooks?.onStunApplied) {
+      const allowed = target.def.hooks.onStunApplied(this.ctx, target, opp, source);
+      if (!allowed) return false;
+    }
+    target.stunned = true;
+    target.stats.stunsTaken += 1;
+    opp.stats.stunsInflicted += 1;
+    this.log('status', `${target.def.name} 进入【眩晕】状态！`);
+    if (!target.flags._inOnOpponentStunned && opp.def.hooks?.onOpponentStunned) {
+      target.flags._inOnOpponentStunned = true;
+      try {
+        opp.def.hooks.onOpponentStunned(this.ctx, opp, target);
+      } finally {
+        target.flags._inOnOpponentStunned = false;
+      }
+    }
+    return true;
+  }
+
+  private applySevereInjury(target: FighterState): void {
+    if (this.state.finished) return;
+    target.severeInjuryCount += 1;
+    if (target.severeInjuryCount >= 2) {
+      target.hp = 0;
+      this.log('status', `${target.def.name} 再次重伤，HP 直接归零！`);
+      this.checkLethal(target);
+      return;
+    }
+
+    const willRoll = this.rng.d(100);
+    const passed = willRoll > 50;
+    this.applyBleed(target, Infinity);
+    if (!passed) {
+      target.cannotActThisTurn = true;
+    }
+    this.log(
+      'status',
+      `${target.def.name} 进入【重伤】状态并附带流血！意志判定【1d100：${willRoll}】${passed ? '通过，仍可行动' : '失败，无法行动'}`,
+    );
+  }
+
+  private applyBleed(target: FighterState, turns: number, sourceAttacker?: FighterState): void {
+    if (sourceAttacker && (sourceAttacker.counters.bleedDamagePerTick ?? 1) > 1) {
+      target.counters.bleedDamagePerTick = Math.max(
+        target.counters.bleedDamagePerTick ?? 1,
+        sourceAttacker.counters.bleedDamagePerTick,
+      );
+    }
+    if (target.bleedTurns === Infinity) return;
+    if (turns === Infinity) {
+      target.bleedTurns = Infinity;
+    } else {
+      target.bleedTurns = Math.max(target.bleedTurns, turns);
+    }
+    const tickDmg = target.counters.bleedDamagePerTick ?? 1;
+    this.log(
+      'status',
+      `${target.def.name} 陷入【流血】状态（每回合 ${tickDmg} 伤，${turns === Infinity ? '持续至结束' : `${turns} 回合`}）`,
+    );
+  }
+
+  private startGrapple(
+    controller: FighterState,
+    victim: FighterState,
+    spec: GrappleSpec,
+    options?: { unblockableThisTurn?: boolean; durationDelta?: number },
+  ): void {
+    if (this.state.finished) return;
+    if (victim.def.hooks?.onBeforeGrappleStart) {
+      const counterSpec = victim.def.hooks.onBeforeGrappleStart(this.ctx, victim, controller, spec);
+      if (counterSpec === 'block') {
+        return;
+      }
+      if (counterSpec) {
+        victim.stats.grapplesInitiated += 1;
+        const totalDuration = Math.max(1, counterSpec.duration + (options?.durationDelta ?? 0));
+        this.state.activeGrapple = {
+          spec: counterSpec,
+          controller: victim.side,
+          turnsElapsed: 0,
+          totalDuration,
+          unblockableThisTurn: options?.unblockableThisTurn,
+          atkLostByVictim: 0,
+        };
+        this.log(
+          'grapple',
+          `${victim.def.name} 反制组技，抢先以【${counterSpec.name}】压制 ${controller.def.name}（持续 ${totalDuration}T，挣脱要求 > ${counterSpec.escapeThreshold}）`,
+        );
+        return;
+      }
+    }
+    controller.stats.grapplesInitiated += 1;
+    const totalDuration = Math.max(1, spec.duration + (options?.durationDelta ?? 0));
+    this.state.activeGrapple = {
+      spec,
+      controller: controller.side,
+      turnsElapsed: 0,
+      totalDuration,
+      unblockableThisTurn: options?.unblockableThisTurn,
+      atkLostByVictim: 0,
+    };
+    this.log(
+      'grapple',
+      `${controller.def.name} 对 ${victim.def.name} 发动组技【${spec.name}】（持续 ${totalDuration}T，挣脱要求 > ${spec.escapeThreshold}）`,
+    );
+  }
+
+  private resolveStrikeAttack(
+    attacker: FighterState,
+    defender: FighterState,
+    options: StrikeAttackOptions = {},
+  ): void {
+    if (this.state.finished) return;
+    const depth = options.recursionDepth ?? 0;
+    if (depth >= 5) return;
+
+    if (options.isExtraAttack) {
+      const extraCount = attacker.counters._extraAttacksThisTurn ?? 0;
+      if (extraCount >= 10) {
+        this.log('info', `${attacker.def.name} 本回合追击次数已达上限，停止继续连击`);
+        return;
+      }
+      attacker.counters._extraAttacksThisTurn = extraCount + 1;
+    }
+
+    attacker.stats.normalAttacks += 1;
+    if (options.isCounter) attacker.stats.counterAttacks += 1;
+    if (options.isExtraAttack) attacker.stats.extraAttacks += 1;
+
+    if (!options.isCounter && !options.isExtraAttack && attacker.customAttackOverride) {
+      const overrideFn = attacker.customAttackOverride;
+      attacker.customAttackOverride = undefined;
+      overrideFn(this.ctx, attacker, defender);
+      return;
+    }
+
+    attacker.def.hooks?.onBeforeStrikeAttack?.(this.ctx, attacker, defender, options);
+
+    const { finalSlots } = buildEffectiveDamageTable(this.ctx, attacker, defender);
+    const rawRoll = this.rng.d(10);
+    let finalRoll = rawRoll;
+
+    if (attacker.def.hooks?.onModifyDamageRoll) {
+      finalRoll = attacker.def.hooks.onModifyDamageRoll(this.ctx, attacker, defender, finalRoll, 'attacker');
+    }
+    if (defender.def.hooks?.onModifyDamageRoll) {
+      finalRoll = defender.def.hooks.onModifyDamageRoll(this.ctx, defender, attacker, finalRoll, 'defender');
+    }
+
+    const selectedSlot = finalSlots[finalRoll - 1];
+    const tableDisplay: RollTableDisplay = {
+      tableType: 'damage',
+      title: `${defender.def.name} 受击表`,
+      diceLabel: '1d10',
+      rawRoll,
+      finalRoll,
+      resultLabel: selectedSlot.label,
+      slots: finalSlots.map((s) => ({
+        index: s.index,
+        label: s.label,
+        kind: s.kind,
+        modifiedBy: s.modifiedBy,
+      })),
+    };
+
+    const rollNote = rawRoll !== finalRoll ? `${rawRoll} → ${finalRoll}` : `${finalRoll}`;
+    this.log(
+      'damage_table',
+      `${defender.def.name} 的受击表【1d10：${rollNote}】→ ${selectedSlot.label}`,
+      { tableDisplay },
+    );
+
+    const effectiveKind =
+      options.unavoidable && selectedSlot.kind === 'dodge' ? 'small' : selectedSlot.kind;
+
+    switch (effectiveKind) {
+      case 'dodge': {
+        if (attacker.flags.dodgeCountsAsOpponentCrit) {
+          defender.stats.crits += 1;
+          this.log(
+            'crit',
+            `${defender.def.name} 掷出回避，受【死神镰刀】效果影响视为 ${defender.def.name} 大成功！`,
+          );
+          this.resolveStrikeAttack(defender, attacker, {
+            isCounter: true,
+            recursionDepth: depth + 1,
+          });
+        } else {
+          defender.stats.dodges += 1;
+          this.log('dodge', `${defender.def.name} 回避了 ${attacker.def.name} 的攻击！`);
+          attacker.def.hooks?.onBeforeDodgeResolve?.(this.ctx, attacker, defender);
+          if (!this.state.finished) {
+            attacker.def.hooks?.onDodge?.(this.ctx, attacker, defender, 'attacker');
+            defender.def.hooks?.onDodge?.(this.ctx, defender, attacker, 'defender');
+          }
+        }
+        break;
+      }
+      case 'small':
+      case 'medium':
+      case 'large':
+      case 'xlarge': {
+        attacker.stats.normalHits += 1;
+        const forcedTier =
+          attacker.turnForcedDamageTier ?? (attacker.flags.allHitsAsXlarge ? 'xlarge' : undefined);
+        const tier = forcedTier ?? options.forcedTier ?? effectiveKind;
+        const baseAmount = TIER_BASE_DAMAGE[tier];
+        this.dealDamage({
+          attackerId: attacker.side,
+          defenderId: defender.side,
+          amount: baseAmount,
+          tier,
+          source: 'normal_strike',
+          label: `普通打击（${TIER_LABELS[tier]}）`,
+        });
+        break;
+      }
+      case 'random_grapple':
+      case 'custom_grapple': {
+        if (this.state.activeGrapple) {
+          this.dealDamage({
+            attackerId: attacker.side,
+            defenderId: defender.side,
+            amount: TIER_BASE_DAMAGE.large,
+            tier: 'large',
+            source: 'normal_strike',
+            label: `组技转打击（${selectedSlot.label}）`,
+          });
+          break;
+        }
+        const customFn =
+          selectedSlot.customId && attacker.def.customGrapples?.[selectedSlot.customId];
+        const spec = customFn
+          ? customFn(this.ctx, attacker, defender)
+          : attacker.def.defaultGrapple?.(this.ctx, attacker, defender);
+        if (spec) {
+          const unblockable = Boolean(attacker.flags.nextGrappleUnblockable);
+          attacker.flags.nextGrappleUnblockable = false;
+          this.startGrapple(attacker, defender, spec, { unblockableThisTurn: unblockable });
+        } else {
+          this.dealDamage({
+            attackerId: attacker.side,
+            defenderId: defender.side,
+            amount: TIER_BASE_DAMAGE.large,
+            tier: 'large',
+            source: 'normal_strike',
+            label: '普通打击（大伤害）',
+          });
+        }
+        break;
+      }
+      case 'custom_skill': {
+        attacker.def.hooks?.onCustomSlotTriggered?.(
+          this.ctx,
+          attacker,
+          defender,
+          selectedSlot.customId ?? selectedSlot.label,
+        );
+        break;
+      }
+      case 'force_crit': {
+        const rerollCrit = attacker.def.hooks?.onOpponentCrit?.(this.ctx, attacker, defender) ?? false;
+        if (rerollCrit) {
+          const sub = this.rng.d(2);
+          this.log('info', `大成功被强制重判【1d2：${sub}】`);
+          if (sub === 1) {
+            defender.stats.crits += 1;
+            this.log('crit', `${defender.def.name} 再次大成功！顺势反击 ${attacker.def.name}！`);
+            this.resolveStrikeAttack(defender, attacker, { isCounter: true, recursionDepth: depth + 1 });
+          } else {
+            defender.stats.fumbles += 1;
+            this.log('fumble', `${defender.def.name} 重判大失败！`);
+            resolveFumbleTable(this.ctx, defender, attacker, depth + 1);
+          }
+        } else {
+          defender.stats.crits += 1;
+          this.log('crit', `${defender.def.name} 大成功！顺势反击 ${attacker.def.name}！`);
+          this.resolveStrikeAttack(defender, attacker, { isCounter: true, recursionDepth: depth + 1 });
+        }
+        break;
+      }
+      case 'force_fumble': {
+        if (defender.flags.noFumbleThisTurn) {
+          defender.stats.dodges += 1;
+          this.log('dodge', `${defender.def.name} 本回合无法触发大失败，视为回避！`);
+          break;
+        }
+        defender.stats.fumbles += 1;
+        this.log('fumble', `${defender.def.name} 大失败！`);
+        resolveFumbleTable(this.ctx, defender, attacker, depth + 1);
+        break;
+      }
+      case 'crit_or_fumble': {
+        let sub = this.rng.d(2);
+        this.log('info', `大成功/大失败判定【1d2：${sub}】`);
+        if (sub === 1 && attacker.def.hooks?.onOpponentCrit?.(this.ctx, attacker, defender)) {
+          sub = this.rng.d(2);
+          this.log('info', `对手首次大成功重判【1d2：${sub}】`);
+        }
+        if (sub === 1) {
+          defender.stats.crits += 1;
+          this.log('crit', `${defender.def.name} 大成功！顺势反击 ${attacker.def.name}！`);
+          this.resolveStrikeAttack(defender, attacker, {
+            isCounter: true,
+            recursionDepth: depth + 1,
+          });
+        } else if (defender.flags.noFumbleThisTurn) {
+          defender.stats.dodges += 1;
+          this.log('dodge', `${defender.def.name} 本回合无法触发大失败，视为回避！`);
+        } else {
+          defender.stats.fumbles += 1;
+          this.log('fumble', `${defender.def.name} 大失败！`);
+          resolveFumbleTable(this.ctx, defender, attacker, depth + 1);
+        }
+        break;
+      }
+      case 'both_small': {
+        attacker.stats.normalHits += 1;
+        this.dealDamage({
+          attackerId: attacker.side,
+          defenderId: defender.side,
+          amount: 1,
+          tier: 'small',
+          source: 'normal_strike',
+          label: '双方小伤害',
+        });
+        this.dealDamage({
+          attackerId: defender.side,
+          defenderId: attacker.side,
+          amount: 1,
+          tier: 'small',
+          source: 'normal_strike',
+          label: '双方小伤害',
+        });
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  private getInitiativeOrder(): [FighterState, FighterState] {
+    const a = this.state.fighters.A;
+    const b = this.state.fighters.B;
+    const percA = this.getStat(a, 'perception', 'normal');
+    const percB = this.getStat(b, 'perception', 'normal');
+    if (percA !== percB) return percA > percB ? [a, b] : [b, a];
+    if (a.baseAtk !== b.baseAtk) return a.baseAtk >= b.baseAtk ? [a, b] : [b, a];
+    return [a, b];
+  }
+
+  private runSkillPhase(fighter: FighterState, opponent: FighterState, phase: SkillPhase): void {
+    if (this.state.finished) return;
+    if (fighter.stunned || fighter.cannotActThisTurn) return;
+    if (fighter.flags.reactiveSkillsOnly) return;
+
+    if (fighter.allSkillsSealedUntilPerception !== undefined && phase === 'status') {
+      const check = this.ctx.rollPerceptionFor(fighter, 'anti_skill');
+      if (check.total > fighter.allSkillsSealedUntilPerception) {
+        fighter.allSkillsSealedUntilPerception = undefined;
+        this.log('skill', `${fighter.def.name} 察觉判定【${check.total}】成功解除技能封锁！`);
+      } else {
+        this.log('skill', `${fighter.def.name} 技能封锁中，察觉判定【${check.total}】未能解除`);
+      }
+    }
+
+    const sealed = this.areSkillsSealed(fighter);
+
+    const candidates = fighter.def.skills
+      .filter((skill) => {
+        if (skill.passiveOnly) return false;
+        if ((skill.phase ?? 'main') !== phase) return false;
+        if (sealed && !skill.unblockable) return false;
+        if (fighter.sealedSkillIds.includes(skill.id)) return false;
+        if ((fighter.skillCooldowns[skill.id] ?? 0) > 0) return false;
+        if (skill.oncePerMatch && (fighter.skillUseCounts[skill.id] ?? 0) > 0) return false;
+        return true;
+      })
+      .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+
+    for (const chosen of candidates) {
+      if (this.state.finished) break;
+      if (chosen.canUse && !chosen.canUse(this.ctx, fighter, opponent)) continue;
+
+      this.log('skill', `${fighter.def.name} 发动技能【${chosen.name}】！`);
+
+      if (!chosen.unblockable && opponent.def.hooks?.onBeforeSkillCast) {
+        const allow = opponent.def.hooks.onBeforeSkillCast(this.ctx, fighter, opponent, chosen);
+        if (!allow) {
+          fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
+          fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
+          fighter.stats.skillsCast += 1;
+          fighter.stats.skillsPerceivedByOpponent += 1;
+          continue;
+        }
+      }
+
+      if (this.state.finished) break;
+      fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
+      fighter.stats.skillsCast += 1;
+      fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
+      chosen.execute(this.ctx, fighter, opponent);
+    }
+  }
+
+  private resolveActiveGrapple(): boolean {
+    const grapple = this.state.activeGrapple;
+    if (!grapple || this.state.finished) return false;
+
+    const controller = this.state.fighters[grapple.controller];
+    const victim = this.ctx.getOpponent(grapple.controller);
+
+    const bothHaveGrapple =
+      !grapple.spec.forcePerceptionEscapeOnly &&
+      Boolean(controller.def.defaultGrapple) &&
+      Boolean(victim.def.defaultGrapple) &&
+      this.getStat(victim, 'grapple', 'anti_grapple') > 0;
+
+    // Case A: One-sided grapple (e.g. grappler vs striker). Check escape FIRST at turn start.
+    if (!bothHaveGrapple) {
+      if (grapple.unblockableThisTurn) {
+        grapple.unblockableThisTurn = false;
+        this.log('grapple', `${victim.def.name} 本回合无法察觉该组技，未能挣脱！`);
+      } else {
+        const esc = this.rollPerceptionWithFormula(victim, 'anti_grapple');
+        const escaped = esc.total > grapple.spec.escapeThreshold;
+        const pPrefix = `${victim.def.name} 挣脱察觉判定（要求 > ${grapple.spec.escapeThreshold}）：【`;
+        const pSuffix = `】→ ${escaped ? '成功挣脱！' : '挣脱失败'}`;
+        this.log('grapple', `${pPrefix}${esc.formula.plainText}${pSuffix}`, {
+          segments: [
+            { type: 'text', text: pPrefix },
+            { type: 'formula', formula: esc.formula },
+            { type: 'text', text: pSuffix },
+          ],
+        });
+        if (escaped) {
+          const atkLost = grapple.atkLostByVictim;
+          this.state.activeGrapple = null;
+          victim.def.hooks?.onGrappleEscaped?.(this.ctx, victim, controller);
+          grapple.spec.onEscape?.(this.ctx, controller, victim);
+          victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+          return false;
+        }
+      }
+
+      grapple.turnsElapsed += 1;
+      this.log(
+        'grapple',
+        `组技进行中【${grapple.spec.name}】（第 ${grapple.turnsElapsed}/${grapple.totalDuration} 回合）`,
+      );
+      this.applyGrappleTick(grapple, controller, victim);
+      if (this.state.finished) return true;
+
+      if (victim.def.hooks?.onGrappleTicked) {
+        const autoEscaped = victim.def.hooks.onGrappleTicked(
+          this.ctx,
+          victim,
+          controller,
+          grapple.turnsElapsed,
+        );
+        if (autoEscaped) {
+          const atkLost = grapple.atkLostByVictim;
+          this.state.activeGrapple = null;
+          victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+          return true;
+        }
+      }
+
+      if (grapple.turnsElapsed >= grapple.totalDuration) {
+        this.finishGrapple(grapple, controller, victim);
+      }
+      return true;
+    }
+
+    // Case B: Both sides have grapple capability -> clash first, then apply tick, then finish/escape.
+    grapple.turnsElapsed += 1;
+    this.log(
+      'grapple',
+      `组技对拼中【${grapple.spec.name}】（第 ${grapple.turnsElapsed}/${grapple.totalDuration} 回合）`,
+    );
+
+    const cBd = this.getStatBreakdown(controller, 'grapple', 'anti_grapple');
+    const vBd = this.getStatBreakdown(victim, 'grapple', 'anti_grapple');
+    const cRoll = this.rng.d(100);
+    const vRoll = this.rng.d(100);
+    const cFormula = buildSumFormula(
+      cBd.base,
+      cBd.baseSource,
+      cBd.items,
+      { roll: cRoll, label: '1d100出目' },
+      '组技拼点总值',
+    );
+    const vFormula = buildSumFormula(
+      vBd.base,
+      vBd.baseSource,
+      vBd.items,
+      { roll: vRoll, label: '1d100出目' },
+      '组技拼点总值',
+    );
+    const cTotal = cFormula.result;
+    const vTotal = vFormula.result;
+    this.log(
+      'grapple',
+      `组技对拼：${controller.def.name}【${cFormula.plainText}】VS ${victim.def.name}【${vFormula.plainText}】`,
+      {
+        segments: [
+          { type: 'text', text: `组技对拼：${controller.def.name}【` },
+          { type: 'formula', formula: cFormula },
+          { type: 'text', text: `】VS ${victim.def.name}【` },
+          { type: 'formula', formula: vFormula },
+          { type: 'text', text: '】' },
+        ],
+      },
+    );
+
+    if (cTotal >= vTotal) {
+      this.applyGrappleTick(grapple, controller, victim);
+    } else if (victim.def.defaultGrapple) {
+      const victimSpec = victim.def.defaultGrapple(this.ctx, victim, controller);
+      this.log('grapple', `${victim.def.name} 在组技对拼中反制，试图以【${victimSpec.name}】压制！`);
+      if (victimSpec.damagePerTurn) {
+        this.dealDamage({
+          attackerId: victim.side,
+          defenderId: controller.side,
+          amount: victimSpec.damagePerTurn,
+          source: 'grapple_tick',
+          isTrueDamage: victimSpec.trueDamagePerTurn,
+          label: `${victimSpec.name}（反制伤害）`,
+        });
+      }
+    }
+
+    if (this.state.finished) return true;
+
+    if (victim.def.hooks?.onGrappleTicked) {
+      const autoEscaped = victim.def.hooks.onGrappleTicked(
+        this.ctx,
+        victim,
+        controller,
+        grapple.turnsElapsed,
+      );
+      if (autoEscaped) {
+        const atkLost = grapple.atkLostByVictim;
+        this.state.activeGrapple = null;
+        victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+        return true;
+      }
+    }
+
+    if (grapple.turnsElapsed >= grapple.totalDuration) {
+      this.finishGrapple(grapple, controller, victim);
+      return true;
+    }
+
+    if (grapple.unblockableThisTurn) {
+      grapple.unblockableThisTurn = false;
+      this.log('grapple', `${victim.def.name} 本回合无法察觉该组技，未能挣脱！`);
+      return true;
+    }
+
+    const esc = this.ctx.rollPerceptionFor(victim, 'anti_grapple');
+    const escaped = esc.total > grapple.spec.escapeThreshold;
+    this.log(
+      'grapple',
+      `${victim.def.name} 挣脱察觉判定（要求 > ${grapple.spec.escapeThreshold}）：【${esc.base}+1d${esc.dieSides}(${esc.roll})=${esc.total}】→ ${escaped ? '成功挣脱！' : '挣脱失败'}`,
+    );
+
+    if (escaped) {
+      const atkLost = grapple.atkLostByVictim;
+      this.state.activeGrapple = null;
+      victim.def.hooks?.onGrappleEscaped?.(this.ctx, victim, controller);
+      grapple.spec.onEscape?.(this.ctx, controller, victim);
+      victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+    }
+
+    return true;
+  }
+
+  private applyGrappleTick(
+    grapple: NonNullable<BattleState['activeGrapple']>,
+    controller: FighterState,
+    victim: FighterState,
+  ): void {
+    const grappleEffectDelta =
+      (controller.counters.grappleEffectBonus ?? 0) - (victim.counters.grappleEffectReduction ?? 0);
+    const rawTickDmg = grapple.spec.damagePerTurn ?? 0;
+    if (rawTickDmg > 0) {
+      const tickDmg = Math.max(0, rawTickDmg + grappleEffectDelta);
+      if (tickDmg > 0) {
+        this.dealDamage({
+          attackerId: controller.side,
+          defenderId: victim.side,
+          amount: tickDmg,
+          source: 'grapple_tick',
+          isTrueDamage: grapple.spec.trueDamagePerTurn,
+          label: `${grapple.spec.name}（持续伤害）`,
+        });
+      }
+    }
+    const rawAtkPen = grapple.spec.atkPenaltyPerTurn ?? 0;
+    if (!this.state.finished && rawAtkPen > 0) {
+      const effAtkPen = Math.max(0, rawAtkPen + grappleEffectDelta);
+      if (effAtkPen > 0) {
+        const beforeAtk = victim.baseAtk;
+        victim.baseAtk = Math.max(1, victim.baseAtk - effAtkPen);
+        const reduced = beforeAtk - victim.baseAtk;
+        grapple.atkLostByVictim += reduced;
+        this.log(
+          'grapple',
+          `${victim.def.name} ATK -${reduced}（当前 ${victim.baseAtk}）`,
+        );
+        if (reduced > 0) {
+          victim.def.hooks?.onGrappleAtkReduced?.(this.ctx, victim, controller, reduced);
+        }
+      }
+    }
+    if (!this.state.finished && grapple.spec.perceptionPenaltyPerTurn) {
+      const nextPerc = victim.basePerception - grapple.spec.perceptionPenaltyPerTurn;
+      victim.basePerception = grapple.spec.allowNegativePerception ? nextPerc : Math.max(0, nextPerc);
+      this.log(
+        'grapple',
+        `${victim.def.name} 察觉 -${grapple.spec.perceptionPenaltyPerTurn}（当前 ${victim.basePerception}）`,
+      );
+    }
+    grapple.spec.onTick?.(this.ctx, controller, victim, grapple.turnsElapsed);
+  }
+
+  private finishGrapple(
+    grapple: NonNullable<BattleState['activeGrapple']>,
+    controller: FighterState,
+    victim: FighterState,
+  ): void {
+    this.log('grapple', `组技【${grapple.spec.name}】持续时间结束，触发终结效果！`);
+    grapple.spec.onFinish?.(this.ctx, controller, victim);
+    if (!this.state.finished && grapple.spec.instantWinOnFinish) {
+      if (victim.flags.immuneToGrappleInstantWin) {
+        this.log('grapple', `${victim.def.name} 免疫因组技影响而直接失败！`);
+      } else {
+        this.forceWin(controller.side, `组技【${grapple.spec.name}】终结获胜`);
+      }
+    }
+    const atkLost = grapple.atkLostByVictim;
+    this.state.activeGrapple = null;
+    if (!this.state.finished) {
+      victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+    }
+  }
+
+  private runAtkClash(round1PerceptionDefender?: FighterState): ClashOutcome | null {
+    const res = this.resolveAtkClashInternal(round1PerceptionDefender);
+    if (res) {
+      res.winner.stats.clashWins += 1;
+      res.winner.stats.clashTotal += 1;
+      res.loser.stats.clashTotal += 1;
+    }
+    return res;
+  }
+
+  private resolveAtkClashInternal(round1PerceptionDefender?: FighterState): ClashOutcome | null {
+    const a = this.state.fighters.A;
+    const b = this.state.fighters.B;
+
+    const aCanAct = !a.stunned && !a.cannotActThisTurn;
+    const bCanAct = !b.stunned && !b.cannotActThisTurn;
+
+    if (!aCanAct && !bCanAct) {
+      this.log('info', '双方本回合均无法行动，回合跳过');
+      return null;
+    }
+    if (aCanAct && !bCanAct) {
+      this.log('clash', `${b.def.name} 无法行动，${a.def.name} 直接获得本回合攻击权！`);
+      return { winner: a, loser: b };
+    }
+    if (!aCanAct && bCanAct) {
+      this.log('clash', `${a.def.name} 无法行动，${b.def.name} 直接获得本回合攻击权！`);
+      return { winner: b, loser: a };
+    }
+
+    const aAutoWin = Boolean(a.flags.autoWinClashThisTurn);
+    const bAutoWin = Boolean(b.flags.autoWinClashThisTurn);
+    a.flags.autoWinClashThisTurn = false;
+    b.flags.autoWinClashThisTurn = false;
+    if (aAutoWin !== bAutoWin) {
+      const winner = aAutoWin ? a : b;
+      const loser = aAutoWin ? b : a;
+      this.log('clash', `${winner.def.name} 技能效果生效，本回合攻击拼点自动获胜！`);
+      return { winner, loser };
+    }
+
+    const overrideA = a.def.hooks?.onResolveClash?.(this.ctx, a, b);
+    if (overrideA) return overrideA;
+    const overrideB = b.def.hooks?.onResolveClash?.(this.ctx, b, a);
+    if (overrideB) return overrideB;
+
+    const bdA = this.getStatBreakdown(a, 'atk', 'normal');
+    const bdB = this.getStatBreakdown(b, 'atk', 'normal');
+    const extrasA = [...bdA.items];
+    const extrasB = [...bdB.items];
+    if (round1PerceptionDefender?.side === 'A') {
+      const pA = this.getStat(a, 'perception', 'normal');
+      if (pA !== 0) extrasA.push({ amount: pA, source: '雷神·察觉加成' });
+    }
+    if (round1PerceptionDefender?.side === 'B') {
+      const pB = this.getStat(b, 'perception', 'normal');
+      if (pB !== 0) extrasB.push({ amount: pB, source: '雷神·察觉加成' });
+    }
+
+    const atkA = bdA.base + extrasA.reduce((s, x) => s + x.amount, 0);
+    const atkB = bdB.base + extrasB.reduce((s, x) => s + x.amount, 0);
+    const dieA = a.def.combatDieSides ?? 100;
+    const dieB = b.def.combatDieSides ?? 100;
+    const hasSpecialClash = Boolean(
+      a.def.hooks?.onAfterClashRoll ||
+        b.def.hooks?.onAfterClashRoll ||
+        a.def.hooks?.onPredictClash ||
+        b.def.hooks?.onPredictClash ||
+        a.def.hooks?.onRerollClash ||
+        b.def.hooks?.onRerollClash ||
+        a.def.hooks?.onClashResolved ||
+        b.def.hooks?.onClashResolved,
+    );
+
+    for (let attempt = 0; attempt < 5; attempt++) {
+      let rollA = this.rng.d(dieA);
+      if (a.turnClashRollFloor) rollA = Math.max(rollA, a.turnClashRollFloor);
+      const formulaAInit = buildSumFormula(
+        bdA.base,
+        bdA.baseSource,
+        extrasA,
+        { roll: rollA, label: `1d${dieA}出目` },
+        'ATK拼点总值',
+      );
+      let totalA = formulaAInit.result;
+
+      if (totalA <= atkB && !hasSpecialClash) {
+        this.state.lastClashDiff = atkB - totalA;
+        const clash: ClashDisplay = {
+          winner: 'B',
+          autoFailSide: 'A',
+          sideA: { atk: atkA, roll: rollA, total: totalA, note: '自动失败', formula: formulaAInit },
+          sideB: { atk: atkB, note: '无需掷骰' },
+        };
+        this.log(
+          'clash',
+          `${a.def.name} 的攻击【${formulaAInit.plainText}】≤ ${b.def.name} ATK(${atkB})，自动失败！`,
+          {
+            clash,
+            segments: [
+              { type: 'text', text: `${a.def.name} 的攻击【` },
+              { type: 'formula', formula: formulaAInit },
+              { type: 'text', text: `】≤ ${b.def.name} ATK(${atkB})，自动失败！` },
+            ],
+          },
+        );
+        return { winner: b, loser: a };
+      }
+
+      if (totalA >= atkB + dieB && !hasSpecialClash) {
+        this.state.lastClashDiff = totalA - atkB;
+        const clash: ClashDisplay = {
+          winner: 'A',
+          autoWinSide: 'A',
+          sideA: { atk: atkA, roll: rollA, total: totalA, note: '自动成功', formula: formulaAInit },
+          sideB: { atk: atkB, note: '无需掷骰' },
+        };
+        this.log(
+          'clash',
+          `${a.def.name} 的攻击【${formulaAInit.plainText}】≥ ${b.def.name} ATK+${dieB}，自动成功！`,
+          {
+            clash,
+            segments: [
+              { type: 'text', text: `${a.def.name} 的攻击【` },
+              { type: 'formula', formula: formulaAInit },
+              { type: 'text', text: `】≥ ${b.def.name} ATK+${dieB}，自动成功！` },
+            ],
+          },
+        );
+        return { winner: a, loser: b };
+      }
+
+      let rollB = this.rng.d(dieB);
+      if (b.turnClashRollFloor) rollB = Math.max(rollB, b.turnClashRollFloor);
+      let totalB = atkB + rollB;
+
+      const rawPredA = a.def.hooks?.onPredictClash?.(this.ctx, a, b, rollA, rollB) ?? false;
+      const rawPredB = b.def.hooks?.onPredictClash?.(this.ctx, b, a, rollA, rollB) ?? false;
+      const predA = typeof rawPredA === 'boolean' ? { hit: rawPredA, diff: 0 } : rawPredA;
+      const predB = typeof rawPredB === 'boolean' ? { hit: rawPredB, diff: 0 } : rawPredB;
+
+      let predictWinnerSide: Side | null = null;
+      let predictBothNote = '';
+      if (predA.hit && !predB.hit) {
+        predictWinnerSide = 'A';
+      } else if (predB.hit && !predA.hit) {
+        predictWinnerSide = 'B';
+      } else if (predA.hit && predB.hit) {
+        if (predA.diff < predB.diff) {
+          predictWinnerSide = 'A';
+          predictBothNote = `（双方同时命中，${a.def.name} 预判更精准：偏差 ${predA.diff} < ${predB.diff}）`;
+        } else if (predB.diff < predA.diff) {
+          predictWinnerSide = 'B';
+          predictBothNote = `（双方同时命中，${b.def.name} 预判更精准：偏差 ${predB.diff} < ${predA.diff}）`;
+        } else {
+          this.log('info', `双方【先之先】同时命中且预判偏差相同（${predA.diff}），进入常规拼点！`);
+        }
+      }
+
+      if (predictWinnerSide) {
+        const winnerSide: Side = predictWinnerSide;
+        const fA = buildSumFormula(bdA.base, bdA.baseSource, extrasA, { roll: rollA, label: `1d${dieA}出目` }, 'ATK拼点总值');
+        const fB = buildSumFormula(bdB.base, bdB.baseSource, extrasB, { roll: rollB, label: `1d${dieB}出目` }, 'ATK拼点总值');
+        const clash: ClashDisplay = {
+          winner: winnerSide,
+          autoWinSide: winnerSide,
+          sideA: { atk: atkA, roll: rollA, total: totalA, formula: fA },
+          sideB: { atk: atkB, roll: rollB, total: totalB, formula: fB },
+        };
+        this.log(
+          'clash',
+          `先之先预判生效：${a.def.name}【${fA.plainText}】VS ${b.def.name}【${fB.plainText}】→ ${this.state.fighters[winnerSide].def.name} 自动胜利${predictBothNote}`,
+          {
+            clash,
+            segments: [
+              { type: 'text', text: `先之先预判生效：${a.def.name}【` },
+              { type: 'formula', formula: fA },
+              { type: 'text', text: `】VS ${b.def.name}【` },
+              { type: 'formula', formula: fB },
+              { type: 'text', text: `】→ ${this.state.fighters[winnerSide].def.name} 自动胜利${predictBothNote}` },
+            ],
+          },
+        );
+        this.state.lastClashDiff = Math.abs(totalA - totalB);
+        const winner = winnerSide === 'A' ? a : b;
+        const loser = winnerSide === 'A' ? b : a;
+        const winTotal = winnerSide === 'A' ? totalA : totalB;
+        const loseTotal = winnerSide === 'A' ? totalB : totalA;
+        winner.def.hooks?.onClashResolved?.(this.ctx, winner, loser, {
+          won: true,
+          selfTotal: winTotal,
+          oppTotal: loseTotal,
+          overflow: Math.max(0, winTotal - loseTotal),
+          viaPredict: true,
+        });
+        loser.def.hooks?.onClashResolved?.(this.ctx, loser, winner, {
+          won: false,
+          selfTotal: loseTotal,
+          oppTotal: winTotal,
+          overflow: 0,
+          viaPredict: true,
+        });
+        return { winner, loser };
+      }
+
+      if (totalA < totalB && a.def.hooks?.onRerollClash) {
+        const nextRollA = a.def.hooks.onRerollClash(this.ctx, a, b, totalA, totalB);
+        if (nextRollA !== undefined) {
+          rollA = nextRollA;
+          totalA = atkA + rollA;
+        }
+      } else if (totalB < totalA && b.def.hooks?.onRerollClash) {
+        const nextRollB = b.def.hooks.onRerollClash(this.ctx, b, a, totalB, totalA);
+        if (nextRollB !== undefined) {
+          rollB = nextRollB;
+          totalB = atkB + rollB;
+        }
+      }
+
+      const clashExtrasA = [...extrasA];
+      const clashExtrasB = [...extrasB];
+      const modA = a.def.hooks?.onAfterClashRoll?.(this.ctx, a, b, totalA, totalB);
+      if (modA) {
+        if (modA.selfBonus !== 0) clashExtrasA.push({ amount: modA.selfBonus, source: '拼点修正' });
+        if (modA.oppBonus !== 0) clashExtrasB.push({ amount: modA.oppBonus, source: '拼点修正' });
+        totalA += modA.selfBonus;
+        totalB += modA.oppBonus;
+      }
+      const modB = b.def.hooks?.onAfterClashRoll?.(this.ctx, b, a, totalB, totalA);
+      if (modB) {
+        if (modB.selfBonus !== 0) clashExtrasB.push({ amount: modB.selfBonus, source: '拼点修正' });
+        if (modB.oppBonus !== 0) clashExtrasA.push({ amount: modB.oppBonus, source: '拼点修正' });
+        totalB += modB.selfBonus;
+        totalA += modB.oppBonus;
+      }
+
+      if (totalA === totalB) {
+        this.log('clash', `ATK 拼点平局（${totalA} = ${totalB}），重新判定`);
+        continue;
+      }
+
+      const fA = buildSumFormula(bdA.base, bdA.baseSource, clashExtrasA, { roll: rollA, label: `1d${dieA}出目` }, 'ATK拼点总值');
+      const fB = buildSumFormula(bdB.base, bdB.baseSource, clashExtrasB, { roll: rollB, label: `1d${dieB}出目` }, 'ATK拼点总值');
+      this.state.lastClashDiff = Math.abs(totalA - totalB);
+      const winnerSide: Side = totalA > totalB ? 'A' : 'B';
+      const clash: ClashDisplay = {
+        winner: winnerSide,
+        sideA: { atk: atkA, roll: rollA, total: totalA, formula: fA },
+        sideB: { atk: atkB, roll: rollB, total: totalB, formula: fB },
+      };
+      this.log(
+        'clash',
+        `ATK 拼点：${a.def.name}【${fA.plainText}】VS ${b.def.name}【${fB.plainText}】→ ${this.state.fighters[winnerSide].def.name} 获胜`,
+        {
+          clash,
+          segments: [
+            { type: 'text', text: `ATK 拼点：${a.def.name}【` },
+            { type: 'formula', formula: fA },
+            { type: 'text', text: `】VS ${b.def.name}【` },
+            { type: 'formula', formula: fB },
+            { type: 'text', text: `】→ ${this.state.fighters[winnerSide].def.name} 获胜` },
+          ],
+        },
+      );
+      const winner = winnerSide === 'A' ? a : b;
+      const loser = winnerSide === 'A' ? b : a;
+      const winTotal = winnerSide === 'A' ? totalA : totalB;
+      const loseTotal = winnerSide === 'A' ? totalB : totalA;
+      winner.def.hooks?.onClashResolved?.(this.ctx, winner, loser, {
+        won: true,
+        selfTotal: winTotal,
+        oppTotal: loseTotal,
+        overflow: Math.max(0, winTotal - loseTotal),
+        viaPredict: false,
+      });
+      loser.def.hooks?.onClashResolved?.(this.ctx, loser, winner, {
+        won: false,
+        selfTotal: loseTotal,
+        oppTotal: winTotal,
+        overflow: 0,
+        viaPredict: false,
+      });
+      return { winner, loser };
+    }
+
+    this.state.lastClashDiff = 0;
+    this.log('clash', 'ATK 拼点连续平局，本回合双方试探交手无果');
+    return null;
+  }
+
+  stepTurn(): void {
+    if (this.state.finished) return;
+
+    this.state.turn += 1;
+    const turn = this.state.turn;
+    this.currentTurnEvents = [];
+    this.lastClash = undefined;
+    this.log('info', `─── T${turn} ───`);
+
+    const a = this.state.fighters.A;
+    const b = this.state.fighters.B;
+
+    // Delayed defeat check (e.g. Gaolang 【泰国的斗神】)
+    for (const f of [a, b]) {
+      if (f.flags.loseAtNextTurnStart) {
+        const opp = this.ctx.getOpponent(f.side);
+        this.forceWin(opp.side, `${f.def.name} 耗尽最后一击后倒下`);
+        this.state.history.push({
+          turn,
+          events: [...this.currentTurnEvents],
+          lastClash: this.lastClash,
+          hpA: a.hp,
+          hpB: b.hp,
+        });
+        return;
+      }
+    }
+
+    for (const f of [a, b]) {
+      f.turnBonusAtk = f.nextTurnAtkMod;
+      f.turnBonusAtkItems = [...f.nextTurnAtkModItems];
+      f.nextTurnAtkMod = 0;
+      f.nextTurnAtkModItems = [];
+      f.turnDamageMultiplier = 1;
+      f.turnDamageMultiplierItems = [];
+      f.turnDamageDealt = 0;
+      f.turnClashRollFloor = undefined;
+      f.turnForcedDamageTier = undefined;
+      f.counters._extraAttacksThisTurn = 0;
+      f.customAttackOverride = undefined;
+      f.cannotActThisTurn = f.cannotActNextTurn;
+      f.cannotActNextTurn = false;
+      f.flags.noFumbleThisTurn = false;
+      f.flags.skillsSealedThisTurn = Boolean(f.flags.skillsSealedNextTurn);
+      f.flags.skillsSealedNextTurn = false;
+
+      if (turn > 1) {
+        for (const skill of f.def.skills) {
+          const cd = f.skillCooldowns[skill.id] ?? 0;
+          if (cd > 0) {
+            f.skillCooldowns[skill.id] = cd - 1;
+          }
+        }
+      }
+
+      const due = f.scheduledEffects.filter((e) => e.triggerTurn === turn);
+      f.scheduledEffects = f.scheduledEffects.filter((e) => e.triggerTurn > turn);
+      for (const eff of due) {
+        this.log('info', `延迟效果触发：${eff.label}`);
+        eff.apply(this.ctx);
+      }
+    }
+
+    // Bleed tick
+    for (const f of [a, b]) {
+      if (this.state.finished) break;
+      if (f.bleedTurns > 0) {
+        const bleedDmg = Math.max(1, f.counters.bleedDamagePerTick ?? 1);
+        this.dealDamage({
+          attackerId: this.ctx.getOpponent(f.side).side,
+          defenderId: f.side,
+          amount: bleedDmg,
+          source: 'bleed',
+          isTrueDamage: true,
+          label: '流血',
+        });
+        if (Number.isFinite(f.bleedTurns)) {
+          f.bleedTurns -= 1;
+        }
+      }
+    }
+
+    if (!this.state.finished) {
+      a.def.hooks?.onTurnStart?.(this.ctx, a, b);
+      b.def.hooks?.onTurnStart?.(this.ctx, b, a);
+    }
+
+    // Stun recovery check
+    for (const f of [a, b]) {
+      if (this.state.finished) break;
+      if (f.stunned) {
+        const requiredChecks = 1 + (f.counters.extraStunChecks ?? 0);
+        f.counters.extraStunChecks = 0;
+        if (f.flags.autoFailNextStun) {
+          f.flags.autoFailNextStun = false;
+          this.log('status', `${f.def.name} 受被动负面影响，本次眩晕解除判定自动失败！`);
+        } else if (f.flags.cannotWakeFromStunByPerception) {
+          this.log('status', `${f.def.name} 无法通过察觉解除眩晕，本回合继续眩晕！`);
+        } else {
+          const baseThresh = f.flags.flatStunThreshold ? 35 : 35 + Math.max(0, f.maxHp - f.hp);
+          const threshold = baseThresh + (f.counters.stunThresholdBonus ?? 0);
+          let allPassed = true;
+          for (let i = 0; i < requiredChecks; i++) {
+            const check = this.rollPerceptionWithFormula(f, 'anti_status');
+            if (check.total > threshold) {
+              if (i === requiredChecks - 1 && allPassed) {
+                f.stunned = false;
+                this.log(
+                  'status',
+                  `${f.def.name} 意志判定${requiredChecks > 1 ? `(${i + 1}/${requiredChecks})` : ''}【${check.formula.plainText} > ${threshold}】，解除眩晕！`,
+                  {
+                    segments: [
+                      {
+                        type: 'text',
+                        text: `${f.def.name} 意志判定${requiredChecks > 1 ? `(${i + 1}/${requiredChecks})` : ''}【`,
+                      },
+                      { type: 'formula', formula: check.formula },
+                      { type: 'text', text: ` > ${threshold}】，解除眩晕！` },
+                    ],
+                  },
+                );
+              } else {
+                this.log(
+                  'status',
+                  `${f.def.name} 意志判定(${i + 1}/${requiredChecks})【${check.formula.plainText} > ${threshold}】通过，仍需后续判定`,
+                  {
+                    segments: [
+                      { type: 'text', text: `${f.def.name} 意志判定(${i + 1}/${requiredChecks})【` },
+                      { type: 'formula', formula: check.formula },
+                      { type: 'text', text: ` > ${threshold}】通过，仍需后续判定` },
+                    ],
+                  },
+                );
+              }
+            } else {
+              allPassed = false;
+              this.log(
+                'status',
+                `${f.def.name} 眩晕未解除${requiredChecks > 1 ? `(${i + 1}/${requiredChecks})` : ''}【${check.formula.plainText} ≤ ${threshold}】，本回合无法行动`,
+                {
+                  segments: [
+                    {
+                      type: 'text',
+                      text: `${f.def.name} 眩晕未解除${requiredChecks > 1 ? `(${i + 1}/${requiredChecks})` : ''}【`,
+                    },
+                    { type: 'formula', formula: check.formula },
+                    { type: 'text', text: ` ≤ ${threshold}】，本回合无法行动` },
+                  ],
+                },
+              );
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    const grappleConsumedTurn = this.resolveActiveGrapple();
+
+    if (!this.state.finished && !grappleConsumedTurn) {
+      const [first, second] = this.getInitiativeOrder();
+      const handledCustomFirst = first.def.hooks?.onCustomTurnPhase?.(this.ctx, first, second) ?? false;
+      const handledCustomSecond =
+        !handledCustomFirst && (second.def.hooks?.onCustomTurnPhase?.(this.ctx, second, first) ?? false);
+
+      if (!handledCustomFirst && !handledCustomSecond) {
+        for (const phase of ['status', 'main', 'post_buff'] as SkillPhase[]) {
+          if (this.state.finished) break;
+          const [p1, p2] = this.getInitiativeOrder();
+          this.runSkillPhase(p1, p2, phase);
+          this.runSkillPhase(p2, p1, phase);
+        }
+
+        if (!this.state.finished) {
+          const [p1, p2] = this.getInitiativeOrder();
+          p1.def.hooks?.onPostSkillPhase?.(this.ctx, p1, p2);
+          p2.def.hooks?.onPostSkillPhase?.(this.ctx, p2, p1);
+        }
+
+        if (!this.state.finished) {
+          const clashResult = this.runAtkClash();
+          if (clashResult) {
+            this.resolveStrikeAttack(clashResult.winner, clashResult.loser);
+          }
+        }
+      }
+    }
+
+    if (!this.state.finished) {
+      a.def.hooks?.onTurnEnd?.(this.ctx, a, b);
+      b.def.hooks?.onTurnEnd?.(this.ctx, b, a);
+    }
+
+    this.state.history.push({
+      turn,
+      events: [...this.currentTurnEvents],
+      lastClash: this.lastClash,
+      hpA: a.hp,
+      hpB: b.hp,
+    });
+  }
+
+  runFullBattle(maxTurns = 50): BattleState {
+    while (!this.state.finished && this.state.turn < maxTurns) {
+      this.stepTurn();
+    }
+    if (!this.state.finished) {
+      this.state.finished = true;
+      this.state.winner = 'draw';
+      this.state.winReason = `达到最大回合数上限（${maxTurns}T）`;
+      this.log('info', `战斗平局：${this.state.winReason}`);
+    }
+    return this.state;
+  }
+}
+
+export function batchSimulate(
+  fighterA: FighterDefinition,
+  fighterB: FighterDefinition,
+  count: number,
+  baseSeed = 1000,
+): BatchSimulationResult {
+  let winsA = 0;
+  let winsB = 0;
+  let draws = 0;
+  let totalTurns = 0;
+
+  for (let i = 0; i < count; i++) {
+    const engine = new BattleEngine(fighterA, fighterB, baseSeed + i);
+    const result = engine.runFullBattle(60);
+    totalTurns += result.turn;
+    if (result.winner === 'A') winsA++;
+    else if (result.winner === 'B') winsB++;
+    else draws++;
+  }
+
+  return {
+    total: count,
+    winsA,
+    winsB,
+    draws,
+    avgTurns: Number((totalTurns / Math.max(1, count)).toFixed(2)),
+    winRateA: Number(((winsA / Math.max(1, count)) * 100).toFixed(1)),
+    winRateB: Number(((winsB / Math.max(1, count)) * 100).toFixed(1)),
+  };
+}
