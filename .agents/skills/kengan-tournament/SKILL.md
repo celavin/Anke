@@ -42,6 +42,11 @@ node scripts/tourney-cli.mjs match --preset kengan --seed s2026 --match R1-M1 --
 node scripts/tourney-cli.mjs fighters --preset kengan
 ```
 
+## 返回字段说明
+
+- `draw` / `simulate` / `status` 中每场对局均附带对阵拓扑字段：`half`（`'左' | '右' | '决赛'`）、`quarter`（`'A' | 'B' | 'C' | 'D'`，该轮场次 ≥ 4 时存在）与 `next`（下一轮晋级场次 ID，如 `'R2-M1'`）。
+- 开启 `--battle-damage` 时，每场附带入场血量 `startHp`（如 `"16/18:19/28"`）与赛后恢复摘要 `rec`（如 `"伤1 1d10=4 → 19/28"`）。
+
 ## 调用纪律（保持上下文精简）
 
 1. **按需钻取**：先用 `draw` / `simulate` / `status` 看宏观进程；只有需要复盘特定场次时才调用 `match`。
