@@ -36,6 +36,9 @@ export interface CompactMatchSummary {
   id: string;
   a: string;
   b: string;
+  half: '左' | '右' | '决赛';
+  quarter?: 'A' | 'B' | 'C' | 'D';
+  next?: string;
   status?: 'pending' | 'ready' | 'finished';
   w?: string;
   hp?: string;
@@ -159,14 +162,37 @@ function nameOf(id: string | null, fighterMap: Record<string, FighterDefinition>
   return fighterMap[id]?.name ?? id;
 }
 
+function getMatchTopology(
+  roundIndex: number,
+  matchIndex: number,
+  roundMatchCount: number,
+  totalRounds: number,
+): { half: '左' | '右' | '决赛'; quarter?: 'A' | 'B' | 'C' | 'D'; next?: string } {
+  if (roundIndex >= totalRounds - 1) {
+    return { half: '决赛' };
+  }
+  const half: '左' | '右' = matchIndex < roundMatchCount / 2 ? '左' : '右';
+  const next = `R${roundIndex + 2}-M${Math.floor(matchIndex / 2) + 1}`;
+  if (roundMatchCount >= 4) {
+    const quarters = ['A', 'B', 'C', 'D'] as const;
+    const quarter = quarters[Math.floor((matchIndex * 4) / roundMatchCount)];
+    return { half, quarter, next };
+  }
+  return { half, next };
+}
+
 function toCompactMatch(
   m: TournamentMatch,
+  roundMatchCount: number,
+  totalRounds: number,
   fighterMap: Record<string, FighterDefinition>,
 ): CompactMatchSummary {
+  const topo = getMatchTopology(m.roundIndex, m.matchIndex, roundMatchCount, totalRounds);
   const base: CompactMatchSummary = {
     id: m.id,
     a: nameOf(m.fighterAId, fighterMap),
     b: nameOf(m.fighterBId, fighterMap),
+    ...topo,
   };
   if (m.status !== 'finished') {
     base.status = m.status;
@@ -188,16 +214,19 @@ export function drawTournamentStateless(
   fighterMap: Record<string, FighterDefinition>,
 ) {
   const { bracket, preset, poolSize, size } = buildInitialBracket(params, allFighters);
+  const totalRounds = bracket.rounds.length;
+  const r1Count = bracket.rounds[0].length;
   return {
     preset,
     poolSize,
     size,
     seed: bracket.seed,
-    totalRounds: bracket.rounds.length,
+    totalRounds,
     r1: bracket.rounds[0].map((m) => ({
       id: m.id,
       a: nameOf(m.fighterAId, fighterMap),
       b: nameOf(m.fighterBId, fighterMap),
+      ...getMatchTopology(m.roundIndex, m.matchIndex, r1Count, totalRounds),
     })),
   };
 }
@@ -229,7 +258,7 @@ export function simulateTournamentStateless(
   const allRounds: CompactRoundSummary[] = state.rounds.map((matches, idx) => ({
     r: idx + 1,
     name: state.roundNames[idx],
-    matches: matches.map((m) => toCompactMatch(m, fighterMap)),
+    matches: matches.map((m) => toCompactMatch(m, matches.length, totalRounds, fighterMap)),
   }));
 
   // Only include rounds that are finished or currently ready (unless specific round requested)

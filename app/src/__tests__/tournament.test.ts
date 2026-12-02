@@ -142,6 +142,10 @@ describe('Tournament engine & bracket simulation', () => {
     const draw2 = drawTournamentStateless({ preset: 'kengan', seed: 'api-s1' }, STARTER_FIGHTERS, FIGHTER_MAP);
     expect(draw1).toEqual(draw2);
     expect(draw1.r1).toHaveLength(16);
+    expect(draw1.r1[0]).toMatchObject({ id: 'R1-M1', half: '左', quarter: 'A', next: 'R2-M1' });
+    expect(draw1.r1[7]).toMatchObject({ id: 'R1-M8', half: '左', quarter: 'B', next: 'R2-M4' });
+    expect(draw1.r1[8]).toMatchObject({ id: 'R1-M9', half: '右', quarter: 'C', next: 'R2-M5' });
+    expect(draw1.r1[15]).toMatchObject({ id: 'R1-M16', half: '右', quarter: 'D', next: 'R2-M8' });
 
     const r1 = simulateTournamentStateless(
       { preset: 'kengan', seed: 'api-s1', upToRound: 1 },
@@ -158,6 +162,10 @@ describe('Tournament engine & bracket simulation', () => {
       FIGHTER_MAP,
     );
     expect(full.champion).toBeTruthy();
+    expect(full.rounds[3].matches[0]).toMatchObject({ id: 'R4-M1', half: '左', next: 'R5-M1' });
+    expect(full.rounds[3].matches[0].quarter).toBeUndefined();
+    expect(full.rounds[4].matches[0]).toMatchObject({ id: 'R5-M1', half: '决赛' });
+    expect(full.rounds[4].matches[0].next).toBeUndefined();
 
     const summary = getTournamentMatchDetailStateless(
       { preset: 'kat32', seed: 'api-s2', matchId: 'R1-M1', detail: 'summary' },
