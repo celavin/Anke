@@ -5,8 +5,9 @@ function createSabaoriSpec(): GrappleSpec {
     id: 'karo_sabaori',
     name: '鯖折',
     flavor: '绞杀大白鲨',
-    duration: 10,
-    escapeThreshold: 64,
+    duration: Infinity,
+    escapeThreshold: 65,
+    escapeCompare: '>=',
     damagePerTurn: 2,
     atkPenaltyPerTurn: 2,
     forcePerceptionEscapeOnly: true,
@@ -89,7 +90,7 @@ export const karoFighter: FighterDefinition = {
       oncePerMatch: true,
       priority: 5,
       description:
-        '一场限一次（无法在已有组技进行时用来反制其他组技）：对手进行 1d100 察觉判定，若 ≥ 65 则本次技能释放失败；成功时首回合对对手造成 4 点伤害并使其基础察觉 -3，随后进入持续 10 回合的组技，每回合造成 2 点伤害并使对手基础 ATK -2（对手仅能通过每回合察觉判定 ≥ 65 挣脱）。',
+        '一场限一次（无法在已有组技进行时用来反制其他组技）：对手进行 1d100 察觉判定，若 ≥ 65 则本次技能释放失败；成功时首回合对对手造成 4 点伤害并使其基础察觉 -3，随后进入持续至对手挣脱的组技，每回合造成 2 点伤害并使对手基础 ATK -2（对手仅能通过每回合察觉判定 ≥ 65 挣脱）。',
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'karo_sabaori', name: '鯖折', category: 'grapple' }, 65, '>=')) {

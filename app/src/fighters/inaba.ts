@@ -1,23 +1,26 @@
 import type { FighterDefinition, FighterState, GrappleSpec } from '../engine/types';
 
-function createHairLockSpec(opponent: FighterState): GrappleSpec {
-  const threshold = opponent.baseAtk >= 260 ? 54 : 89;
+function createHairLockSpec(controller: FighterState, opponent: FighterState): GrappleSpec {
+  const baseThreshold = opponent.baseAtk >= 260 ? 55 : 90;
+  const escapes = controller.counters.inabaHairEscapes ?? 0;
+  const threshold = Math.max(0, baseThreshold - escapes * 10);
   return {
     id: 'inaba_hair_lock',
     name: '因番流·发锁',
     flavor: '你知道，头发有多坚韧吗？',
-    duration: 99,
+    duration: Infinity,
     escapeThreshold: threshold,
+    escapeCompare: '>=',
     damagePerTurn: 2,
     atkPenaltyPerTurn: 1,
     forcePerceptionEscapeOnly: true,
-    onEscape: (ctx, controller) => {
-      controller.counters.inabaHairEscapes = (controller.counters.inabaHairEscapes ?? 0) + 1;
-      const count = controller.counters.inabaHairEscapes;
+    onEscape: (ctx, ctrl) => {
+      ctrl.counters.inabaHairEscapes = (ctrl.counters.inabaHairEscapes ?? 0) + 1;
+      const count = ctrl.counters.inabaHairEscapes;
       if (count >= 3) {
         ctx.log('grapple', `【因番流·发锁】已被挣脱 ${count} 次，本场比赛失效！`);
       } else {
-        ctx.log('grapple', `【因番流·发锁】被挣脱（累计 ${count}/3 次）`);
+        ctx.log('grapple', `【因番流·发锁】被挣脱（累计 ${count}/3 次，下次挣脱要求永久 -10）`);
       }
     },
   };
@@ -44,9 +47,9 @@ export const inabaFighter: FighterDefinition = {
       description: '自身受到的所有中伤害格均视为特大伤害；自身造成或受到特大伤害时，若场上无组技且【因番流·发锁】被挣脱次数不足 3 次，则对对手发动【因番流·发锁】。',
     },
   ],
-  defaultGrapple: (_ctx, _self, opp) => createHairLockSpec(opp),
+  defaultGrapple: (_ctx, self, opp) => createHairLockSpec(self, opp),
   customGrapples: {
-    inaba_hair_lock: (_ctx, _self, opp) => createHairLockSpec(opp),
+    inaba_hair_lock: (_ctx, self, opp) => createHairLockSpec(self, opp),
   },
   skills: [
     {
@@ -96,7 +99,7 @@ export const inabaFighter: FighterDefinition = {
       passiveOnly: true,
       triggerLabel: '造成/受到特大伤害触发',
       description:
-        '以长发强行束缚对手，无法通过组技反绞，仅能每回合通过 1d100 察觉判定挣脱（对手基础 ATK ≥ 260 时需 ≥ 55，否则需 ≥ 90）；束缚期间每回合造成 2 点伤害并降低对手 1 点基础 ATK；本场累计被挣脱 3 次后失效。',
+        '以长发强行束缚对手，无法通过组技反绞，仅能每回合通过 1d100 察觉判定挣脱（对手基础 ATK ≥ 260 时需 ≥ 55，否则需 ≥ 90；每次被挣脱后察觉阈值永久 -10）；束缚期间每回合造成 2 点伤害并降低对手 1 点基础 ATK，持续至挣脱；本场累计被挣脱 3 次后失效。',
       execute: () => {},
     },
   ],
@@ -160,7 +163,7 @@ export const inabaFighter: FighterDefinition = {
         !ctx.state.activeGrapple &&
         (self.counters.inabaHairEscapes ?? 0) < 3
       ) {
-        ctx.startGrapple(self, opponent, createHairLockSpec(opponent));
+        ctx.startGrapple(self, opponent, createHairLockSpec(self, opponent));
       }
     },
   },

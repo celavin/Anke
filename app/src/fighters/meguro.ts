@@ -5,28 +5,30 @@ function createJudoMountGrapple(): GrappleSpec {
     id: 'meguro_judo_mount',
     name: '柔道骑乘',
     flavor: '疯掉的他根本不在乎柔道技巧，只想让对手感到痛苦',
-    duration: 6,
-    escapeThreshold: 70,
+    duration: Infinity,
+    escapeThreshold: 50,
+    escapeCompare: '>',
     damagePerTurn: 1,
-    onTick: (ctx: CombatContext, controller: FighterState, victim: FighterState) => {
-      if (ctx.state.finished) return;
-      const check = ctx.rollPerceptionFor(victim, 'anti_grapple');
-      if (check.total > 50) {
-        ctx.log('grapple', `${victim.def.name} 察觉【${check.total} > 50】，挣扎反击打伤 ${controller.def.name} 1 点！`);
-        ctx.dealDamage({
-          attackerId: victim.side,
-          defenderId: controller.side,
-          amount: 1,
-          source: 'other',
-          label: '柔道骑乘反震',
-        });
-        controller.counters.judoMountSelfDmg = (controller.counters.judoMountSelfDmg ?? 0) + 1;
-        if (controller.counters.judoMountSelfDmg >= 3) {
-          controller.counters.judoMountSelfDmg = 0;
-          ctx.state.activeGrapple = null;
-          ctx.log('grapple', `${controller.def.name} 在骑乘中累计承受 3 点反击伤害，解除【柔道骑乘】！`);
-        }
+    onEscapeCheckPassed: (ctx: CombatContext, controller: FighterState, victim: FighterState) => {
+      ctx.log('grapple', `${victim.def.name} 挣扎反击，对 ${controller.def.name} 造成 1 点伤害！`);
+      ctx.dealDamage({
+        attackerId: victim.side,
+        defenderId: controller.side,
+        amount: 1,
+        source: 'other',
+        label: '柔道骑乘反震',
+      });
+      controller.counters.judoMountSelfDmg = (controller.counters.judoMountSelfDmg ?? 0) + 1;
+      if (controller.counters.judoMountSelfDmg >= 3) {
+        controller.counters.judoMountSelfDmg = 0;
+        ctx.log('grapple', `${controller.def.name} 在骑乘中累计承受 3 点反击伤害，解除【柔道骑乘】！`);
+        return true;
       }
+      ctx.log(
+        'grapple',
+        `${controller.def.name} 仍死死压制（反震累计 ${controller.counters.judoMountSelfDmg}/3）`,
+      );
+      return false;
     },
   };
 }
@@ -54,7 +56,10 @@ export const meguroFighter: FighterDefinition = {
         '自身受到投技技能伤害 -2，自身造成的投技技能伤害 +1；释放投技【柔道·投】后，若对手抗组技察觉判定 ≤ 60，则立即带入组技【柔道骑乘】。',
     },
   ],
-  defaultGrapple: () => createJudoMountGrapple(),
+  defaultGrapple: (_ctx, self) => {
+    self.counters.judoMountSelfDmg = 0;
+    return createJudoMountGrapple();
+  },
   skills: [
     {
       id: 'meguro_judo_throw',
@@ -130,7 +135,7 @@ export const meguroFighter: FighterDefinition = {
       passiveOnly: true,
       triggerLabel: '组技 / 投技追击',
       description:
-        '发动默认组技或投技追击时（对手抗组技察觉 ≤ 60）进入，持续 6 回合，对手挣脱阈值 70：每回合对对手造成 1 点伤害；每回合对手进行抗组技察觉判定，若 > 50 则反震打伤自身 1 点，累计受到 3 点反震伤害后解除【柔道骑乘】。',
+        '发动默认组技或投技追击时（对手抗组技察觉 ≤ 60）进入，持续至解除：每回合对对手造成 1 点伤害；每回合对手进行抗组技察觉判定，若 > 50 不会立刻挣脱，而是对自身造成 1 点伤害，累计受到 3 点伤害后解除【柔道骑乘】。',
       execute: () => {},
     },
   ],

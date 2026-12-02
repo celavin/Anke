@@ -124,6 +124,7 @@ export interface GrappleSpec {
   flavor?: string;
   duration: number;
   escapeThreshold: number;
+  escapeCompare?: '>' | '>=';
   damagePerTurn?: number;
   trueDamagePerTurn?: boolean;
   atkPenaltyPerTurn?: number;
@@ -131,6 +132,16 @@ export interface GrappleSpec {
   allowNegativePerception?: boolean;
   instantWinOnFinish?: boolean;
   forcePerceptionEscapeOnly?: boolean;
+  /**
+   * Optional custom handler when the victim passes the escape perception check.
+   * Return `true` if the grapple is broken, or `false` to keep the grapple active
+   * (e.g. Meguro's 柔道骑乘 deals 1 counter damage and only breaks after 3 hits).
+   */
+  onEscapeCheckPassed?: (
+    ctx: CombatContext,
+    controller: FighterState,
+    victim: FighterState,
+  ) => boolean;
   onTick?: (
     ctx: CombatContext,
     controller: FighterState,
@@ -139,6 +150,13 @@ export interface GrappleSpec {
   ) => void;
   onEscape?: (ctx: CombatContext, controller: FighterState, victim: FighterState) => void;
   onFinish?: (ctx: CombatContext, controller: FighterState, victim: FighterState) => void;
+}
+
+export interface StartGrappleOptions {
+  unblockableThisTurn?: boolean;
+  durationDelta?: number;
+  skipEntryClash?: boolean;
+  resolveFirstTickImmediately?: boolean;
 }
 
 export interface ActiveGrappleState {
@@ -381,6 +399,7 @@ export interface FighterHooks {
     ctx: CombatContext,
     victim: FighterState,
     controller: FighterState,
+    escapedSpec: GrappleSpec,
   ) => void;
   onGrappleEnded?: (
     ctx: CombatContext,
@@ -556,7 +575,7 @@ export interface CombatContext {
     controller: FighterState,
     victim: FighterState,
     spec: GrappleSpec,
-    options?: { unblockableThisTurn?: boolean; durationDelta?: number },
+    options?: StartGrappleOptions,
   ) => void;
   resolveStrikeAttack: (
     attacker: FighterState,

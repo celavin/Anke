@@ -13,11 +13,10 @@ function createOkuboMmaGrapple(): GrappleSpec {
       triggerOkuboChain(ctx, controller, victim, 'okubo_mma_grapple');
     },
     onFinish: (ctx, controller, victim) => {
-      const bonus = controller.counters.grappleEffectBonus ?? 0;
       ctx.dealDamage({
         attackerId: controller.side,
         defenderId: victim.side,
-        amount: 4 + bonus,
+        amount: 4,
         source: 'grapple_finish',
         label: '综合流组系技（终结）',
       });
@@ -38,7 +37,7 @@ function createOkuboHeelHook(): GrappleSpec {
       triggerOkuboChain(ctx, controller, victim, 'okubo_heel_hook');
     },
     onFinish: (ctx, _controller, victim) => {
-      ctx.applyLimbBreak(victim, 'right_arm');
+      ctx.applyLimbBreak(victim, 'right_leg');
     },
   };
 }
@@ -76,7 +75,10 @@ function triggerOkuboChain(
     ctx.startGrapple(self, opponent, createOkuboMmaGrapple(), { unblockableThisTurn: true });
   } else if (pickId === 'okubo_heel_hook') {
     self.skillUseCounts.okubo_heel_hook = 1;
-    ctx.startGrapple(self, opponent, createOkuboHeelHook(), { durationDelta: -1 });
+    ctx.startGrapple(self, opponent, createOkuboHeelHook(), {
+      durationDelta: -1,
+      resolveFirstTickImmediately: true,
+    });
   } else if (pickId === 'okubo_face_punch') {
     const d4 = ctx.rng.d(4);
     ctx.dealDamage({
@@ -121,7 +123,7 @@ export const okuboFighter: FighterDefinition = {
       name: '格斗王',
       flavor: '打赢狮子老虎？不，我是格斗家，而不是马戏团的小丑呀。',
       description:
-        '最大 HP +2（已计入面板）；自身组系技能的每回合伤害、降 ATK 与终结伤害均 +1；自身造成的打击系与投系技能伤害 +1；自身受到的大伤害视为中伤害。',
+        '最大 HP +2（已计入面板）；自身组系技能的每回合伤害与降 ATK 均 +1；自身造成的打击系与投系技能伤害 +1；自身受到的大伤害视为中伤害。',
     },
     {
       name: '打·投·绞·极',
@@ -144,10 +146,10 @@ export const okuboFighter: FighterDefinition = {
       oncePerMatch: true,
       priority: 5,
       description:
-        '一场比赛只能使用一次。\n持续 3 回合（连携触发时为 2 回合，对手察觉判定 > 70 可挣脱）：每回合对对手造成 1 点伤害并降低 2 点基础 ATK；完整终结时造成对手手部肢体破坏；被挣脱时触发【打·投·绞·极】连携。',
+        '一场比赛只能使用一次。\n发动当回合即开始结算，持续 3 回合（连携触发时为 2 回合，对手察觉判定 > 70 可挣脱）：每回合对对手造成 1 点伤害并降低 2 点基础 ATK；完整终结时造成对手腿部肢体破坏；被挣脱时触发【打·投·绞·极】连携。',
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
-        ctx.startGrapple(self, opponent, createOkuboHeelHook());
+        ctx.startGrapple(self, opponent, createOkuboHeelHook(), { resolveFirstTickImmediately: true });
       },
     },
     {
@@ -221,7 +223,7 @@ export const okuboFighter: FighterDefinition = {
       passiveOnly: true,
       triggerLabel: '默认组技 / 技能连携',
       description:
-        '持续 3 回合（对手察觉判定 > 70 可挣脱），每回合对对手造成 1+1 点伤害并降低 3 点基础 ATK；连携触发时首回合不可被反制；完整终结时造成 4+1 点伤害；被挣脱时触发【打·投·绞·极】连携。',
+        '持续 3 回合（对手察觉判定 > 70 可挣脱），每回合对对手造成 1+1 点伤害并降低 3 点基础 ATK；连携触发时首回合不可被反制；完整终结时造成 4 点伤害；被挣脱时触发【打·投·绞·极】连携。',
       execute: () => {},
     },
   ],

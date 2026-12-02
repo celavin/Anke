@@ -26,6 +26,7 @@ import type {
   Side,
   SkillDefinition,
   SkillPhase,
+  StartGrappleOptions,
   StatKind,
   StatReason,
   StrikeAttackOptions,
@@ -121,6 +122,8 @@ export class BattleEngine {
   private currentTurnEvents: BattleEvent[] = [];
   private lastClash?: ClashDisplay;
   private readonly ctx: CombatContext;
+  private grappleTriggeredThisTurn = false;
+  private grappleImmediateDepth = 0;
 
   constructor(
     fighterA: FighterDefinition,
@@ -857,7 +860,7 @@ export class BattleEngine {
     controller: FighterState,
     victim: FighterState,
     spec: GrappleSpec,
-    options?: { unblockableThisTurn?: boolean; durationDelta?: number },
+    options?: StartGrappleOptions,
   ): void {
     if (this.state.finished) return;
     if (victim.def.hooks?.onBeforeGrappleStart) {
@@ -867,24 +870,110 @@ export class BattleEngine {
       }
       if (counterSpec) {
         victim.stats.grapplesInitiated += 1;
-        const totalDuration = Math.max(1, counterSpec.duration + (options?.durationDelta ?? 0));
+        const totalDuration = Number.isFinite(counterSpec.duration)
+          ? Math.max(1, counterSpec.duration)
+          : Infinity;
+        const cmpSymbol = (counterSpec.escapeCompare ?? '>') === '>=' ? '≥' : '>';
+        const durText = Number.isFinite(totalDuration) ? `持续 ${totalDuration}T` : '持续至挣脱';
         this.state.activeGrapple = {
           spec: counterSpec,
           controller: victim.side,
           turnsElapsed: 0,
           totalDuration,
-          unblockableThisTurn: options?.unblockableThisTurn,
           atkLostByVictim: 0,
         };
+        this.grappleTriggeredThisTurn = true;
         this.log(
           'grapple',
-          `${victim.def.name} 反制组技，抢先以【${counterSpec.name}】压制 ${controller.def.name}（持续 ${totalDuration}T，挣脱要求 > ${counterSpec.escapeThreshold}）`,
+          `${victim.def.name} 反制组技，抢先以【${counterSpec.name}】压制 ${controller.def.name}（${durText}，挣脱要求 ${cmpSymbol} ${counterSpec.escapeThreshold}）`,
         );
         return;
       }
     }
+
+    const shouldEntryClash =
+      !options?.unblockableThisTurn &&
+      !options?.skipEntryClash &&
+      !spec.forcePerceptionEscapeOnly &&
+      Boolean(victim.def.defaultGrapple) &&
+      this.getStat(victim, 'grapple', 'anti_grapple') > 0 &&
+      !victim.stunned &&
+      !victim.cannotActThisTurn;
+
+    if (shouldEntryClash && victim.def.defaultGrapple) {
+      const cBd = this.getStatBreakdown(controller, 'grapple', 'anti_grapple');
+      const vBd = this.getStatBreakdown(victim, 'grapple', 'anti_grapple');
+      const cRoll = this.rng.d(100);
+      const vRoll = this.rng.d(100);
+      const cFormula = buildSumFormula(
+        cBd.base,
+        cBd.baseSource,
+        cBd.items,
+        { roll: cRoll, label: '1d100出目' },
+        '组技拼点总值',
+      );
+      const vFormula = buildSumFormula(
+        vBd.base,
+        vBd.baseSource,
+        vBd.items,
+        { roll: vRoll, label: '1d100出目' },
+        '组技拼点总值',
+      );
+      const cTotal = cFormula.result;
+      const vTotal = vFormula.result;
+      const winnerName = cTotal >= vTotal ? controller.def.name : victim.def.name;
+      this.log(
+        'grapple',
+        `入场组技对拼：${controller.def.name}【${cFormula.plainText}】VS ${victim.def.name}【${vFormula.plainText}】→ ${winnerName} 夺得压制权`,
+        {
+          segments: [
+            { type: 'text', text: `入场组技对拼：${controller.def.name}【` },
+            { type: 'formula', formula: cFormula },
+            { type: 'text', text: `】VS ${victim.def.name}【` },
+            { type: 'formula', formula: vFormula },
+            { type: 'text', text: `】→ ${winnerName} 夺得压制权` },
+          ],
+        },
+      );
+
+      if (vTotal > cTotal) {
+        const victimSpec = victim.def.defaultGrapple(this.ctx, victim, controller);
+        victim.stats.grapplesInitiated += 1;
+        const totalDuration = Number.isFinite(victimSpec.duration)
+          ? Math.max(1, victimSpec.duration)
+          : Infinity;
+        const cmpSymbol = (victimSpec.escapeCompare ?? '>') === '>=' ? '≥' : '>';
+        const durText = Number.isFinite(totalDuration) ? `持续 ${totalDuration}T` : '持续至挣脱';
+        this.state.activeGrapple = {
+          spec: victimSpec,
+          controller: victim.side,
+          turnsElapsed: 0,
+          totalDuration,
+          atkLostByVictim: 0,
+        };
+        this.grappleTriggeredThisTurn = true;
+        this.log(
+          'grapple',
+          `${victim.def.name} 反制压制 ${controller.def.name}，发动组技【${victimSpec.name}】（${durText}，挣脱要求 ${cmpSymbol} ${victimSpec.escapeThreshold}）`,
+        );
+        if (options?.resolveFirstTickImmediately && !this.state.finished && this.grappleImmediateDepth < 3) {
+          this.grappleImmediateDepth += 1;
+          try {
+            this.resolveActiveGrapple();
+          } finally {
+            this.grappleImmediateDepth -= 1;
+          }
+        }
+        return;
+      }
+    }
+
     controller.stats.grapplesInitiated += 1;
-    const totalDuration = Math.max(1, spec.duration + (options?.durationDelta ?? 0));
+    const totalDuration = Number.isFinite(spec.duration)
+      ? Math.max(1, spec.duration + (options?.durationDelta ?? 0))
+      : Infinity;
+    const cmpSymbol = (spec.escapeCompare ?? '>') === '>=' ? '≥' : '>';
+    const durText = Number.isFinite(totalDuration) ? `持续 ${totalDuration}T` : '持续至挣脱';
     this.state.activeGrapple = {
       spec,
       controller: controller.side,
@@ -893,10 +982,20 @@ export class BattleEngine {
       unblockableThisTurn: options?.unblockableThisTurn,
       atkLostByVictim: 0,
     };
+    this.grappleTriggeredThisTurn = true;
     this.log(
       'grapple',
-      `${controller.def.name} 对 ${victim.def.name} 发动组技【${spec.name}】（持续 ${totalDuration}T，挣脱要求 > ${spec.escapeThreshold}）`,
+      `${controller.def.name} 对 ${victim.def.name} 发动组技【${spec.name}】（${durText}，挣脱要求 ${cmpSymbol} ${spec.escapeThreshold}）`,
     );
+
+    if (options?.resolveFirstTickImmediately && !this.state.finished && this.grappleImmediateDepth < 3) {
+      this.grappleImmediateDepth += 1;
+      try {
+        this.resolveActiveGrapple();
+      } finally {
+        this.grappleImmediateDepth -= 1;
+      }
+    }
   }
 
   private resolveStrikeAttack(
@@ -1144,7 +1243,7 @@ export class BattleEngine {
   }
 
   private runSkillPhase(fighter: FighterState, opponent: FighterState, phase: SkillPhase): void {
-    if (this.state.finished) return;
+    if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) return;
     if (fighter.stunned || fighter.cannotActThisTurn) return;
     if (fighter.flags.reactiveSkillsOnly) return;
 
@@ -1173,7 +1272,7 @@ export class BattleEngine {
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 
     for (const chosen of candidates) {
-      if (this.state.finished) break;
+      if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
       if (chosen.canUse && !chosen.canUse(this.ctx, fighter, opponent)) continue;
 
       this.log('skill', `${fighter.def.name} 发动技能【${chosen.name}】！`);
@@ -1189,7 +1288,7 @@ export class BattleEngine {
         }
       }
 
-      if (this.state.finished) break;
+      if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
       fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
       fighter.stats.skillsCast += 1;
       fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
@@ -1203,127 +1302,92 @@ export class BattleEngine {
 
     const controller = this.state.fighters[grapple.controller];
     const victim = this.ctx.getOpponent(grapple.controller);
+    const controllerCanAct = !controller.stunned && !controller.cannotActThisTurn;
+    const victimCanAct = !victim.stunned && !victim.cannotActThisTurn;
 
-    const bothHaveGrapple =
-      !grapple.spec.forcePerceptionEscapeOnly &&
-      Boolean(controller.def.defaultGrapple) &&
-      Boolean(victim.def.defaultGrapple) &&
-      this.getStat(victim, 'grapple', 'anti_grapple') > 0;
+    // Controller stunned / cannot act -> cannot maintain grapple, breaks immediately.
+    if (!controllerCanAct) {
+      const atkLost = grapple.atkLostByVictim;
+      this.state.activeGrapple = null;
+      this.log(
+        'grapple',
+        `${controller.def.name} 处于无法行动状态，组技【${grapple.spec.name}】被迫解除！`,
+      );
+      if (!this.state.finished) {
+        victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+      }
+      return false;
+    }
 
-    // Case A: One-sided grapple (e.g. grappler vs striker). Check escape FIRST at turn start.
-    if (!bothHaveGrapple) {
-      if (grapple.unblockableThisTurn) {
-        grapple.unblockableThisTurn = false;
-        this.log('grapple', `${victim.def.name} 本回合无法察觉该组技，未能挣脱！`);
-      } else {
-        const esc = this.rollPerceptionWithFormula(victim, 'anti_grapple');
-        const escaped = esc.total > grapple.spec.escapeThreshold;
-        const pPrefix = `${victim.def.name} 挣脱察觉判定（要求 > ${grapple.spec.escapeThreshold}）：【`;
-        const pSuffix = `】→ ${escaped ? '成功挣脱！' : '挣脱失败'}`;
-        this.log('grapple', `${pPrefix}${esc.formula.plainText}${pSuffix}`, {
-          segments: [
-            { type: 'text', text: pPrefix },
-            { type: 'formula', formula: esc.formula },
-            { type: 'text', text: pSuffix },
-          ],
-        });
-        if (escaped) {
+    // Check escape FIRST at turn start (entry grapple clash already decided controller in startGrapple).
+    if (!victimCanAct) {
+      grapple.unblockableThisTurn = false;
+      this.log('grapple', `${victim.def.name} 处于无法行动状态，本回合无法挣脱组技！`);
+    } else if (grapple.unblockableThisTurn) {
+      grapple.unblockableThisTurn = false;
+      this.log('grapple', `${victim.def.name} 本回合无法察觉该组技，未能挣脱！`);
+    } else {
+      const cmp = grapple.spec.escapeCompare ?? '>';
+      const cmpSymbol = cmp === '>=' ? '≥' : '>';
+      const esc = this.rollPerceptionWithFormula(victim, 'anti_grapple');
+      const passed =
+        cmp === '>=' ? esc.total >= grapple.spec.escapeThreshold : esc.total > grapple.spec.escapeThreshold;
+      const customHandler = grapple.spec.onEscapeCheckPassed;
+      const pPrefix = `${victim.def.name} 挣脱察觉判定（要求 ${cmpSymbol} ${grapple.spec.escapeThreshold}）：【`;
+      const pSuffix = customHandler
+        ? `】→ ${passed ? '判定通过！' : '判定未过'}`
+        : `】→ ${passed ? '成功挣脱！' : '挣脱失败'}`;
+      this.log('grapple', `${pPrefix}${esc.formula.plainText}${pSuffix}`, {
+        segments: [
+          { type: 'text', text: pPrefix },
+          { type: 'formula', formula: esc.formula },
+          { type: 'text', text: pSuffix },
+        ],
+      });
+
+      if (passed) {
+        if (customHandler) {
+          const broken = customHandler(this.ctx, controller, victim);
+          if (this.state.finished) return true;
+          if (broken) {
+            const atkLost = grapple.atkLostByVictim;
+            this.state.activeGrapple = null;
+            victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+            return false;
+          }
+        } else {
           const atkLost = grapple.atkLostByVictim;
+          const escapedSpec = grapple.spec;
+          const triggeredBefore = this.grappleTriggeredThisTurn;
           this.state.activeGrapple = null;
-          victim.def.hooks?.onGrappleEscaped?.(this.ctx, victim, controller);
-          grapple.spec.onEscape?.(this.ctx, controller, victim);
-          victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+          victim.def.hooks?.onGrappleEscaped?.(this.ctx, victim, controller, escapedSpec);
+          if (!this.state.finished && !this.state.activeGrapple) {
+            escapedSpec.onEscape?.(this.ctx, controller, victim);
+          }
+          if (!this.state.finished) {
+            victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+          }
+          if (
+            this.state.finished ||
+            this.state.activeGrapple !== null ||
+            (!triggeredBefore && this.grappleTriggeredThisTurn)
+          ) {
+            return true;
+          }
           return false;
         }
       }
-
-      grapple.turnsElapsed += 1;
-      this.log(
-        'grapple',
-        `组技进行中【${grapple.spec.name}】（第 ${grapple.turnsElapsed}/${grapple.totalDuration} 回合）`,
-      );
-      this.applyGrappleTick(grapple, controller, victim);
-      if (this.state.finished) return true;
-
-      if (victim.def.hooks?.onGrappleTicked) {
-        const autoEscaped = victim.def.hooks.onGrappleTicked(
-          this.ctx,
-          victim,
-          controller,
-          grapple.turnsElapsed,
-        );
-        if (autoEscaped) {
-          const atkLost = grapple.atkLostByVictim;
-          this.state.activeGrapple = null;
-          victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
-          return true;
-        }
-      }
-
-      if (grapple.turnsElapsed >= grapple.totalDuration) {
-        this.finishGrapple(grapple, controller, victim);
-      }
-      return true;
     }
 
-    // Case B: Both sides have grapple capability -> clash first, then apply tick, then finish/escape.
+    if (this.state.finished || this.state.activeGrapple !== grapple) return true;
+
     grapple.turnsElapsed += 1;
+    const durLabel = Number.isFinite(grapple.totalDuration) ? String(grapple.totalDuration) : '∞';
     this.log(
       'grapple',
-      `组技对拼中【${grapple.spec.name}】（第 ${grapple.turnsElapsed}/${grapple.totalDuration} 回合）`,
+      `组技进行中【${grapple.spec.name}】（第 ${grapple.turnsElapsed}/${durLabel} 回合）`,
     );
-
-    const cBd = this.getStatBreakdown(controller, 'grapple', 'anti_grapple');
-    const vBd = this.getStatBreakdown(victim, 'grapple', 'anti_grapple');
-    const cRoll = this.rng.d(100);
-    const vRoll = this.rng.d(100);
-    const cFormula = buildSumFormula(
-      cBd.base,
-      cBd.baseSource,
-      cBd.items,
-      { roll: cRoll, label: '1d100出目' },
-      '组技拼点总值',
-    );
-    const vFormula = buildSumFormula(
-      vBd.base,
-      vBd.baseSource,
-      vBd.items,
-      { roll: vRoll, label: '1d100出目' },
-      '组技拼点总值',
-    );
-    const cTotal = cFormula.result;
-    const vTotal = vFormula.result;
-    this.log(
-      'grapple',
-      `组技对拼：${controller.def.name}【${cFormula.plainText}】VS ${victim.def.name}【${vFormula.plainText}】`,
-      {
-        segments: [
-          { type: 'text', text: `组技对拼：${controller.def.name}【` },
-          { type: 'formula', formula: cFormula },
-          { type: 'text', text: `】VS ${victim.def.name}【` },
-          { type: 'formula', formula: vFormula },
-          { type: 'text', text: '】' },
-        ],
-      },
-    );
-
-    if (cTotal >= vTotal) {
-      this.applyGrappleTick(grapple, controller, victim);
-    } else if (victim.def.defaultGrapple) {
-      const victimSpec = victim.def.defaultGrapple(this.ctx, victim, controller);
-      this.log('grapple', `${victim.def.name} 在组技对拼中反制，试图以【${victimSpec.name}】压制！`);
-      if (victimSpec.damagePerTurn) {
-        this.dealDamage({
-          attackerId: victim.side,
-          defenderId: controller.side,
-          amount: victimSpec.damagePerTurn,
-          source: 'grapple_tick',
-          isTrueDamage: victimSpec.trueDamagePerTurn,
-          label: `${victimSpec.name}（反制伤害）`,
-        });
-      }
-    }
-
+    this.applyGrappleTick(grapple, controller, victim);
     if (this.state.finished) return true;
 
     if (victim.def.hooks?.onGrappleTicked) {
@@ -1336,37 +1400,20 @@ export class BattleEngine {
       if (autoEscaped) {
         const atkLost = grapple.atkLostByVictim;
         this.state.activeGrapple = null;
-        victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+        if (!this.state.finished) {
+          victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
+        }
         return true;
       }
     }
 
-    if (grapple.turnsElapsed >= grapple.totalDuration) {
+    if (
+      !this.state.finished &&
+      this.state.activeGrapple === grapple &&
+      grapple.turnsElapsed >= grapple.totalDuration
+    ) {
       this.finishGrapple(grapple, controller, victim);
-      return true;
     }
-
-    if (grapple.unblockableThisTurn) {
-      grapple.unblockableThisTurn = false;
-      this.log('grapple', `${victim.def.name} 本回合无法察觉该组技，未能挣脱！`);
-      return true;
-    }
-
-    const esc = this.ctx.rollPerceptionFor(victim, 'anti_grapple');
-    const escaped = esc.total > grapple.spec.escapeThreshold;
-    this.log(
-      'grapple',
-      `${victim.def.name} 挣脱察觉判定（要求 > ${grapple.spec.escapeThreshold}）：【${esc.base}+1d${esc.dieSides}(${esc.roll})=${esc.total}】→ ${escaped ? '成功挣脱！' : '挣脱失败'}`,
-    );
-
-    if (escaped) {
-      const atkLost = grapple.atkLostByVictim;
-      this.state.activeGrapple = null;
-      victim.def.hooks?.onGrappleEscaped?.(this.ctx, victim, controller);
-      grapple.spec.onEscape?.(this.ctx, controller, victim);
-      victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
-    }
-
     return true;
   }
 
@@ -1759,6 +1806,7 @@ export class BattleEngine {
     const turn = this.state.turn;
     this.currentTurnEvents = [];
     this.lastClash = undefined;
+    this.grappleTriggeredThisTurn = false;
     this.log('info', `─── T${turn} ───`);
 
     const a = this.state.fighters.A;
@@ -1919,19 +1967,22 @@ export class BattleEngine {
 
       if (!handledCustomFirst && !handledCustomSecond) {
         for (const phase of ['status', 'main', 'post_buff'] as SkillPhase[]) {
-          if (this.state.finished) break;
+          if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
           const [p1, p2] = this.getInitiativeOrder();
           this.runSkillPhase(p1, p2, phase);
+          if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
           this.runSkillPhase(p2, p1, phase);
         }
 
-        if (!this.state.finished) {
+        if (!this.state.finished && !this.state.activeGrapple && !this.grappleTriggeredThisTurn) {
           const [p1, p2] = this.getInitiativeOrder();
           p1.def.hooks?.onPostSkillPhase?.(this.ctx, p1, p2);
-          p2.def.hooks?.onPostSkillPhase?.(this.ctx, p2, p1);
+          if (!this.state.finished && !this.state.activeGrapple && !this.grappleTriggeredThisTurn) {
+            p2.def.hooks?.onPostSkillPhase?.(this.ctx, p2, p1);
+          }
         }
 
-        if (!this.state.finished) {
+        if (!this.state.finished && !this.state.activeGrapple && !this.grappleTriggeredThisTurn) {
           const clashResult = this.runAtkClash();
           if (clashResult) {
             this.resolveStrikeAttack(clashResult.winner, clashResult.loser);

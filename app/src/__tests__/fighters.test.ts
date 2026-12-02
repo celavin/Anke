@@ -932,19 +932,27 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     expect(engine.state.events.some((event) => event.text.includes('狱天使·受身反伤'))).toBe(false);
   });
 
-  it('Inaba 发锁 forces perception-only escape and disables after 3 escapes', () => {
+  it('Inaba 发锁 forces perception-only escape, lowers threshold by 10 per escape, and disables after 3 escapes', () => {
     const engine = new BattleEngine(inabaFighter, cosmoFighter, 42);
     const ctx = engine.getContext();
     const inaba = engine.state.fighters.A;
     const cosmo = engine.state.fighters.B;
 
-    const spec = inabaFighter.defaultGrapple!(ctx, inaba, cosmo);
-    expect(spec.forcePerceptionEscapeOnly).toBe(true);
-    expect(spec.escapeThreshold).toBe(89);
+    const spec0 = inabaFighter.defaultGrapple!(ctx, inaba, cosmo);
+    expect(spec0.forcePerceptionEscapeOnly).toBe(true);
+    expect(spec0.escapeCompare).toBe('>=');
+    expect(spec0.escapeThreshold).toBe(90);
+    expect(spec0.duration).toBe(Infinity);
 
-    spec.onEscape!(ctx, inaba, cosmo);
-    spec.onEscape!(ctx, inaba, cosmo);
-    spec.onEscape!(ctx, inaba, cosmo);
+    spec0.onEscape!(ctx, inaba, cosmo);
+    const spec1 = inabaFighter.defaultGrapple!(ctx, inaba, cosmo);
+    expect(spec1.escapeThreshold).toBe(80);
+
+    spec1.onEscape!(ctx, inaba, cosmo);
+    const spec2 = inabaFighter.defaultGrapple!(ctx, inaba, cosmo);
+    expect(spec2.escapeThreshold).toBe(70);
+
+    spec2.onEscape!(ctx, inaba, cosmo);
     expect(inaba.counters.inabaHairEscapes).toBe(3);
 
     inabaFighter.hooks!.onDamageTierResolved!(ctx, inaba, cosmo, 'xlarge', 4, 'attacker');
@@ -1286,5 +1294,69 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     shenCtx.resolveStrikeAttack(shen, sOpp);
     const shenAtkTable = [...shenEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
     expect(shenAtkTable?.tableDisplay?.slots.filter((s) => s.label === '技能【轻拂】')).toHaveLength(2);
+  });
+
+  it('Ohma 极·水镜 mirrors on escape & resolves turn 1 immediately; Meguro 柔道骑乘 needs 3 counter hits; Okubo 脚跟锁 resolves T1 and breaks right_leg', () => {
+    // 1. Ohma 极·水镜: triggers on perception escape, not onBeforeGrappleStart
+    const ohmaEngine = new BattleEngine(cosmoFighter, ohmaFighter, 12);
+    const oCtx = ohmaEngine.getContext();
+    const cosmo = ohmaEngine.state.fighters.A;
+    const ohma = ohmaEngine.state.fighters.B;
+    cosmo.basePerception = -50; // cannot escape Ohma's mirror immediately
+    ohma.basePerception = 100; // guaranteed to escape Cosmo's grapple on T1
+    oCtx.startGrapple(
+      cosmo,
+      ohma,
+      {
+        id: 'test_cosmo_lock',
+        name: '测试绞',
+        duration: 4,
+        escapeThreshold: 50,
+        damagePerTurn: 2,
+        atkPenaltyPerTurn: 3,
+      },
+      { skipEntryClash: true },
+    );
+    expect(ohmaEngine.state.activeGrapple?.controller).toBe('A');
+    ohmaEngine.stepTurn();
+    // Ohma escaped -> 极·水镜 countered immediately and resolved turn 1 tick on Cosmo
+    expect(ohmaEngine.state.activeGrapple?.controller).toBe('B');
+    expect(ohmaEngine.state.activeGrapple?.turnsElapsed).toBe(1);
+    expect(cosmo.hp).toBe(14);
+    expect(cosmo.baseAtk).toBe(252);
+    expect(ohmaEngine.state.events.some((e) => e.turn === 1 && e.kind === 'clash')).toBe(false);
+
+    // 2. Meguro 柔道骑乘: >50 perception deals 1 counter damage and only breaks on 3rd hit
+    const meguroEngine = new BattleEngine(meguroFighter, adamFighter, 33);
+    const mCtx = meguroEngine.getContext();
+    const meguro = meguroEngine.state.fighters.A;
+    const adam = meguroEngine.state.fighters.B;
+    adam.basePerception = 100; // guaranteed > 50 every turn
+    mCtx.startGrapple(meguro, adam, meguroFighter.defaultGrapple!(mCtx, meguro, adam));
+    meguroEngine.stepTurn();
+    expect(meguroEngine.state.activeGrapple).not.toBeNull();
+    expect(meguro.counters.judoMountSelfDmg).toBe(1);
+    meguroEngine.stepTurn();
+    expect(meguroEngine.state.activeGrapple).not.toBeNull();
+    expect(meguro.counters.judoMountSelfDmg).toBe(2);
+    meguroEngine.stepTurn();
+    expect(meguroEngine.state.activeGrapple).toBeNull();
+    expect(meguro.counters.judoMountSelfDmg).toBe(0);
+
+    // 3. Okubo 脚跟锁: T1 immediately resolves 1st tick without normal clash, and breaks right_leg on finish
+    const okuboEngine = new BattleEngine(okuboFighter, adamFighter, 5);
+    const okubo = okuboEngine.state.fighters.A;
+    const target = okuboEngine.state.fighters.B;
+    target.basePerception = -50; // guaranteed fail escape
+    okuboEngine.stepTurn();
+    expect(okuboEngine.state.activeGrapple?.spec.id).toBe('okubo_heel_hook');
+    expect(okuboEngine.state.activeGrapple?.turnsElapsed).toBe(1);
+    expect(okuboEngine.state.events.some((e) => e.turn === 1 && e.kind === 'clash')).toBe(false);
+    // Advance T2 and T3 to finish 脚跟锁
+    okuboEngine.stepTurn();
+    okuboEngine.stepTurn();
+    expect(okuboEngine.state.activeGrapple).toBeNull();
+    expect(target.brokenLimbs).toContain('right_leg');
+    expect(okubo.hp).toBe(24);
   });
 });

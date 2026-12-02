@@ -283,4 +283,228 @@ describe('Base damage table, inline table displays & core mechanics', () => {
     expect(f.tokens.find((t) => t.text === '1' && t.tone === 'penalty')?.source).toContain('皇帝·小伤减免');
     expect(f.tokens.find((t) => t.text === '3' && t.tone === 'armor')?.source).toContain('护甲吸收');
   });
+
+  it('aborts remaining skills and ATK clash when a skill initiates a grapple', () => {
+    let secondSkillRan = false;
+    const a = makeDummyFighter('A', {
+      style: 'grapple',
+      baseAtk: 260,
+      basePerception: 30,
+      baseGrapple: 60,
+      skills: [
+        {
+          id: 'enter_grapple',
+          name: '拖入地面',
+          category: 'grapple',
+          ct: 1,
+          priority: 10,
+          description: '',
+          execute: (ctx, self, opp) => {
+            ctx.startGrapple(self, opp, {
+              id: 'test_lock',
+              name: '测试锁技',
+              duration: 3,
+              escapeThreshold: 99,
+              damagePerTurn: 2,
+            });
+          },
+        },
+        {
+          id: 'follow_up_strike',
+          name: '后续打击',
+          category: 'strike',
+          ct: 1,
+          priority: 1,
+          description: '',
+          execute: () => {
+            secondSkillRan = true;
+          },
+        },
+      ],
+    });
+    const b = makeDummyFighter('B', { style: 'strike', baseAtk: 250, basePerception: 0 });
+    const engine = new BattleEngine(a, b, 101);
+    engine.stepTurn();
+
+    expect(engine.state.activeGrapple?.spec.id).toBe('test_lock');
+    expect(secondSkillRan).toBe(false);
+    expect(engine.state.events.some((e) => e.turn === 1 && e.kind === 'clash')).toBe(false);
+  });
+
+  it('resolves entry grapple clash once, flips controller cleanly without inheriting options, and skips clash on unblockable', () => {
+    const a = makeDummyFighter('A', {
+      style: 'grapple',
+      baseAtk: 260,
+      baseGrapple: 1,
+      defaultGrapple: () => ({
+        id: 'a_lock',
+        name: 'A绞',
+        duration: 4,
+        escapeThreshold: 200,
+        damagePerTurn: 1,
+      }),
+    });
+    const b = makeDummyFighter('B', {
+      style: 'grapple',
+      baseAtk: 250,
+      baseGrapple: 500,
+      defaultGrapple: () => ({
+        id: 'b_lock',
+        name: 'B反绞',
+        duration: 3,
+        escapeThreshold: 200,
+        damagePerTurn: 2,
+        atkPenaltyPerTurn: 3,
+      }),
+    });
+
+    const engine = new BattleEngine(a, b, 42);
+    const ctx = engine.getContext();
+    ctx.startGrapple(engine.state.fighters.A, engine.state.fighters.B, a.defaultGrapple!(ctx, engine.state.fighters.A, engine.state.fighters.B), {
+      durationDelta: -1,
+    });
+    // B (500 + 1d100) guaranteed to beat A (1 + 1d100) on entry clash and NOT inherit durationDelta=-1
+    expect(engine.state.activeGrapple?.controller).toBe('B');
+    expect(engine.state.activeGrapple?.spec.id).toBe('b_lock');
+    expect(engine.state.activeGrapple?.totalDuration).toBe(3);
+
+    // Next turn resolves as single-sided perception escape (no repeated grapple clash)
+    engine.stepTurn();
+    expect(engine.state.events.filter((e) => e.text.includes('入场组技对拼')).length).toBe(1);
+    expect(engine.state.fighters.A.hp).toBe(18);
+    expect(engine.state.fighters.A.baseAtk).toBe(257);
+
+    // Unblockable grapple skips entry clash even against 500-grapple opponent
+    const engine2 = new BattleEngine(a, b, 42);
+    const ctx2 = engine2.getContext();
+    ctx2.startGrapple(
+      engine2.state.fighters.A,
+      engine2.state.fighters.B,
+      a.defaultGrapple!(ctx2, engine2.state.fighters.A, engine2.state.fighters.B),
+      { unblockableThisTurn: true },
+    );
+    expect(engine2.state.activeGrapple?.controller).toBe('A');
+    expect(engine2.state.activeGrapple?.spec.id).toBe('a_lock');
+  });
+
+  it('prevents normal clash when onEscape chains a new grapple, and guards hooks if onGrappleEscaped kills controller', () => {
+    const a = makeDummyFighter('A', { style: 'grapple', baseAtk: 260, baseGrapple: 50 });
+    const b = makeDummyFighter('B', { style: 'strike', baseAtk: 250, basePerception: 100 });
+
+    const engine = new BattleEngine(a, b, 7);
+    const ctx = engine.getContext();
+    ctx.startGrapple(engine.state.fighters.A, engine.state.fighters.B, {
+      id: 'first_lock',
+      name: '初段绞',
+      duration: 3,
+      escapeThreshold: 10,
+      onEscape: (c, ctrl, vic) => {
+        c.startGrapple(ctrl, vic, {
+          id: 'chained_lock',
+          name: '连携绞',
+          duration: 3,
+          escapeThreshold: 99,
+          damagePerTurn: 1,
+        });
+      },
+    });
+    engine.stepTurn();
+    expect(engine.state.activeGrapple?.spec.id).toBe('chained_lock');
+    expect(engine.state.events.some((e) => e.turn === 1 && e.kind === 'clash')).toBe(false);
+
+    // If onGrappleEscaped kills controller, onEscape must not run
+    let onEscapeCalled = false;
+    const killerB = makeDummyFighter('B', {
+      style: 'strike',
+      baseAtk: 250,
+      basePerception: 100,
+      hooks: {
+        onGrappleEscaped: (c, vic, ctrl) => {
+          c.dealDamage({
+            attackerId: vic.side,
+            defenderId: ctrl.side,
+            amount: 99,
+            source: 'other',
+            isTrueDamage: true,
+            label: '挣脱反杀',
+          });
+        },
+      },
+    });
+    const engine2 = new BattleEngine(a, killerB, 7);
+    const ctx2 = engine2.getContext();
+    ctx2.startGrapple(engine2.state.fighters.A, engine2.state.fighters.B, {
+      id: 'first_lock',
+      name: '初段绞',
+      duration: 3,
+      escapeThreshold: 10,
+      onEscape: () => {
+        onEscapeCalled = true;
+      },
+    });
+    engine2.stepTurn();
+    expect(engine2.state.finished).toBe(true);
+    expect(onEscapeCalled).toBe(false);
+  });
+
+  it('respects stunned / cannotActThisTurn during active grapple', () => {
+    const a = makeDummyFighter('A', { style: 'grapple', baseAtk: 260, baseGrapple: 70 });
+    const b = makeDummyFighter('B', { style: 'strike', baseAtk: 250, basePerception: 100 });
+
+    // Controller cannot act -> grapple breaks immediately
+    const engine1 = new BattleEngine(a, b, 11);
+    const ctx1 = engine1.getContext();
+    ctx1.startGrapple(engine1.state.fighters.A, engine1.state.fighters.B, {
+      id: 'lock1',
+      name: '测试绞',
+      duration: 3,
+      escapeThreshold: 200,
+      damagePerTurn: 5,
+    });
+    engine1.state.fighters.A.cannotActNextTurn = true;
+    engine1.stepTurn();
+    expect(engine1.state.activeGrapple).toBeNull();
+    expect(engine1.state.fighters.B.hp).toBe(20);
+
+    // Victim cannot act -> cannot escape even with 100 perception, takes tick damage
+    const engine2 = new BattleEngine(a, b, 11);
+    const ctx2 = engine2.getContext();
+    ctx2.startGrapple(engine2.state.fighters.A, engine2.state.fighters.B, {
+      id: 'lock2',
+      name: '测试绞',
+      duration: 3,
+      escapeThreshold: 10,
+      damagePerTurn: 3,
+    });
+    engine2.state.fighters.B.cannotActNextTurn = true;
+    engine2.stepTurn();
+    expect(engine2.state.activeGrapple).not.toBeNull();
+    expect(engine2.state.fighters.B.hp).toBe(17);
+  });
+
+  it('does not bind attacker options to onBeforeGrappleStart counterSpec', () => {
+    const a = makeDummyFighter('A', { style: 'grapple', baseAtk: 260, baseGrapple: 70 });
+    const b = makeDummyFighter('B', {
+      style: 'strike',
+      baseAtk: 250,
+      hooks: {
+        onBeforeGrappleStart: (_ctx, _vic, _ctrl, spec) => ({
+          ...spec,
+          id: 'counter_spec',
+          duration: 4,
+        }),
+      },
+    });
+    const engine = new BattleEngine(a, b, 5);
+    const ctx = engine.getContext();
+    ctx.startGrapple(
+      engine.state.fighters.A,
+      engine.state.fighters.B,
+      { id: 'orig', name: '原绞', duration: 4, escapeThreshold: 70 },
+      { unblockableThisTurn: true, durationDelta: -1 },
+    );
+    expect(engine.state.activeGrapple?.controller).toBe('B');
+    expect(engine.state.activeGrapple?.totalDuration).toBe(4);
+    expect(engine.state.activeGrapple?.unblockableThisTurn).toBeUndefined();
+  });
 });
