@@ -1,4 +1,5 @@
 import { summarizeBattle } from './analytics';
+import type { BattleHighlight } from './analytics';
 import { BattleEngine } from './combatEngine';
 import { exportBattleReport } from './reportExport';
 import type { ReportFormat } from './reportExport';
@@ -324,6 +325,34 @@ function parseMatchId(matchId: string): { roundIndex: number; matchIndex: number
   return { roundIndex, matchIndex };
 }
 
+const SURVIVAL_HIGHLIGHT_RE =
+  /维持在 \d+ 点|锁 ?\d+ ?(血|HP)|锁定 \d+ HP|HP 归零前|HP 归零后不倒|免死|复活|续命|挣脱组技瞬间反刺/;
+
+function scoreHighlight(h: BattleHighlight): number {
+  if (h.kind === 'ko') return 100;
+  if (SURVIVAL_HIGHLIGHT_RE.test(h.text)) return 90;
+  const dmgMatch = h.text.match(/造成[^点]*?(\d+)\s*点伤害/);
+  if (dmgMatch) {
+    const dmg = Number(dmgMatch[1]);
+    if (dmg >= 7) return 75 + Math.min(dmg, 15);
+  }
+  if (h.kind === 'limb_break') return 70;
+  if (h.kind === 'crit' || h.kind === 'fumble') return 60;
+  return 50;
+}
+
+function selectCompactHighlights(highlights: BattleHighlight[], maxCount = 6): string[] {
+  if (highlights.length <= maxCount) {
+    return highlights.map((h) => `T${h.turn} ${h.text}`);
+  }
+  const ranked = highlights
+    .map((h, idx) => ({ h, idx, score: scoreHighlight(h) }))
+    .sort((a, b) => b.score - a.score || b.idx - a.idx)
+    .slice(0, maxCount)
+    .sort((a, b) => a.idx - b.idx);
+  return ranked.map(({ h }) => `T${h.turn} ${h.text}`);
+}
+
 export function getTournamentMatchDetailStateless(
   params: StatelessBracketParams & {
     matchId: string;
@@ -384,6 +413,8 @@ export function getTournamentMatchDetailStateless(
   }
 
   const recap = summarizeBattle(battleState);
+  const formatFinalHp = (finalHp: number, curMax: number, baseMax: number) =>
+    battleDamage && curMax < baseMax ? `${finalHp}/${curMax}(原${baseMax})` : `${finalHp}/${curMax}`;
   const summary = {
     preset,
     size,
@@ -392,6 +423,7 @@ export function getTournamentMatchDetailStateless(
     matchId: match.id,
     roundName: state.roundNames[roundIndex],
     effectiveSeed: match.seed,
+    ...(battleDamage ? { startHp: formatStartHpPair(match, fighterMap) } : {}),
     winner: nameOf(match.winnerId, fighterMap),
     turns: match.turns,
     reason: match.winReason,
@@ -399,19 +431,19 @@ export function getTournamentMatchDetailStateless(
     ...(battleDamage && match.winnerRecovery ? { rec: match.winnerRecovery.summary } : {}),
     sideA: {
       name: recap.sideA.name,
-      hp: `${recap.sideA.finalHp}/${recap.sideA.maxHp}`,
+      hp: formatFinalHp(recap.sideA.finalHp, recap.sideA.maxHp, fA.maxHp),
       dmg: recap.sideA.stats.totalDamageDealt,
       clash: `${recap.sideA.stats.clashWins}/${recap.sideA.stats.clashTotal}(${recap.sideA.clashWinRate}%)`,
       mvp: recap.sideA.mvpMove ? `${recap.sideA.mvpMove.label}(${recap.sideA.mvpMove.damage})` : '-',
     },
     sideB: {
       name: recap.sideB.name,
-      hp: `${recap.sideB.finalHp}/${recap.sideB.maxHp}`,
+      hp: formatFinalHp(recap.sideB.finalHp, recap.sideB.maxHp, fB.maxHp),
       dmg: recap.sideB.stats.totalDamageDealt,
       clash: `${recap.sideB.stats.clashWins}/${recap.sideB.stats.clashTotal}(${recap.sideB.clashWinRate}%)`,
       mvp: recap.sideB.mvpMove ? `${recap.sideB.mvpMove.label}(${recap.sideB.mvpMove.damage})` : '-',
     },
-    highlights: recap.highlights.slice(0, 6).map((h) => `T${h.turn} ${h.text}`),
+    highlights: selectCompactHighlights(recap.highlights, 6),
   };
 
   if (detail === 'summary') {
@@ -421,7 +453,17 @@ export function getTournamentMatchDetailStateless(
   // detail === 'turns': concise 1-entry-per-turn digest
   const turns = battleState.history.map((snap) => {
     const keyEvents = snap.events
-      .filter((e) => e.kind === 'skill' || e.kind === 'damage' || e.kind === 'grapple' || e.kind === 'limb_break' || e.kind === 'ko')
+      .filter(
+        (e) =>
+          e.kind === 'skill' ||
+          e.kind === 'damage' ||
+          e.kind === 'grapple' ||
+          e.kind === 'limb_break' ||
+          e.kind === 'ko' ||
+          e.kind === 'crit' ||
+          e.kind === 'status' ||
+          (e.kind === 'fumble' && Boolean(e.tableDisplay)),
+      )
       .map((e) => e.text);
     const clashWinner =
       snap.lastClash && snap.lastClash.winner !== 'draw'

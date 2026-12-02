@@ -451,8 +451,9 @@ export class BattleEngine {
               ? 'grapple'
               : 'other';
       attacker.stats.damageBySource[bucket] += finalHpLoss;
-      attacker.stats.damageByLabel[req.label] =
-        (attacker.stats.damageByLabel[req.label] ?? 0) + finalHpLoss;
+      const statLabel = req.label.replace(/\([^)]*\d+d\d+[^)]*\)$/, '').trim() || req.label;
+      attacker.stats.damageByLabel[statLabel] =
+        (attacker.stats.damageByLabel[statLabel] ?? 0) + finalHpLoss;
       if (!attacker.stats.maxSingleHit || finalHpLoss > attacker.stats.maxSingleHit.amount) {
         attacker.stats.maxSingleHit = {
           amount: finalHpLoss,

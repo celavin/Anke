@@ -298,4 +298,38 @@ describe('Tournament engine & bracket simulation', () => {
     expect(deDone.matches['WB-R1-M1'].winnerRecovery).toBeDefined();
     expect(deDone.matches['WB-R1-M1'].loserRecovery).toBeDefined();
   });
+
+  it('produces concise high-signal match summaries, highlights, startHp, and turn digests', () => {
+    // R5-M1 of seed 7fe27dd0 (battleDamage=true): Kuroki (12/12, orig 22) vs Okubo (20/20)
+    const finalDetail = getTournamentMatchDetailStateless(
+      { preset: 'kat32', seed: '7fe27dd0', battleDamage: true, matchId: 'R5-M1', detail: 'turns' },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect('startHp' in finalDetail && finalDetail.startHp).toBe('12/12:20/20');
+    if ('sideA' in finalDetail && Array.isArray(finalDetail.turns)) {
+      expect(finalDetail.sideA.hp).toBe('1/12(原22)');
+      // Normalized MVP label strips dice roll suffix
+      expect(finalDetail.sideB.mvp).toBe('足球踢(7)');
+      // Highlights capture Kuroki's lethal save, escape Devil Lance, and KO within 6 items
+      expect(finalDetail.highlights.length).toBeLessThanOrEqual(6);
+      expect(finalDetail.highlights.some((h) => h.includes('维持在 1 点'))).toBe(true);
+      expect(finalDetail.highlights.some((h) => h.includes('胜者：黑木 玄斋'))).toBe(true);
+      // Turns digest retains crucial status events (lethal save on T7)
+      const t7 = finalDetail.turns.find((t) => t.t === 7);
+      expect(t7?.events.some((e) => e.includes('维持在 1 点'))).toBe(true);
+    }
+
+    // R3-M4 of seed 7fe27dd0: low-damage Advance recoil must not crowd out KO in highlights
+    const r3m4 = getTournamentMatchDetailStateless(
+      { preset: 'kat32', seed: '7fe27dd0', battleDamage: true, matchId: 'R3-M4', detail: 'summary' },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    if ('highlights' in r3m4) {
+      expect(r3m4.highlights.length).toBeLessThanOrEqual(6);
+      expect(r3m4.highlights.some((h) => h.includes('凭神反噬'))).toBe(false);
+      expect(r3m4.highlights.some((h) => h.includes('胜者：加奥朗·温萨瓦多'))).toBe(true);
+    }
+  });
 });

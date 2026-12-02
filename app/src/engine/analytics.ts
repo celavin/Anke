@@ -57,7 +57,9 @@ export interface MatchRecap {
 }
 
 const CLUTCH_RE =
-  /复活|锁1血|锁 1 血|锁 \d+ HP|锁定 \d+ HP|免疫致死|免死|完全恢复|续命|鬼鏖|世界斩击|无量空处|伏魔御厨子|凭神|神魔|降魔|柔打结合|千年一息|杀意解放|因陀罗/;
+  /复活|锁1血|锁 1 血|锁 \d+ HP|锁定 \d+ HP|维持在 \d+ 点|HP 归零前|HP 归零后不倒|免疫致死|免死|完全恢复|续命|挣脱组技瞬间反刺|致命危机|领域展开|杀戮模式|解放【|鬼鏖|世界斩击|无量空处|伏魔御厨子|凭神|神魔|降魔|柔打结合|千年一息|杀意解放|因陀罗/;
+
+const LOW_DMG_DOT_RE = /反噬|流血|中毒|剧毒|持续伤害/;
 
 function extractBracketTag(text: string): string | null {
   const m = text.match(/【([^】]+)】/);
@@ -79,10 +81,18 @@ function buildSideRecap(state: BattleState, side: Side): SideRecap {
   ];
 
   let mvpMove: { label: string; damage: number } | null = null;
+  let fallbackMvp: { label: string; damage: number } | null = null;
   for (const [label, dmg] of Object.entries(stats.damageByLabel)) {
-    if (dmg > 0 && (!mvpMove || dmg > mvpMove.damage)) {
+    if (dmg <= 0) continue;
+    if (!fallbackMvp || dmg > fallbackMvp.damage) {
+      fallbackMvp = { label, damage: dmg };
+    }
+    if (!label.startsWith('大失败') && (!mvpMove || dmg > mvpMove.damage)) {
       mvpMove = { label, damage: dmg };
     }
+  }
+  if (!mvpMove) {
+    mvpMove = fallbackMvp;
   }
 
   const skillNameMap = new Map(f.def.skills.map((s) => [s.id, s.name]));
@@ -118,7 +128,7 @@ function buildSideRecap(state: BattleState, side: Side): SideRecap {
 export function summarizeBattle(state: BattleState): MatchRecap {
   const highlights: BattleHighlight[] = [];
   const seenKeys = new Set<string>();
-  const seenClutchTagsByTurn = new Set<string>();
+  const seenClutchTagsByTurn = new Map<string, number>();
 
   for (const ev of state.events) {
     let kind: BattleHighlight['kind'] | null = null;
@@ -127,9 +137,12 @@ export function summarizeBattle(state: BattleState): MatchRecap {
     else if (ev.kind === 'limb_break' && ev.tableDisplay) kind = 'limb_break';
     else if (ev.kind === 'ko') kind = 'ko';
     else if (CLUTCH_RE.test(ev.text)) {
-      // Avoid duplicate damage-echo line when the same move already logged a clutch turn event
       if (ev.kind === 'damage') {
-        const alreadyLogged = Array.from(seenClutchTagsByTurn).some(
+        const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
+        const dmgVal = dmgMatch ? Number(dmgMatch[1]) : 0;
+        if (LOW_DMG_DOT_RE.test(ev.text) && dmgVal < 4) continue;
+        // Avoid duplicate damage-echo line when the same move already logged a clutch turn event
+        const alreadyLogged = Array.from(seenClutchTagsByTurn.keys()).some(
           (k) => k.startsWith(`${ev.turn}:`) && ev.text.includes(k.slice(`${ev.turn}:`.length)),
         );
         if (alreadyLogged) continue;
@@ -146,12 +159,30 @@ export function summarizeBattle(state: BattleState): MatchRecap {
     const dedupeKey = `${ev.turn}:${kind}:${ev.text}`;
     if (seenKeys.has(dedupeKey)) continue;
     seenKeys.add(dedupeKey);
+
     if (kind === 'clutch') {
       const tag = extractBracketTag(ev.text);
-      if (tag) seenClutchTagsByTurn.add(`${ev.turn}:${tag}`);
+      if (tag) {
+        const tagKey = `${ev.turn}:${tag}`;
+        const prevIdx = seenClutchTagsByTurn.get(tagKey);
+        if (prevIdx !== undefined && ev.kind !== 'damage') {
+          // Prefer the more informative description over a generic "发动技能【X】！" line
+          if (highlights[prevIdx].text.includes('发动技能【') && !ev.text.includes('发动技能【')) {
+            highlights[prevIdx] = { turn: ev.turn, kind, text: ev.text };
+          }
+          continue;
+        }
+        seenClutchTagsByTurn.set(tagKey, highlights.length);
+      }
+    }
+
+    if (highlights.length >= 16) {
+      if (kind === 'ko') {
+        highlights[highlights.length - 1] = { turn: ev.turn, kind, text: ev.text };
+      }
+      continue;
     }
     highlights.push({ turn: ev.turn, kind, text: ev.text });
-    if (highlights.length >= 16) break;
   }
 
   return {
