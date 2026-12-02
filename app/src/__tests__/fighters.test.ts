@@ -858,6 +858,30 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     expect(engine.state.activeGrapple?.spec.id).toBe('seki_argentine');
   });
 
+  it('Sekibayashi does not reflect skill damage when HP drops to 0 or below', () => {
+    const engine = new BattleEngine(adamFighter, sekibayashiFighter, 42);
+    const ctx = engine.getContext();
+    const adam = engine.state.fighters.A;
+    const seki = engine.state.fighters.B;
+
+    adam.hp = 2;
+    seki.hp = 4;
+
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 5,
+      source: 'strike_skill',
+      label: '致命测试重击',
+    });
+
+    expect(seki.hp).toBe(0);
+    expect(adam.hp).toBe(2);
+    expect(engine.state.finished).toBe(true);
+    expect(engine.state.winner).toBe('A');
+    expect(engine.state.events.some((event) => event.text.includes('狱天使·受身反伤'))).toBe(false);
+  });
+
   it('Inaba 发锁 forces perception-only escape and disables after 3 escapes', () => {
     const engine = new BattleEngine(inabaFighter, cosmoFighter, 42);
     const ctx = engine.getContext();

@@ -140,7 +140,7 @@ export const sekibayashiFighter: FighterDefinition = {
       }
     },
     onAfterDamageApply: (ctx, self, opponent, finalDamage, request, role) => {
-      if (role !== 'defender' || self.flags._inSekiReflect) return;
+      if (role !== 'defender' || self.flags._inSekiReflect || ctx.state.finished || self.hp <= 0) return;
       if ((request.source === 'strike_skill' || request.source === 'throw_skill') && finalDamage > 0) {
         const sub = ctx.rng.d(finalDamage);
         const reflect = finalDamage - sub;
@@ -162,7 +162,7 @@ export const sekibayashiFighter: FighterDefinition = {
       }
     },
     onDamageTierResolved: (ctx, self, opponent, tier, _dealt, role) => {
-      if (role !== 'defender' || ctx.state.finished) return;
+      if (role !== 'defender' || ctx.state.finished || self.hp <= 0) return;
       if (tier === 'small' && !self.flags._inSekiReflect) {
         self.flags._inSekiReflect = true;
         try {
