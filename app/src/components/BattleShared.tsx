@@ -43,6 +43,14 @@ export function FormulaInline({
             onMouseEnter={hasSource ? (e) => onHover(tok.source!, e) : undefined}
             onMouseMove={hasSource ? (e) => onHover(tok.source!, e) : undefined}
             onMouseLeave={hasSource ? onLeave : undefined}
+            onClick={
+              hasSource
+                ? (e) => {
+                    e.stopPropagation();
+                    onHover(tok.source!, e);
+                  }
+                : undefined
+            }
             title={tok.source}
           >
             {tok.text}

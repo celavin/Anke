@@ -11,6 +11,7 @@ import {
 import { AnalyticsView } from './components/AnalyticsView';
 import { FighterCodexView } from './components/FighterCodexView';
 import { MatchRecapPanel } from './components/MatchRecapPanel';
+import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { TournamentView } from './components/TournamentView';
 import {
   BattleEngine,
@@ -544,11 +545,27 @@ export default function App() {
   const logScrollRef = useRef<HTMLDivElement>(null);
 
   const handleFormulaHover = (text: string, e: React.MouseEvent<HTMLElement>) => {
-    setTooltip({ text, x: e.clientX + 12, y: e.clientY - 34 });
+    const pad = 12;
+    const estWidth = Math.min(320, Math.max(120, text.length * 11 + 24));
+    const maxX = Math.max(pad, window.innerWidth - estWidth - pad);
+    const x = Math.min(Math.max(pad, e.clientX + 12), maxX);
+    const y = e.clientY - 38 < pad ? Math.min(window.innerHeight - 48, e.clientY + 18) : e.clientY - 38;
+    setTooltip({ text, x, y });
   };
   const handleFormulaLeave = () => {
     setTooltip(null);
   };
+
+  useEffect(() => {
+    if (!tooltip) return;
+    const dismiss = () => setTooltip(null);
+    window.addEventListener('scroll', dismiss, true);
+    window.addEventListener('click', dismiss);
+    return () => {
+      window.removeEventListener('scroll', dismiss, true);
+      window.removeEventListener('click', dismiss);
+    };
+  }, [tooltip]);
 
   const fA = FIGHTER_MAP[fighterAId];
   const fB = FIGHTER_MAP[fighterBId];
@@ -969,6 +986,7 @@ export default function App() {
           {tooltip.text}
         </div>
       )}
+      <PwaUpdatePrompt />
     </div>
   );
 }

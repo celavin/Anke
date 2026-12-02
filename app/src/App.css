@@ -815,7 +815,9 @@ button:disabled {
   padding: 5px 10px;
   font-size: 0.78rem;
   font-weight: 600;
-  white-space: nowrap;
+  max-width: min(320px, calc(100vw - 24px));
+  white-space: normal;
+  word-break: break-word;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
 }
 
@@ -2715,4 +2717,85 @@ button:disabled {
 .bracket-match.status-skipped {
   opacity: 0.45;
   border-style: dashed;
+}
+
+/* PWA update toast & mobile safe-area / touch polish */
+.pwa-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: 10000;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 14px;
+  background: #141824;
+  color: var(--text);
+  border: 1px solid var(--primary);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6);
+}
+
+.pwa-toast-text {
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.pwa-toast-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+@supports (padding: max(0px)) {
+  .app-shell {
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-right: max(14px, env(safe-area-inset-right));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+    padding-left: max(14px, env(safe-area-inset-left));
+  }
+}
+
+@media (max-width: 640px) {
+  .app-shell {
+    padding-left: max(10px, env(safe-area-inset-left));
+    padding-right: max(10px, env(safe-area-inset-right));
+  }
+
+  .top-bar {
+    padding: 10px;
+    gap: 10px;
+  }
+
+  .title-area h1 {
+    font-size: 1rem;
+  }
+
+  select,
+  input {
+    font-size: 16px;
+    min-height: 38px;
+  }
+
+  button {
+    min-height: 36px;
+    touch-action: manipulation;
+  }
+
+  .btn-xs {
+    min-height: 30px;
+  }
+
+  .pwa-toast {
+    flex-direction: column;
+    align-items: stretch;
+    width: calc(100vw - 24px);
+    gap: 8px;
+  }
+
+  .pwa-toast-actions {
+    justify-content: flex-end;
+  }
 }
