@@ -15,6 +15,7 @@ export function FighterCodexView({
   const [styleFilter, setStyleFilter] = useState<'all' | 'strike' | 'hybrid' | 'throw' | 'grapple'>('all');
   const [sortBy, setSortBy] = useState<SortKey>('default');
   const [copied, setCopied] = useState(false);
+  const [mobilePickerOpen, setMobilePickerOpen] = useState(false);
 
   const filteredList = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -48,77 +49,99 @@ export function FighterCodexView({
 
   return (
     <div className="codex-layout">
-      <aside className="codex-sidebar">
-        <div className="codex-sidebar-controls">
-          <input
-            type="text"
-            className="codex-search"
-            placeholder={`搜索 ${STARTER_FIGHTERS.length} 名斗技者...`}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <div className="codex-filter-row">
-            <div className="size-pills">
-              {(
-                [
-                  ['all', '全'],
-                  ['strike', '打'],
-                  ['hybrid', '复'],
-                  ['throw', '投'],
-                  ['grapple', '组'],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`btn-pill ${styleFilter === key ? 'active' : ''}`}
-                  onClick={() => setStyleFilter(key)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <select
-              className="codex-sort"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as SortKey)}
-              aria-label="排序方式"
-            >
-              <option value="default">默认排序</option>
-              <option value="atk">按 ATK</option>
-              <option value="hp">按 HP</option>
-              <option value="perception">按察觉</option>
-              <option value="grapple">按组技</option>
-            </select>
+      <aside className={`codex-sidebar ${mobilePickerOpen ? 'mobile-open' : 'mobile-closed'}`}>
+        <div className="codex-mobile-bar">
+          <div className="codex-mobile-current">
+            <i className={`style-dot style-dot-${fighter.style}`} />
+            <strong>{fighter.name}</strong>
+            <span className="codex-mobile-meta">
+              {fighter.baseAtk} / {fighter.maxHp}HP
+            </span>
           </div>
+          <button
+            type="button"
+            className="btn-secondary btn-xs"
+            onClick={() => setMobilePickerOpen((v) => !v)}
+          >
+            {mobilePickerOpen ? '收起列表 ▴' : `切换斗技者 (${filteredList.length}) ▾`}
+          </button>
         </div>
 
-        <div className="codex-list">
-          {filteredList.map((f) => {
-            const active = f.id === fighter.id;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                className={`codex-item ${active ? 'active' : ''}`}
-                onClick={() => setSelectedId(f.id)}
+        <div className="codex-sidebar-body">
+          <div className="codex-sidebar-controls">
+            <input
+              type="text"
+              className="codex-search"
+              placeholder={`搜索 ${STARTER_FIGHTERS.length} 名斗技者...`}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <div className="codex-filter-row">
+              <div className="size-pills">
+                {(
+                  [
+                    ['all', '全'],
+                    ['strike', '打'],
+                    ['hybrid', '复'],
+                    ['throw', '投'],
+                    ['grapple', '组'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`btn-pill ${styleFilter === key ? 'active' : ''}`}
+                    onClick={() => setStyleFilter(key)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <select
+                className="codex-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortKey)}
+                aria-label="排序方式"
               >
-                <div className="codex-item-top">
-                  <span className="codex-item-name">
-                    <i className={`style-dot style-dot-${f.style}`} />
-                    {f.name}
-                  </span>
-                  <span className="codex-item-meta">
-                    {f.baseAtk} / {f.maxHp}HP
-                  </span>
-                </div>
-                {f.title && <div className="codex-item-title">{f.title}</div>}
-              </button>
-            );
-          })}
-          {filteredList.length === 0 && (
-            <div className="codex-empty-hint">无匹配斗技者</div>
-          )}
+                <option value="default">默认排序</option>
+                <option value="atk">按 ATK</option>
+                <option value="hp">按 HP</option>
+                <option value="perception">按察觉</option>
+                <option value="grapple">按组技</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="codex-list">
+            {filteredList.map((f) => {
+              const active = f.id === fighter.id;
+              return (
+                <button
+                  key={f.id}
+                  type="button"
+                  className={`codex-item ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    setSelectedId(f.id);
+                    setMobilePickerOpen(false);
+                  }}
+                >
+                  <div className="codex-item-top">
+                    <span className="codex-item-name">
+                      <i className={`style-dot style-dot-${f.style}`} />
+                      {f.name}
+                    </span>
+                    <span className="codex-item-meta">
+                      {f.baseAtk} / {f.maxHp}HP
+                    </span>
+                  </div>
+                  {f.title && <div className="codex-item-title">{f.title}</div>}
+                </button>
+              );
+            })}
+            {filteredList.length === 0 && (
+              <div className="codex-empty-hint">无匹配斗技者</div>
+            )}
+          </div>
         </div>
       </aside>
 

@@ -543,8 +543,20 @@ export default function App() {
   const [quickCopied, setQuickCopied] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [mobileArenaTab, setMobileArenaTab] = useState<'battle' | 'A' | 'B'>('battle');
-  const [mobileSetupOpen, setMobileSetupOpen] = useState(false);
+  const [mobileExtraOpen, setMobileExtraOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 1200px)').matches : false,
+  );
   const logScrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1200px)');
+    const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
 
   const handleFormulaHover = (text: string, e: React.MouseEvent<HTMLElement>) => {
     const pad = 12;
@@ -597,7 +609,12 @@ export default function App() {
 
   const handleQuickCopyReport = async () => {
     const ok = await copyTextToClipboard(
-      exportBattleReport(engine.state, seedInput, 'anke', reportVerbosity),
+      exportBattleReport(
+        engine.state,
+        seedInput,
+        'anke',
+        isMobileViewport ? 'debug' : reportVerbosity,
+      ),
     );
     if (ok) {
       setQuickCopied(true);
@@ -693,23 +710,70 @@ export default function App() {
 
         {appMode === 'arena' && (
           <div className="arena-controls-wrap">
-            <div className="mobile-setup-bar">
-              <span className="mobile-setup-summary">
-                <strong>{fA.name}</strong>
-                <span className="mobile-vs">VS</span>
-                <strong>{fB.name}</strong>
-                <span className="mobile-seed-tag">#{seedInput}</span>
-              </span>
+            <div className="mobile-inline-picker">
+              <select
+                aria-label="选手 A"
+                value={fighterAId}
+                onChange={(e) => {
+                  setFighterAId(e.target.value);
+                  resetBattle(e.target.value, fighterBId, seedInput);
+                }}
+              >
+                {STARTER_FIGHTERS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
+              <span className="mobile-vs">VS</span>
+              <select
+                aria-label="选手 B"
+                value={fighterBId}
+                onChange={(e) => {
+                  setFighterBId(e.target.value);
+                  resetBattle(fighterAId, e.target.value, seedInput);
+                }}
+              >
+                {STARTER_FIGHTERS.map((f) => (
+                  <option key={f.id} value={f.id}>
+                    {f.name}
+                  </option>
+                ))}
+              </select>
               <button
                 type="button"
-                className="btn-secondary btn-xs"
-                onClick={() => setMobileSetupOpen((v) => !v)}
+                className={`btn-secondary btn-xs mobile-more-btn ${mobileExtraOpen ? 'active' : ''}`}
+                onClick={() => setMobileExtraOpen((v) => !v)}
+                aria-label="更多选项（种子与500场模拟）"
               >
-                {mobileSetupOpen ? '收起设置 ▴' : '换人 / 设置 ▾'}
+                {mobileExtraOpen ? '收起' : '更多'}
               </button>
             </div>
 
-            <div className={`controls ${mobileSetupOpen ? 'mobile-open' : 'mobile-collapsed'}`}>
+            {mobileExtraOpen && (
+              <div className="mobile-extra-row">
+                <input
+                  aria-label="随机种子"
+                  value={seedInput}
+                  onChange={(e) => setSeedInput(e.target.value)}
+                  onBlur={() => resetBattle()}
+                  placeholder="种子"
+                />
+                <button
+                  type="button"
+                  className="btn-secondary btn-xs"
+                  onClick={() => {
+                    handleBatch();
+                    setMobileArenaTab('battle');
+                    setMobileExtraOpen(false);
+                  }}
+                >
+                  模拟500场
+                </button>
+              </div>
+            )}
+
+            <div className="controls desktop-controls">
               <label>
                 选手 A
                 <select
@@ -744,7 +808,7 @@ export default function App() {
                 </select>
               </label>
 
-              <label className="control-seed">
+              <label>
                 随机种子
                 <div className="seed-group">
                   <input
@@ -759,12 +823,12 @@ export default function App() {
               </label>
 
               <div className="btn-group">
-                <button type="button" className="btn-secondary desktop-only-btn" onClick={() => resetBattle()}>
+                <button type="button" className="btn-secondary" onClick={() => resetBattle()}>
                   重置
                 </button>
                 <button
                   type="button"
-                  className="btn-primary desktop-only-btn"
+                  className="btn-primary"
                   disabled={state.finished}
                   onClick={handleStep}
                 >
@@ -772,21 +836,13 @@ export default function App() {
                 </button>
                 <button
                   type="button"
-                  className="btn-accent desktop-only-btn"
+                  className="btn-accent"
                   disabled={state.finished}
                   onClick={handleAuto}
                 >
                   一键完赛
                 </button>
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    handleBatch();
-                    setMobileArenaTab('battle');
-                    setMobileSetupOpen(false);
-                  }}
-                >
+                <button type="button" className="btn-secondary" onClick={handleBatch}>
                   批量 500 场
                 </button>
               </div>
@@ -851,7 +907,7 @@ export default function App() {
               className={`mobile-arena-tab ${mobileArenaTab === 'battle' ? 'active' : ''}`}
               onClick={() => setMobileArenaTab('battle')}
             >
-              战斗战报
+              战报
             </button>
             <button
               type="button"
@@ -860,7 +916,7 @@ export default function App() {
               className={`mobile-arena-tab ${mobileArenaTab === 'A' ? 'active' : ''}`}
               onClick={() => setMobileArenaTab('A')}
             >
-              A · {fA.name}
+              A 资料
             </button>
             <button
               type="button"
@@ -869,7 +925,7 @@ export default function App() {
               className={`mobile-arena-tab ${mobileArenaTab === 'B' ? 'active' : ''}`}
               onClick={() => setMobileArenaTab('B')}
             >
-              B · {fB.name}
+              B 资料
             </button>
           </div>
         </div>
@@ -894,8 +950,8 @@ export default function App() {
         </div>
 
         <section className="center-stage arena-slot-center">
-          <div className="turn-banner">
-            <span className="turn-pill">当前回合：T{state.turn}</span>
+          <div className={`turn-banner ${!state.finished && !state.activeGrapple ? 'mobile-hide-idle' : ''}`}>
+            <span className="turn-pill desktop-only-inline">当前回合：T{state.turn}</span>
             {state.finished ? (
               <span className="winner-pill">
                 {state.winner === 'draw'
@@ -979,27 +1035,33 @@ export default function App() {
             </div>
           )}
 
-          {state.finished && <MatchRecapPanel state={state} seed={seedInput} />}
+          {state.finished && !isMobileViewport && <MatchRecapPanel state={state} seed={seedInput} />}
 
           {(() => {
-            const visibleEvents = filterEventsForVerbosity(state.events, reportVerbosity);
+            const effectiveVerbosity: ReportVerbosity = isMobileViewport ? 'debug' : reportVerbosity;
+            const visibleEvents = filterEventsForVerbosity(state.events, effectiveVerbosity);
+            const isCollapsed = !isMobileViewport && logCollapsed;
             return (
-              <div className={`stage-box log-box ${logCollapsed ? 'is-collapsed' : ''}`}>
+              <div className={`stage-box log-box ${isCollapsed ? 'is-collapsed' : ''}`}>
                 <div className="log-header">
                   <h3>
-                    战斗战报（T{state.turn} · {visibleEvents.length} 条）
+                    {isMobileViewport
+                      ? `战报 · ${visibleEvents.length} 条`
+                      : `战斗战报（T${state.turn} · ${visibleEvents.length} 条）`}
                   </h3>
                   <div className="btn-group">
-                    <select
-                      className="compact-select"
-                      value={reportVerbosity}
-                      onChange={(e) => setReportVerbosity(e.target.value as ReportVerbosity)}
-                      aria-label="战报详细程度"
-                    >
-                      <option value="digest">精简视角</option>
-                      <option value="standard">标准视角</option>
-                      <option value="debug">全量调试</option>
-                    </select>
+                    {!isMobileViewport && (
+                      <select
+                        className="compact-select"
+                        value={reportVerbosity}
+                        onChange={(e) => setReportVerbosity(e.target.value as ReportVerbosity)}
+                        aria-label="战报详细程度"
+                      >
+                        <option value="digest">精简视角</option>
+                        <option value="standard">标准视角</option>
+                        <option value="debug">全量调试</option>
+                      </select>
+                    )}
                     {state.turn > 0 && (
                       <>
                         <button
@@ -1009,16 +1071,18 @@ export default function App() {
                         >
                           {quickCopied ? '已复制 ✓' : '复制'}
                         </button>
-                        <button
-                          type="button"
-                          className="btn-secondary btn-xs"
-                          onClick={handleQuickDownloadReport}
-                        >
-                          下载战报
-                        </button>
+                        {!isMobileViewport && (
+                          <button
+                            type="button"
+                            className="btn-secondary btn-xs"
+                            onClick={handleQuickDownloadReport}
+                          >
+                            下载战报
+                          </button>
+                        )}
                       </>
                     )}
-                    {!logCollapsed && reportVerbosity !== 'digest' && (
+                    {!isCollapsed && effectiveVerbosity !== 'digest' && (
                       <button
                         type="button"
                         className="btn-secondary btn-xs"
@@ -1027,16 +1091,18 @@ export default function App() {
                         {expandAllTables ? '折叠表格' : '展开表格'}
                       </button>
                     )}
-                    <button
-                      type="button"
-                      className="btn-primary btn-xs"
-                      onClick={() => setLogCollapsed((v) => !v)}
-                    >
-                      {logCollapsed ? '展开战报' : '收起战报'}
-                    </button>
+                    {!isMobileViewport && (
+                      <button
+                        type="button"
+                        className="btn-primary btn-xs"
+                        onClick={() => setLogCollapsed((v) => !v)}
+                      >
+                        {logCollapsed ? '展开战报' : '收起战报'}
+                      </button>
+                    )}
                   </div>
                 </div>
-                {!logCollapsed && (
+                {!isCollapsed && (
                   <BattleLogList
                     events={visibleEvents}
                     expandAllTables={expandAllTables}
@@ -1072,9 +1138,12 @@ export default function App() {
           <button
             type="button"
             className="btn-secondary mobile-dock-reset"
-            onClick={() => resetBattle()}
+            onClick={() => {
+              handleRandomSeed();
+              setMobileArenaTab('battle');
+            }}
           >
-            重置
+            换种重开
           </button>
           <button
             type="button"
@@ -1085,7 +1154,7 @@ export default function App() {
               setMobileArenaTab('battle');
             }}
           >
-            推进一回合
+            下一回合
           </button>
           <button
             type="button"
