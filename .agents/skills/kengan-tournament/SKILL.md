@@ -22,21 +22,21 @@ description: >-
 ## 常用命令（在 `app/` 目录执行）
 
 ```powershell
-# 1. 抽签（支持在预设基础上直接增删微调，无需手填完整名单）
-node scripts/tourney-cli.mjs draw --preset kengan --seed s2026 --exclude shen --include gojo
+# 1. 抽签（省略 --seed 时由 CLI 自动生成真随机种子并在返回 JSON 的 seed 字段中输出）
+node scripts/tourney-cli.mjs draw --preset kengan --exclude shen --include gojo
 
-# 2. 推进淘汰赛（--up-to-round N 仅推进至第 N 轮；省略则一键完赛）
-node scripts/tourney-cli.mjs simulate --preset kengan --seed s2026 --up-to-round 1
+# 2. 推进淘汰赛（复用 draw 返回的 seed；--up-to-round N 仅推进至第 N 轮，省略则一键完赛）
+node scripts/tourney-cli.mjs simulate --preset kengan --seed <draw返回的seed> --up-to-round 1
 
 # 3. 查看指定轮次进程（--round N 仅返回第 N 轮，极大节省上下文）
-node scripts/tourney-cli.mjs status --preset kengan --seed s2026 --up-to-round 3 --round 3
+node scripts/tourney-cli.mjs status --preset kengan --seed <draw返回的seed> --up-to-round 3 --round 3
 
 # 4. 查看单局复盘（默认 --detail summary，仅返回胜负/输出/MVP/名场面）
-node scripts/tourney-cli.mjs match --preset kengan --seed s2026 --match R1-M1
+node scripts/tourney-cli.mjs match --preset kengan --seed <draw返回的seed> --match R1-M1
 
 # 5. 按需查看单局逐回合摘要或完整战报
-node scripts/tourney-cli.mjs match --preset kengan --seed s2026 --match R1-M1 --detail turns
-node scripts/tourney-cli.mjs match --preset kengan --seed s2026 --match R1-M1 --detail full --format anke
+node scripts/tourney-cli.mjs match --preset kengan --seed <draw返回的seed> --match R1-M1 --detail turns
+node scripts/tourney-cli.mjs match --preset kengan --seed <draw返回的seed> --match R1-M1 --detail full --format anke
 
 # 6. 查看预设池选手清单
 node scripts/tourney-cli.mjs fighters --preset kengan
@@ -47,8 +47,9 @@ node scripts/tourney-cli.mjs fighters --preset kengan
 - `draw` / `simulate` / `status` 中每场对局均附带对阵拓扑字段：`half`（`'左' | '右' | '决赛'`）、`quarter`（`'A' | 'B' | 'C' | 'D'`，该轮场次 ≥ 4 时存在）与 `next`（下一轮晋级场次 ID，如 `'R2-M1'`）。
 - 开启 `--battle-damage` 时，每场附带入场血量 `startHp`（如 `"16/18:19/28"`）与赛后恢复摘要 `rec`（如 `"伤1 1d10=4 → 19/28"`）。
 
-## 调用纪律（保持上下文精简）
+## 调用纪律（保持上下文精简与种子防撞车）
 
-1. **按需钻取**：先用 `draw` / `simulate` / `status` 看宏观进程；只有需要复盘特定场次时才调用 `match`。
-2. **由简入繁**：查单局优先使用默认 `--detail summary`；需要写回合过程时用 `--detail turns`；仅当用户明确索要完整逐条战报时才用 `--detail full`。
-3. **跨轮查进度**：在 32 人赛制中查看某一轮时，配合 `--round N` 过滤输出。
+1. **新开赛事必须用真随机种子**：除非用户明确指定 `--seed`，否则执行 `draw` 时**严禁手动编造日期或常见套路种子**（如 `kat20261202`、`s2026`、`s1` 等，极易在不同对话间撞车复现同一局）。直接省略 `--seed`（或传 `--seed random`）让 CLI 自动生成加密随机种子，随后将该届 `draw` 返回的 `seed` 原样复用到本场后续的 `simulate` / `status` / `match` 命令中。
+2. **按需钻取**：先用 `draw` / `simulate` / `status` 看宏观进程；只有需要复盘特定场次时才调用 `match`。
+3. **由简入繁**：查单局优先使用默认 `--detail summary`；需要写回合过程时用 `--detail turns`；仅当用户明确索要完整逐条战报时才用 `--detail full`。
+4. **跨轮查进度**：在 32 人赛制中查看某一轮时，配合 `--round N` 过滤输出。

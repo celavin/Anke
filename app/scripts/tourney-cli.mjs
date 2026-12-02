@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -120,7 +121,8 @@ try {
   const api = await import(pathToFileURL(bundlePath).href);
   const preset = opts.preset === 'kengan' ? 'kengan' : 'kat32';
   const size = opts.size ? Number(opts.size) : 32;
-  const seed = String(opts.seed || 'tourney2026');
+  const wantRandomSeed = opts.seed === 'random' || (cmd === 'draw' && !opts.seed);
+  const seed = wantRandomSeed ? randomBytes(4).toString('hex') : String(opts.seed || 'tourney2026');
   const shuffle = opts['no-shuffle'] ? false : true;
   const battleDamage = Boolean(opts['battle-damage']);
   const exclude = opts.exclude
