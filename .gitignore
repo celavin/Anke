@@ -5,6 +5,7 @@ node_modules/
 dist/
 *.tsbuildinfo
 .vite/
+.tmp-esbuild/
 
 # Logs
 *.log
