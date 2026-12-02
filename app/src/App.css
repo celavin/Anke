@@ -2806,7 +2806,6 @@ button:disabled {
 }
 
 .mobile-inline-picker,
-.mobile-extra-row,
 .mobile-arena-nav,
 .mobile-action-dock,
 .codex-mobile-bar {
@@ -2859,9 +2858,9 @@ button:disabled {
   }
 
   .arena-controls-wrap {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
+    display: block;
+    width: 100%;
+    min-width: 0;
   }
 
   .desktop-controls,
@@ -2870,16 +2869,19 @@ button:disabled {
   }
 
   .mobile-inline-picker {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
     align-items: center;
     gap: 6px;
+    width: 100%;
+    min-width: 0;
   }
 
   .mobile-inline-picker select {
-    flex: 1;
+    width: 100%;
     min-width: 0;
-    padding: 5px 8px;
-    font-size: 0.84rem;
+    padding: 5px 6px;
+    font-size: 0.82rem;
     min-height: 34px;
   }
 
@@ -2887,37 +2889,12 @@ button:disabled {
     font-size: 0.72rem;
     font-weight: 800;
     color: var(--accent);
-    flex-shrink: 0;
   }
 
-  .mobile-more-btn {
-    flex-shrink: 0;
-    padding: 0 9px;
+  .mobile-batch-btn {
+    padding: 0 8px;
     min-height: 34px;
-  }
-
-  .mobile-more-btn.active {
-    border-color: var(--primary);
-    color: #fff;
-  }
-
-  .mobile-extra-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .mobile-extra-row input {
-    flex: 1;
-    min-width: 0;
-    padding: 5px 8px;
-    font-size: 0.84rem;
-    min-height: 32px;
-  }
-
-  .mobile-extra-row button {
-    flex-shrink: 0;
-    min-height: 32px;
+    white-space: nowrap;
   }
 
   /* Compact dual HUD + 3-tab switcher */
@@ -3151,9 +3128,9 @@ button:disabled {
   }
 
   .mobile-dock-reset {
-    flex: 0.9;
-    padding: 8px 6px;
-    font-size: 0.8rem;
+    flex: 0.75;
+    padding: 8px 8px;
+    font-size: 0.82rem;
     white-space: nowrap;
   }
 

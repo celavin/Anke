@@ -543,7 +543,6 @@ export default function App() {
   const [quickCopied, setQuickCopied] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [mobileArenaTab, setMobileArenaTab] = useState<'battle' | 'A' | 'B'>('battle');
-  const [mobileExtraOpen, setMobileExtraOpen] = useState(false);
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 1200px)').matches : false,
   );
@@ -742,36 +741,15 @@ export default function App() {
               </select>
               <button
                 type="button"
-                className={`btn-secondary btn-xs mobile-more-btn ${mobileExtraOpen ? 'active' : ''}`}
-                onClick={() => setMobileExtraOpen((v) => !v)}
-                aria-label="更多选项（种子与500场模拟）"
+                className="btn-secondary btn-xs mobile-batch-btn"
+                onClick={() => {
+                  handleBatch();
+                  setMobileArenaTab('battle');
+                }}
               >
-                {mobileExtraOpen ? '收起' : '更多'}
+                500场
               </button>
             </div>
-
-            {mobileExtraOpen && (
-              <div className="mobile-extra-row">
-                <input
-                  aria-label="随机种子"
-                  value={seedInput}
-                  onChange={(e) => setSeedInput(e.target.value)}
-                  onBlur={() => resetBattle()}
-                  placeholder="种子"
-                />
-                <button
-                  type="button"
-                  className="btn-secondary btn-xs"
-                  onClick={() => {
-                    handleBatch();
-                    setMobileArenaTab('battle');
-                    setMobileExtraOpen(false);
-                  }}
-                >
-                  模拟500场
-                </button>
-              </div>
-            )}
 
             <div className="controls desktop-controls">
               <label>
@@ -1143,7 +1121,7 @@ export default function App() {
               setMobileArenaTab('battle');
             }}
           >
-            换种重开
+            重开
           </button>
           <button
             type="button"
