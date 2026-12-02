@@ -93,15 +93,16 @@ function printUsage() {
   console.log(
     JSON.stringify(
       {
-        usage: 'node scripts/tourney-cli.mjs <fighters|draw|simulate|status|match> [options]',
+        usage: 'node scripts/tourney-cli.mjs <fighters|draw|simulate|status|match|export> [options]',
         presets: ['kat32 (原著32强)', 'kengan (正统动态池抽签)'],
         examples: [
           'node scripts/tourney-cli.mjs fighters --preset kengan',
-          'node scripts/tourney-cli.mjs draw --preset kengan --seed s1',
+          'node scripts/tourney-cli.mjs draw --preset kengan',
           'node scripts/tourney-cli.mjs simulate --preset kengan --seed s1 --up-to-round 1',
           'node scripts/tourney-cli.mjs status --preset kengan --seed s1 --up-to-round 2 --round 2',
           'node scripts/tourney-cli.mjs match --preset kengan --seed s1 --match R1-M1 --detail summary',
           'node scripts/tourney-cli.mjs match --preset kengan --seed s1 --match R1-M1 --detail full --format anke',
+          'node scripts/tourney-cli.mjs export --preset kengan --seed s1 --match R1-M1 --tag 精彩逆转',
         ],
       },
       null,
@@ -160,6 +161,36 @@ try {
       api.STARTER_FIGHTERS,
       api.FIGHTER_MAP,
     );
+  } else if (cmd === 'export') {
+    if (!opts.match) {
+      throw new Error('缺少必填参数 --match（例如 --match R1-M1）');
+    }
+    const format = opts.format || 'anke';
+    const detailRes = api.getTournamentMatchDetailStateless(
+      { preset, size, seed, shuffle, battleDamage, exclude, include, matchId: String(opts.match), detail: 'full', format },
+      api.STARTER_FIGHTERS,
+      api.FIGHTER_MAP,
+    );
+    const cleanPart = (s) => String(s).replace(/[\\/:*?"<>|\s·]+/g, '');
+    const ext = format === 'markdown' ? 'md' : format === 'json' ? 'json' : 'txt';
+    const tagPart = opts.tag ? `_${cleanPart(opts.tag)}` : '';
+    const fileName = `${cleanPart(detailRes.seed)}-${detailRes.matchId}_${cleanPart(detailRes.a)}_vs_${cleanPart(detailRes.b)}${tagPart}.${ext}`;
+    const outDir = opts['out-dir'] ? resolve(String(opts['out-dir'])) : resolve(appDir, '..', '战斗记录');
+    mkdirSync(outDir, { recursive: true });
+    const outPath = resolve(outDir, fileName);
+    const content = format === 'json' ? JSON.stringify(detailRes.report, null, 2) : String(detailRes.report);
+    writeFileSync(outPath, content, 'utf8');
+    result = {
+      ok: true,
+      matchId: detailRes.matchId,
+      seed: detailRes.seed,
+      roundName: detailRes.roundName,
+      a: detailRes.a,
+      b: detailRes.b,
+      format,
+      path: outPath,
+      bytes: Buffer.byteLength(content, 'utf8'),
+    };
   } else {
     throw new Error(`未知子命令：${cmd}`);
   }

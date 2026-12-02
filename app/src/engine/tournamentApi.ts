@@ -373,6 +373,8 @@ export function getTournamentMatchDetailStateless(
       ...(battleDamage ? { battleDamage: true } : {}),
       matchId: match.id,
       roundName: state.roundNames[roundIndex],
+      a: fA.name,
+      b: fB.name,
       effectiveSeed: match.seed,
       tiebreak: Boolean(match.wasDrawTiebreak),
       ...(battleDamage && match.winnerRecovery ? { rec: match.winnerRecovery.summary } : {}),

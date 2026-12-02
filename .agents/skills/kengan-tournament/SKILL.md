@@ -1,8 +1,8 @@
 ---
 name: kengan-tournament
 description: >-
-  通过无状态 CLI 驱动《平行世界的拳愿淘汰赛》抽签、分轮/全量模拟、查看进程与按需查看单局详情。
-  当用户要求开启一届拳愿淘汰赛、抽签、推进某轮比赛、查看晋级情况或复盘某场对局时使用。
+  通过无状态 CLI 驱动《平行世界的拳愿淘汰赛》抽签、分轮/全量模拟、查看进程、按需查看单局详情以及一键导出单局战报至 战斗记录/ 目录。
+  当用户要求开启一届拳愿淘汰赛、抽签、推进某轮比赛、查看晋级情况、复盘或导出某场对局战报时使用。
 ---
 
 # 拳愿淘汰赛无状态 CLI 技能
@@ -38,7 +38,12 @@ node scripts/tourney-cli.mjs match --preset kengan --seed <draw返回的seed> --
 node scripts/tourney-cli.mjs match --preset kengan --seed <draw返回的seed> --match R1-M1 --detail turns
 node scripts/tourney-cli.mjs match --preset kengan --seed <draw返回的seed> --match R1-M1 --detail full --format anke
 
-# 6. 查看预设池选手清单
+# 6. 一键导出单局完整战报到 战斗记录/ 目录（默认 anke 格式 .txt，不污染上下文）
+node scripts/tourney-cli.mjs export --preset kengan --seed <draw返回的seed> --match R1-M1
+# 可选：--tag <标签> 附加文件名后缀；--format anke|markdown|json；--out-dir <目录>
+node scripts/tourney-cli.mjs export --preset kengan --seed <draw返回的seed> --battle-damage --match R5-M1 --tag 星落绝杀
+
+# 7. 查看预设池选手清单
 node scripts/tourney-cli.mjs fighters --preset kengan
 ```
 
@@ -46,10 +51,12 @@ node scripts/tourney-cli.mjs fighters --preset kengan
 
 - `draw` / `simulate` / `status` 中每场对局均附带对阵拓扑字段：`half`（`'左' | '右' | '决赛'`）、`quarter`（`'A' | 'B' | 'C' | 'D'`，该轮场次 ≥ 4 时存在）与 `next`（下一轮晋级场次 ID，如 `'R2-M1'`）。
 - 开启 `--battle-damage` 时，每场附带入场血量 `startHp`（如 `"16/18:19/28"`）与赛后恢复摘要 `rec`（如 `"伤1 1d10=4 → 19/28"`）。
+- `export` 默认将完整战报写入项目根目录的 `战斗记录/`，文件名为 `<seed>-<matchId>_<红方>_vs_<蓝方>[_<tag>].<txt|md|json>`，仅返回 `{ ok, matchId, seed, roundName, a, b, format, path, bytes }` 精简回执。
 
 ## 调用纪律（保持上下文精简与种子防撞车）
 
-1. **新开赛事必须用真随机种子**：除非用户明确指定 `--seed`，否则执行 `draw` 时**严禁手动编造日期或常见套路种子**（如 `kat20261202`、`s2026`、`s1` 等，极易在不同对话间撞车复现同一局）。直接省略 `--seed`（或传 `--seed random`）让 CLI 自动生成加密随机种子，随后将该届 `draw` 返回的 `seed` 原样复用到本场后续的 `simulate` / `status` / `match` 命令中。
+1. **新开赛事必须用真随机种子**：除非用户明确指定 `--seed`，否则执行 `draw` 时**严禁手动编造日期或常见套路种子**（如 `kat20261202`、`s2026`、`s1` 等，极易在不同对话间撞车复现同一局）。直接省略 `--seed`（或传 `--seed random`）让 CLI 自动生成加密随机种子，随后将该届 `draw` 返回的 `seed` 原样复用到本场后续的 `simulate` / `status` / `match` / `export` 命令中。
 2. **按需钻取**：先用 `draw` / `simulate` / `status` 看宏观进程；只有需要复盘特定场次时才调用 `match`。
 3. **由简入繁**：查单局优先使用默认 `--detail summary`；需要写回合过程时用 `--detail turns`；仅当用户明确索要完整逐条战报时才用 `--detail full`。
-4. **跨轮查进度**：在 32 人赛制中查看某一轮时，配合 `--round N` 过滤输出。
+4. **导出战报直走 `export`**：当用户要求保存/导出某场对局战报时，直接调用 `export` 子命令落盘到 `战斗记录/`，切勿先用 `match --detail full` 拉进上下文再手动写文件。
+5. **跨轮查进度**：在 32 人赛制中查看某一轮时，配合 `--round N` 过滤输出。
