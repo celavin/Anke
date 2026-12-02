@@ -13,6 +13,7 @@ import { FighterCodexView } from './components/FighterCodexView';
 import { MatchRecapPanel } from './components/MatchRecapPanel';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { TournamentView } from './components/TournamentView';
+import type { ActiveTournamentMatch } from './components/TournamentView';
 import {
   BattleEngine,
   batchSimulate,
@@ -542,6 +543,7 @@ export default function App() {
   const [reportVerbosity, setReportVerbosity] = useState<ReportVerbosity>('standard');
   const [quickCopied, setQuickCopied] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [activeTourneyMatch, setActiveTourneyMatch] = useState<ActiveTournamentMatch | null>(null);
   const [mobileArenaTab, setMobileArenaTab] = useState<'battle' | 'A' | 'B'>('battle');
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 1200px)').matches : false,
@@ -586,22 +588,48 @@ export default function App() {
   const resetBattle = (nextA = fighterAId, nextB = fighterBId, nextSeed = seedInput) => {
     setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed));
     setBatchResult(null);
+    setActiveTourneyMatch((prev) =>
+      prev &&
+      prev.fighterAId === nextA &&
+      prev.fighterBId === nextB &&
+      prev.seed === nextSeed
+        ? prev
+        : null,
+    );
     setTick((t) => t + 1);
   };
 
   const handleReplayInArena = (nextA: string, nextB: string, nextSeed: string) => {
+    setActiveTourneyMatch(null);
     setFighterAId(nextA);
     setFighterBId(nextB);
     setSeedInput(nextSeed);
-    resetBattle(nextA, nextB, nextSeed);
+    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed));
+    setBatchResult(null);
+    setTick((t) => t + 1);
+    setMobileArenaTab('battle');
+    setAppMode('arena');
+  };
+
+  const handlePlayTourneyMatchInArena = (req: ActiveTournamentMatch) => {
+    setActiveTourneyMatch(req);
+    setFighterAId(req.fighterAId);
+    setFighterBId(req.fighterBId);
+    setSeedInput(req.seed);
+    setEngine(new BattleEngine(FIGHTER_MAP[req.fighterAId], FIGHTER_MAP[req.fighterBId], req.seed));
+    setBatchResult(null);
+    setTick((t) => t + 1);
     setMobileArenaTab('battle');
     setAppMode('arena');
   };
 
   const handleOpenMatchupInArena = (nextA: string, nextB: string) => {
+    setActiveTourneyMatch(null);
     setFighterAId(nextA);
     setFighterBId(nextB);
-    resetBattle(nextA, nextB, seedInput);
+    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], seedInput));
+    setBatchResult(null);
+    setTick((t) => t + 1);
     setMobileArenaTab('battle');
     setAppMode('arena');
   };
@@ -632,7 +660,7 @@ export default function App() {
   };
 
   const handleAuto = () => {
-    engine.runFullBattle(50);
+    engine.runFullBattle(60);
     setTick((t) => t + 1);
   };
 
@@ -657,6 +685,12 @@ export default function App() {
       el.scrollTop = el.scrollHeight;
     }
   }, [state.events.length, state.turn, state.finished]);
+
+  useEffect(() => {
+    if (!state.finished || !activeTourneyMatch || activeTourneyMatch.committed) return;
+    activeTourneyMatch.commitResult();
+    setActiveTourneyMatch((prev) => (prev ? { ...prev, committed: true } : null));
+  }, [state.finished, activeTourneyMatch]);
 
   return (
     <div className={`app-shell ${appMode === 'arena' ? 'has-mobile-dock' : ''}`}>
@@ -928,6 +962,28 @@ export default function App() {
         </div>
 
         <section className="center-stage arena-slot-center">
+          {activeTourneyMatch && (
+            <div className={`tourney-link-banner ${activeTourneyMatch.committed ? 'is-synced' : ''}`}>
+              <div className="tourney-link-info">
+                <span className="tourney-link-badge">
+                  {activeTourneyMatch.tournamentLabel} · {activeTourneyMatch.matchId}
+                </span>
+                <span className="tourney-link-status">
+                  {activeTourneyMatch.committed
+                    ? '✓ 本场赛果已同步回写至淘汰赛'
+                    : '逐步模拟中 · 完赛后自动同步赛果（种子已锁定）'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn-secondary btn-xs"
+                onClick={() => setAppMode(activeTourneyMatch.sourceMode)}
+              >
+                返回淘汰赛
+              </button>
+            </div>
+          )}
+
           <div className={`turn-banner ${!state.finished && !state.activeGrapple ? 'mobile-hide-idle' : ''}`}>
             <span className="turn-pill desktop-only-inline">当前回合：T{state.turn}</span>
             {state.finished ? (
@@ -1154,6 +1210,7 @@ export default function App() {
           onHover={handleFormulaHover}
           onLeave={handleFormulaLeave}
           onReplayInArena={handleReplayInArena}
+          onPlayMatchInArena={handlePlayTourneyMatchInArena}
         />
       </div>
 
@@ -1163,6 +1220,7 @@ export default function App() {
           onHover={handleFormulaHover}
           onLeave={handleFormulaLeave}
           onReplayInArena={handleReplayInArena}
+          onPlayMatchInArena={handlePlayTourneyMatchInArena}
         />
       </div>
 

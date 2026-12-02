@@ -8,6 +8,7 @@ import {
   exportTournamentReport,
   getCurrentActiveRoundIndex,
   getReadyDoubleElimMatchIds,
+  resolveTournamentMatchSeed,
   shuffleWithSeed,
   simulateDoubleElimAll,
   simulateDoubleElimMatch,
@@ -30,6 +31,17 @@ import { MatchRecapPanel } from './MatchRecapPanel';
 
 type PoolSortKey = 'default' | 'atk' | 'hp' | 'perception' | 'grapple';
 type CustomModeOption = 'single-4' | 'single-8' | 'single-16' | 'double-8';
+
+export interface ActiveTournamentMatch {
+  sourceMode: 'kat32' | 'custom';
+  tournamentLabel: string;
+  matchId: string;
+  fighterAId: string;
+  fighterBId: string;
+  seed: string;
+  committed: boolean;
+  commitResult: () => void;
+}
 
 function sortFighterIds(ids: string[], sortBy: PoolSortKey): string[] {
   if (sortBy === 'default') return ids;
@@ -145,10 +157,12 @@ function MatchDetailModal({
 
 function BracketMatchCard({
   match,
+  onPlayInArena,
   onSimMatch,
   onShowDetail,
 }: {
   match: TournamentMatch;
+  onPlayInArena: (roundIndex: number, matchIndex: number) => void;
   onSimMatch: (roundIndex: number, matchIndex: number) => void;
   onShowDetail: (matchId: string) => void;
 }) {
@@ -209,13 +223,24 @@ function BracketMatchCard({
       {(match.status === 'ready' || match.status === 'finished') && (
         <div className="match-footer">
           {match.status === 'ready' ? (
-            <button
-              type="button"
-              className="btn-primary btn-xs match-btn"
-              onClick={() => onSimMatch(match.roundIndex, match.matchIndex)}
-            >
-              模拟本场
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn-primary btn-xs match-btn"
+                onClick={() => onPlayInArena(match.roundIndex, match.matchIndex)}
+                title="前往自由对决界面逐步模拟本场（提前不剧透结果）"
+              >
+                模拟本场
+              </button>
+              <button
+                type="button"
+                className="btn-secondary btn-xs match-btn match-btn-result"
+                onClick={() => onSimMatch(match.roundIndex, match.matchIndex)}
+                title="立即模拟本场并显示结果"
+              >
+                模拟结果
+              </button>
+            </>
           ) : (
             <button
               type="button"
@@ -234,10 +259,12 @@ function BracketMatchCard({
 
 function DoubleElimMatchCard({
   match,
+  onPlayInArena,
   onSimMatch,
   onShowDetail,
 }: {
   match: DoubleElimMatch;
+  onPlayInArena: (matchId: string) => void;
   onSimMatch: (matchId: string) => void;
   onShowDetail: (matchId: string) => void;
 }) {
@@ -296,13 +323,24 @@ function DoubleElimMatchCard({
       {!match.skipped && (match.status === 'ready' || match.status === 'finished') && (
         <div className="match-footer">
           {match.status === 'ready' ? (
-            <button
-              type="button"
-              className="btn-primary btn-xs match-btn"
-              onClick={() => onSimMatch(match.id)}
-            >
-              模拟本场
-            </button>
+            <>
+              <button
+                type="button"
+                className="btn-primary btn-xs match-btn"
+                onClick={() => onPlayInArena(match.id)}
+                title="前往自由对决界面逐步模拟本场（提前不剧透结果）"
+              >
+                模拟本场
+              </button>
+              <button
+                type="button"
+                className="btn-secondary btn-xs match-btn match-btn-result"
+                onClick={() => onSimMatch(match.id)}
+                title="立即模拟本场并显示结果"
+              >
+                模拟结果
+              </button>
+            </>
           ) : (
             <button
               type="button"
@@ -324,11 +362,13 @@ export function TournamentView({
   onHover,
   onLeave,
   onReplayInArena,
+  onPlayMatchInArena,
 }: {
   mode: 'kat32' | 'custom';
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
   onReplayInArena: (fighterAId: string, fighterBId: string, seed: string) => void;
+  onPlayMatchInArena: (match: ActiveTournamentMatch) => void;
 }) {
   const [customOption, setCustomOption] = useState<CustomModeOption>('double-8');
   const isDoubleElim = mode === 'custom' && customOption === 'double-8';
@@ -453,8 +493,92 @@ export function TournamentView({
     setBracket((prev) => (prev ? simulateTournamentMatch(prev, roundIndex, matchIndex, FIGHTER_MAP) : prev));
   };
 
+  const handlePlayMatchInArena = (roundIndex: number, matchIndex: number) => {
+    if (!bracket) return;
+    const match = bracket.rounds[roundIndex]?.[matchIndex];
+    if (!match || match.status !== 'ready' || !match.fighterAId || !match.fighterBId) return;
+    const fA = FIGHTER_MAP[match.fighterAId];
+    const fB = FIGHTER_MAP[match.fighterBId];
+    if (!fA || !fB) return;
+
+    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed);
+    const expectedBracketSeed = bracket.seed;
+    const expectedMatchSeed = match.seed;
+    const expectedA = match.fighterAId;
+    const expectedB = match.fighterBId;
+    const tournamentLabel =
+      mode === 'kat32' ? '32人淘汰赛' : `自定义 ${bracket.size} 人淘汰赛`;
+
+    onPlayMatchInArena({
+      sourceMode: mode,
+      tournamentLabel,
+      matchId: match.id,
+      fighterAId: expectedA,
+      fighterBId: expectedB,
+      seed: effectiveSeed,
+      committed: false,
+      commitResult: () => {
+        setBracket((prev) => {
+          if (!prev || prev.seed !== expectedBracketSeed) return prev;
+          const target = prev.rounds[roundIndex]?.[matchIndex];
+          if (
+            !target ||
+            target.status !== 'ready' ||
+            target.seed !== expectedMatchSeed ||
+            target.fighterAId !== expectedA ||
+            target.fighterBId !== expectedB
+          ) {
+            return prev;
+          }
+          return simulateTournamentMatch(prev, roundIndex, matchIndex, FIGHTER_MAP);
+        });
+      },
+    });
+  };
+
   const handleSimDeMatch = (matchId: string) => {
     setDoubleElim((prev) => (prev ? simulateDoubleElimMatch(prev, matchId, FIGHTER_MAP) : prev));
+  };
+
+  const handlePlayDeMatchInArena = (matchId: string) => {
+    if (!doubleElim) return;
+    const match = doubleElim.matches[matchId];
+    if (!match || match.status !== 'ready' || !match.fighterAId || !match.fighterBId) return;
+    const fA = FIGHTER_MAP[match.fighterAId];
+    const fB = FIGHTER_MAP[match.fighterBId];
+    if (!fA || !fB) return;
+
+    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed);
+    const expectedBracketSeed = doubleElim.seed;
+    const expectedMatchSeed = match.seed;
+    const expectedA = match.fighterAId;
+    const expectedB = match.fighterBId;
+
+    onPlayMatchInArena({
+      sourceMode: mode,
+      tournamentLabel: '8 人双败淘汰赛',
+      matchId: match.id,
+      fighterAId: expectedA,
+      fighterBId: expectedB,
+      seed: effectiveSeed,
+      committed: false,
+      commitResult: () => {
+        setDoubleElim((prev) => {
+          if (!prev || prev.seed !== expectedBracketSeed) return prev;
+          const target = prev.matches[matchId];
+          if (
+            !target ||
+            target.status !== 'ready' ||
+            target.seed !== expectedMatchSeed ||
+            target.fighterAId !== expectedA ||
+            target.fighterBId !== expectedB
+          ) {
+            return prev;
+          }
+          return simulateDoubleElimMatch(prev, matchId, FIGHTER_MAP);
+        });
+      },
+    });
   };
 
   const handleSimDeWave = () => {
@@ -817,6 +941,7 @@ export function TournamentView({
                           <DoubleElimMatchCard
                             key={id}
                             match={doubleElim.matches[id]}
+                            onPlayInArena={handlePlayDeMatchInArena}
                             onSimMatch={handleSimDeMatch}
                             onShowDetail={setDetailMatchId}
                           />
@@ -839,6 +964,7 @@ export function TournamentView({
                             <DoubleElimMatchCard
                               key={id}
                               match={doubleElim.matches[id]}
+                              onPlayInArena={handlePlayDeMatchInArena}
                               onSimMatch={handleSimDeMatch}
                               onShowDetail={setDetailMatchId}
                             />
@@ -859,6 +985,7 @@ export function TournamentView({
                     <div className="de-col-head">{doubleElim.matches[id].stageLabel}</div>
                     <DoubleElimMatchCard
                       match={doubleElim.matches[id]}
+                      onPlayInArena={handlePlayDeMatchInArena}
                       onSimMatch={handleSimDeMatch}
                       onShowDetail={setDetailMatchId}
                     />
@@ -1023,6 +1150,7 @@ export function TournamentView({
                           <div key={match.id} className={cls}>
                             <BracketMatchCard
                               match={match}
+                              onPlayInArena={handlePlayMatchInArena}
                               onSimMatch={handleSimMatch}
                               onShowDetail={setDetailMatchId}
                             />
@@ -1052,6 +1180,7 @@ export function TournamentView({
                       )}
                       <BracketMatchCard
                         match={symData.finalMatch}
+                        onPlayInArena={handlePlayMatchInArena}
                         onSimMatch={handleSimMatch}
                         onShowDetail={setDetailMatchId}
                       />
@@ -1085,6 +1214,7 @@ export function TournamentView({
                           <div key={match.id} className={cls}>
                             <BracketMatchCard
                               match={match}
+                              onPlayInArena={handlePlayMatchInArena}
                               onSimMatch={handleSimMatch}
                               onShowDetail={setDetailMatchId}
                             />

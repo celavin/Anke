@@ -1357,13 +1357,66 @@ button:disabled {
 
 .match-footer {
   display: flex;
-  justify-content: flex-end;
+  gap: 4px;
 }
 
 .match-btn {
-  width: 100%;
-  padding: 2px 6px;
-  font-size: 0.71rem;
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 2px 4px;
+  font-size: 0.7rem;
+  white-space: nowrap;
+  text-align: center;
+}
+
+.match-btn-result {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: var(--text);
+}
+
+.match-btn-result:hover {
+  background: rgba(148, 163, 184, 0.24);
+}
+
+.tourney-link-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(59, 130, 246, 0.12);
+  border: 1px solid rgba(59, 130, 246, 0.4);
+  font-size: 0.82rem;
+}
+
+.tourney-link-banner.is-synced {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.45);
+}
+
+.tourney-link-info {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tourney-link-badge {
+  font-weight: 700;
+  color: #93c5fd;
+  white-space: nowrap;
+}
+
+.tourney-link-banner.is-synced .tourney-link-badge {
+  color: #6ee7b7;
+}
+
+.tourney-link-status {
+  color: var(--muted);
+  font-size: 0.78rem;
 }
 
 /* Match detail modal */

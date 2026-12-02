@@ -9,6 +9,7 @@ import {
   getReadyDoubleElimMatchIds,
   getTournamentMatchDetailStateless,
   listPresetFighters,
+  resolveTournamentMatchSeed,
   shuffleWithSeed,
   simulateDoubleElimAll,
   simulateTournamentAll,
@@ -192,5 +193,30 @@ describe('Tournament engine & bracket simulation', () => {
     // Either GF-R was played (finished) or skipped when WB champ won GF-M1
     const gfr = done.matches['GF-R'];
     expect(gfr.status === 'finished' || gfr.skipped === true).toBe(true);
+  });
+
+  it('resolveTournamentMatchSeed matches step-by-step arena play with simulateTournamentMatch', () => {
+    const bracket = createTournamentBracket(CANONICAL_KAT_32_IDS, 32, '858629');
+    for (let m = 0; m < 8; m++) {
+      const target = bracket.rounds[0][m];
+      const fA = FIGHTER_MAP[target.fighterAId!];
+      const fB = FIGHTER_MAP[target.fighterBId!];
+      const resolvedSeed = resolveTournamentMatchSeed(fA, fB, target.seed);
+
+      const stepped = new BattleEngine(fA, fB, resolvedSeed);
+      while (!stepped.state.finished && stepped.state.turn < 60) {
+        stepped.stepTurn();
+      }
+
+      const simulated = simulateTournamentMatch(bracket, 0, m, FIGHTER_MAP).rounds[0][m];
+      expect(resolvedSeed).toBe(simulated.seed);
+      expect(stepped.state.turn).toBe(simulated.turns);
+      expect(stepped.state.fighters.A.hp).toBe(simulated.finalHpA);
+      expect(stepped.state.fighters.B.hp).toBe(simulated.finalHpB);
+      if (!simulated.wasDrawTiebreak) {
+        const steppedWinnerId = stepped.state.winner === 'A' ? target.fighterAId : target.fighterBId;
+        expect(steppedWinnerId).toBe(simulated.winnerId);
+      }
+    }
   });
 });

@@ -133,6 +133,25 @@ export function createTournamentBracket(
   };
 }
 
+export function resolveTournamentMatchSeed(
+  fighterA: FighterDefinition,
+  fighterB: FighterDefinition,
+  baseSeed: string,
+): string {
+  const first = new BattleEngine(fighterA, fighterB, baseSeed).runFullBattle(60);
+  if (first.winner !== 'draw') {
+    return baseSeed;
+  }
+  for (let ot = 1; ot <= 3; ot++) {
+    const otSeed = `${baseSeed}-ot${ot}`;
+    const otResult = new BattleEngine(fighterA, fighterB, otSeed).runFullBattle(60);
+    if (otResult.winner !== 'draw') {
+      return otSeed;
+    }
+  }
+  return baseSeed;
+}
+
 export function simulateTournamentMatch(
   state: TournamentState,
   roundIndex: number,
