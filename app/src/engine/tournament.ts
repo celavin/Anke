@@ -1,4 +1,5 @@
 import { BattleEngine } from './combatEngine';
+import type { BattleInitOptions } from './combatEngine';
 import { SeededRng } from './rng';
 import type { FighterDefinition } from './types';
 
@@ -39,6 +40,17 @@ export const CANONICAL_KAT_32_IDS: readonly string[] = [
   'kanoh',
 ];
 
+export interface PostMatchRecoveryInfo {
+  injuryCount: number;
+  roll?: number;
+  critSubRoll?: 1 | 2;
+  beforeHp: number;
+  afterHp: number;
+  beforeMaxHp: number;
+  afterMaxHp: number;
+  summary: string;
+}
+
 export interface TournamentMatch {
   id: string;
   roundIndex: number;
@@ -54,6 +66,14 @@ export interface TournamentMatch {
   finalHpA?: number;
   finalHpB?: number;
   wasDrawTiebreak?: boolean;
+  startHpA?: number;
+  startMaxHpA?: number;
+  startInjuriesA?: number;
+  startHpB?: number;
+  startMaxHpB?: number;
+  startInjuriesB?: number;
+  winnerRecovery?: PostMatchRecoveryInfo;
+  loserRecovery?: PostMatchRecoveryInfo;
 }
 
 export interface TournamentState {
@@ -62,6 +82,7 @@ export interface TournamentState {
   roundNames: string[];
   rounds: TournamentMatch[][];
   championId: string | null;
+  battleDamage?: boolean;
 }
 
 export function getRoundNames(size: TournamentSize): string[] {
@@ -91,7 +112,7 @@ export function createTournamentBracket(
   fighterIds: readonly string[],
   size: TournamentSize,
   seed: string,
-  options: { shuffle?: boolean } = {},
+  options: { shuffle?: boolean; battleDamage?: boolean } = {},
 ): TournamentState {
   if (fighterIds.length !== size) {
     throw new Error(`需要恰好 ${size} 名选手才能创建淘汰赛，当前只有 ${fighterIds.length} 名`);
@@ -130,6 +151,111 @@ export function createTournamentBracket(
     roundNames,
     rounds,
     championId: null,
+    battleDamage: Boolean(options.battleDamage),
+  };
+}
+
+export function getMatchInitOptions(match: TournamentMatch): BattleInitOptions | undefined {
+  if (
+    match.startHpA === undefined &&
+    match.startMaxHpA === undefined &&
+    match.startHpB === undefined &&
+    match.startMaxHpB === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    initialHpA: match.startHpA,
+    initialMaxHpA: match.startMaxHpA,
+    initialHpB: match.startHpB,
+    initialMaxHpB: match.startMaxHpB,
+  };
+}
+
+export function resolvePostMatchRecovery(
+  beforeHp: number,
+  beforeMaxHp: number,
+  prevInjuryCount: number,
+  recoverySeed: string,
+  tookDamage: boolean,
+): PostMatchRecoveryInfo {
+  const safeBeforeHp = Math.max(1, Math.min(beforeMaxHp, beforeHp));
+  if (!tookDamage) {
+    return {
+      injuryCount: prevInjuryCount,
+      beforeHp,
+      afterHp: safeBeforeHp,
+      beforeMaxHp,
+      afterMaxHp: beforeMaxHp,
+      summary: `无伤完胜 → ${safeBeforeHp}/${beforeMaxHp}`,
+    };
+  }
+
+  const injuryCount = prevInjuryCount + 1;
+  const rng = new SeededRng(recoverySeed);
+  const roll = rng.d(10);
+  let critSubRoll: 1 | 2 | undefined;
+  let isFull = false;
+  let base = 16;
+  let bonus = 0;
+
+  if (injuryCount === 1) {
+    base = 16;
+    if (roll === 4) bonus = 3;
+    else if (roll === 5) bonus = 6;
+    else if (roll === 6) bonus = 8;
+    else if (roll >= 7 && roll <= 9) isFull = true;
+  } else if (injuryCount === 2) {
+    base = 14;
+    if (roll === 4) bonus = 3;
+    else if (roll === 5) bonus = 6;
+    else if (roll === 6) bonus = 8;
+    else if (roll === 7) bonus = 10;
+    else if (roll === 8 || roll === 9) isFull = true;
+  } else if (injuryCount === 3) {
+    base = 12;
+    if (roll === 4) bonus = 3;
+    else if (roll === 5) bonus = 6;
+    else if (roll === 6) bonus = 8;
+    else if (roll === 7) bonus = 10;
+    else if (roll === 8) bonus = 12;
+    else if (roll === 9) isFull = true;
+  } else {
+    base = 10;
+    if (roll === 4) bonus = 2;
+    else if (roll === 5) bonus = 3;
+    else if (roll === 6) bonus = 5;
+    else if (roll === 7) bonus = 7;
+    else if (roll === 8) bonus = 10;
+    else if (roll === 9) isFull = true;
+  }
+
+  if (roll === 10) {
+    critSubRoll = rng.d(2) as 1 | 2;
+    if (critSubRoll === 1) {
+      isFull = true;
+    } else {
+      bonus = 0;
+    }
+  }
+
+  const rawTarget = isFull
+    ? beforeMaxHp
+    : Math.min(beforeMaxHp, Math.max(safeBeforeHp, base + bonus));
+  const afterMaxHp = injuryCount >= 3 ? rawTarget : beforeMaxHp;
+  const afterHp = Math.min(afterMaxHp, rawTarget);
+  const capMark = afterMaxHp < beforeMaxHp ? '↓' : '';
+  const critText = critSubRoll ? `(1d2=${critSubRoll})` : '';
+
+  return {
+    injuryCount,
+    roll,
+    critSubRoll,
+    beforeHp,
+    afterHp,
+    beforeMaxHp,
+    afterMaxHp,
+    summary: `伤${injuryCount} 1d10=${roll}${critText} → ${afterHp}/${afterMaxHp}${capMark}`,
   };
 }
 
@@ -137,14 +263,15 @@ export function resolveTournamentMatchSeed(
   fighterA: FighterDefinition,
   fighterB: FighterDefinition,
   baseSeed: string,
+  initOptions?: BattleInitOptions,
 ): string {
-  const first = new BattleEngine(fighterA, fighterB, baseSeed).runFullBattle(60);
+  const first = new BattleEngine(fighterA, fighterB, baseSeed, initOptions).runFullBattle(60);
   if (first.winner !== 'draw') {
     return baseSeed;
   }
   for (let ot = 1; ot <= 3; ot++) {
     const otSeed = `${baseSeed}-ot${ot}`;
-    const otResult = new BattleEngine(fighterA, fighterB, otSeed).runFullBattle(60);
+    const otResult = new BattleEngine(fighterA, fighterB, otSeed, initOptions).runFullBattle(60);
     if (otResult.winner !== 'draw') {
       return otSeed;
     }
@@ -169,12 +296,13 @@ export function simulateTournamentMatch(
     return state;
   }
 
+  const initOptions = state.battleDamage ? getMatchInitOptions(target) : undefined;
   let effectiveSeed = target.seed;
-  let result = new BattleEngine(fA, fB, effectiveSeed).runFullBattle(60);
+  let result = new BattleEngine(fA, fB, effectiveSeed, initOptions).runFullBattle(60);
 
   for (let ot = 1; ot <= 3 && result.winner === 'draw'; ot++) {
     const otSeed = `${target.seed}-ot${ot}`;
-    const otResult = new BattleEngine(fA, fB, otSeed).runFullBattle(60);
+    const otResult = new BattleEngine(fA, fB, otSeed, initOptions).runFullBattle(60);
     if (otResult.winner !== 'draw') {
       effectiveSeed = otSeed;
       result = otResult;
@@ -201,6 +329,25 @@ export function simulateTournamentMatch(
   const winnerId = winnerSide === 'A' ? target.fighterAId : target.fighterBId;
   const loserId = winnerSide === 'A' ? target.fighterBId : target.fighterAId;
 
+  let winnerRecovery: PostMatchRecoveryInfo | undefined;
+  if (state.battleDamage && roundIndex + 1 < state.rounds.length) {
+    const winnerStartHp =
+      winnerSide === 'A' ? (target.startHpA ?? fA.maxHp) : (target.startHpB ?? fB.maxHp);
+    const winnerStartMaxHp =
+      winnerSide === 'A' ? (target.startMaxHpA ?? fA.maxHp) : (target.startMaxHpB ?? fB.maxHp);
+    const winnerPrevInjuries =
+      winnerSide === 'A' ? (target.startInjuriesA ?? 0) : (target.startInjuriesB ?? 0);
+    const winnerFinalHp = winnerSide === 'A' ? finalHpA : finalHpB;
+    const tookDamage = winnerFinalHp < winnerStartHp;
+    winnerRecovery = resolvePostMatchRecovery(
+      winnerFinalHp,
+      winnerStartMaxHp,
+      winnerPrevInjuries,
+      `${effectiveSeed}-recovery`,
+      tookDamage,
+    );
+  }
+
   const nextRounds = state.rounds.map((round) => round.map((m) => ({ ...m })));
   nextRounds[roundIndex][matchIndex] = {
     ...target,
@@ -213,6 +360,7 @@ export function simulateTournamentMatch(
     finalHpA,
     finalHpB,
     wasDrawTiebreak,
+    winnerRecovery,
   };
 
   let championId = state.championId;
@@ -221,8 +369,18 @@ export function simulateTournamentMatch(
     const nextMatch = nextRounds[roundIndex + 1][nextMatchIndex];
     if (matchIndex % 2 === 0) {
       nextMatch.fighterAId = winnerId;
+      if (winnerRecovery) {
+        nextMatch.startHpA = winnerRecovery.afterHp;
+        nextMatch.startMaxHpA = winnerRecovery.afterMaxHp;
+        nextMatch.startInjuriesA = winnerRecovery.injuryCount;
+      }
     } else {
       nextMatch.fighterBId = winnerId;
+      if (winnerRecovery) {
+        nextMatch.startHpB = winnerRecovery.afterHp;
+        nextMatch.startMaxHpB = winnerRecovery.afterMaxHp;
+        nextMatch.startInjuriesB = winnerRecovery.injuryCount;
+      }
     }
     if (nextMatch.fighterAId && nextMatch.fighterBId) {
       nextMatch.status = 'ready';

@@ -21,7 +21,7 @@ import {
   exportBattleReport,
   filterEventsForVerbosity,
 } from './engine';
-import type { BatchSimulationResult, ReportVerbosity } from './engine';
+import type { BatchSimulationResult, BattleInitOptions, ReportVerbosity } from './engine';
 import type { FighterState } from './engine/types';
 import { FIGHTER_MAP, STARTER_FIGHTERS } from './fighters';
 
@@ -544,6 +544,7 @@ export default function App() {
   const [quickCopied, setQuickCopied] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [activeTourneyMatch, setActiveTourneyMatch] = useState<ActiveTournamentMatch | null>(null);
+  const [battleInitOptions, setBattleInitOptions] = useState<BattleInitOptions | undefined>(undefined);
   const [mobileArenaTab, setMobileArenaTab] = useState<'battle' | 'A' | 'B'>('battle');
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(max-width: 1200px)').matches : false,
@@ -586,7 +587,12 @@ export default function App() {
   const fB = FIGHTER_MAP[fighterBId];
 
   const resetBattle = (nextA = fighterAId, nextB = fighterBId, nextSeed = seedInput) => {
-    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed));
+    const sameSetup = nextA === fighterAId && nextB === fighterBId && nextSeed === seedInput;
+    const nextInit = sameSetup ? battleInitOptions : undefined;
+    if (!sameSetup) {
+      setBattleInitOptions(undefined);
+    }
+    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, nextInit));
     setBatchResult(null);
     setActiveTourneyMatch((prev) =>
       prev &&
@@ -599,12 +605,18 @@ export default function App() {
     setTick((t) => t + 1);
   };
 
-  const handleReplayInArena = (nextA: string, nextB: string, nextSeed: string) => {
+  const handleReplayInArena = (
+    nextA: string,
+    nextB: string,
+    nextSeed: string,
+    initOptions?: BattleInitOptions,
+  ) => {
     setActiveTourneyMatch(null);
+    setBattleInitOptions(initOptions);
     setFighterAId(nextA);
     setFighterBId(nextB);
     setSeedInput(nextSeed);
-    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed));
+    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, initOptions));
     setBatchResult(null);
     setTick((t) => t + 1);
     setMobileArenaTab('battle');
@@ -613,10 +625,13 @@ export default function App() {
 
   const handlePlayTourneyMatchInArena = (req: ActiveTournamentMatch) => {
     setActiveTourneyMatch(req);
+    setBattleInitOptions(req.initOptions);
     setFighterAId(req.fighterAId);
     setFighterBId(req.fighterBId);
     setSeedInput(req.seed);
-    setEngine(new BattleEngine(FIGHTER_MAP[req.fighterAId], FIGHTER_MAP[req.fighterBId], req.seed));
+    setEngine(
+      new BattleEngine(FIGHTER_MAP[req.fighterAId], FIGHTER_MAP[req.fighterBId], req.seed, req.initOptions),
+    );
     setBatchResult(null);
     setTick((t) => t + 1);
     setMobileArenaTab('battle');
@@ -625,6 +640,7 @@ export default function App() {
 
   const handleOpenMatchupInArena = (nextA: string, nextB: string) => {
     setActiveTourneyMatch(null);
+    setBattleInitOptions(undefined);
     setFighterAId(nextA);
     setFighterBId(nextB);
     setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], seedInput));

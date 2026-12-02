@@ -17,6 +17,7 @@ description: >-
 | `--preset kengan` | 拳愿正统动态池（自动随新增正统角色扩展），32 人赛制下按种子确定性抽取 32 人 |
 | `--exclude <名单>` | 从所选预设中剔除指定角色（逗号分隔，支持 ID 或中文名，如 `--exclude shen,koga` 或 `--exclude 申武龙`） |
 | `--include <名单>` | 向所选预设中追加指定角色（逗号分隔，支持 ID 或中文名，如 `--include gojo,sukuna`） |
+| `--battle-damage` | 开启战损与赛后 `1d10` 恢复机制（默认关闭；开启后 `draw`/`simulate`/`match` 附带 `startHp` 与 `rec` 简洁恢复字段） |
 
 ## 常用命令（在 `app/` 目录执行）
 

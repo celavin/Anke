@@ -108,6 +108,13 @@ export interface BatchSimulationResult {
   winRateB: number;
 }
 
+export interface BattleInitOptions {
+  initialHpA?: number;
+  initialMaxHpA?: number;
+  initialHpB?: number;
+  initialMaxHpB?: number;
+}
+
 export class BattleEngine {
   readonly state: BattleState;
   readonly rng: SeededRng;
@@ -115,15 +122,34 @@ export class BattleEngine {
   private lastClash?: ClashDisplay;
   private readonly ctx: CombatContext;
 
-  constructor(fighterA: FighterDefinition, fighterB: FighterDefinition, seed: number | string = 42) {
+  constructor(
+    fighterA: FighterDefinition,
+    fighterB: FighterDefinition,
+    seed: number | string = 42,
+    options?: BattleInitOptions,
+  ) {
     this.rng = new SeededRng(seed);
+    const stateA = createInitialFighterState('A', fighterA);
+    const stateB = createInitialFighterState('B', fighterB);
+    if (options?.initialMaxHpA !== undefined) {
+      stateA.maxHp = Math.max(1, Math.min(fighterA.maxHp, options.initialMaxHpA));
+    }
+    if (options?.initialHpA !== undefined) {
+      stateA.hp = Math.max(1, Math.min(stateA.maxHp, options.initialHpA));
+    }
+    if (options?.initialMaxHpB !== undefined) {
+      stateB.maxHp = Math.max(1, Math.min(fighterB.maxHp, options.initialMaxHpB));
+    }
+    if (options?.initialHpB !== undefined) {
+      stateB.hp = Math.max(1, Math.min(stateB.maxHp, options.initialHpB));
+    }
     this.state = {
       turn: 0,
       finished: false,
       lastClashDiff: 0,
       fighters: {
-        A: createInitialFighterState('A', fighterA),
-        B: createInitialFighterState('B', fighterB),
+        A: stateA,
+        B: stateB,
       },
       activeGrapple: null,
       history: [],

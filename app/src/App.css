@@ -1347,6 +1347,30 @@ button:disabled {
   flex-shrink: 0;
 }
 
+.slot-hp.is-damaged {
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+.slot-hp.is-capped {
+  color: #f87171;
+  font-weight: 700;
+}
+
+.tourney-damage-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.82rem;
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+}
+
 .style-dot {
   font-size: 0.62rem;
   padding: 0 4px;

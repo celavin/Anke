@@ -6,9 +6,11 @@ import {
   createTournamentBracket,
   drawTournamentStateless,
   getCurrentActiveRoundIndex,
+  getMatchInitOptions,
   getReadyDoubleElimMatchIds,
   getTournamentMatchDetailStateless,
   listPresetFighters,
+  resolvePostMatchRecovery,
   resolveTournamentMatchSeed,
   shuffleWithSeed,
   simulateDoubleElimAll,
@@ -226,5 +228,74 @@ describe('Tournament engine & bracket simulation', () => {
         expect(steppedWinnerId).toBe(simulated.winnerId);
       }
     }
+  });
+
+  it('supports deterministic battle-damage carryover and post-match recovery across rounds', () => {
+    // Uninjured victory keeps HP and does not increment injury count
+    const uninjured = resolvePostMatchRecovery(19, 19, 0, 'rec-0', false);
+    expect(uninjured.injuryCount).toBe(0);
+    expect(uninjured.afterHp).toBe(19);
+    expect(uninjured.afterMaxHp).toBe(19);
+
+    // High-HP fighter with light scratch never loses HP from treatment
+    const scratch = resolvePostMatchRecovery(38, 40, 0, 'rec-scratch', true);
+    expect(scratch.afterHp).toBeGreaterThanOrEqual(38);
+    expect(scratch.afterMaxHp).toBe(40);
+
+    // Full 32-fighter battle-damage tournament is deterministic and replays identically with initOptions
+    const init = createTournamentBracket(CANONICAL_KAT_32_IDS, 32, 'bd-2026', {
+      battleDamage: true,
+    });
+    const done = simulateTournamentAll(init, FIGHTER_MAP);
+    expect(done.championId).toBeTruthy();
+
+    // R1 winners populate R2 startHp / startMaxHp from winnerRecovery
+    for (let m = 0; m < 16; m++) {
+      const r1m = done.rounds[0][m];
+      expect(r1m.winnerRecovery).toBeDefined();
+      const r2m = done.rounds[1][Math.floor(m / 2)];
+      if (m % 2 === 0) {
+        expect(r2m.startHpA).toBe(r1m.winnerRecovery!.afterHp);
+        expect(r2m.startMaxHpA).toBe(r1m.winnerRecovery!.afterMaxHp);
+      } else {
+        expect(r2m.startHpB).toBe(r1m.winnerRecovery!.afterHp);
+        expect(r2m.startMaxHpB).toBe(r1m.winnerRecovery!.afterMaxHp);
+      }
+    }
+
+    // Replaying every match with its carryover initOptions matches recorded outcome 100%
+    for (const round of done.rounds) {
+      for (const m of round) {
+        const replay = new BattleEngine(
+          FIGHTER_MAP[m.fighterAId!],
+          FIGHTER_MAP[m.fighterBId!],
+          m.seed,
+          getMatchInitOptions(m),
+        ).runFullBattle(60);
+        expect(replay.turn).toBe(m.turns);
+        expect(replay.fighters.A.hp).toBe(m.finalHpA);
+        expect(replay.fighters.B.hp).toBe(m.finalHpB);
+      }
+    }
+
+    // Stateless API with battleDamage=true matches direct engine simulation
+    const stateless = simulateTournamentStateless(
+      { preset: 'kat32', seed: 'bd-2026', battleDamage: true },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect(stateless.champion).toBe(FIGHTER_MAP[done.championId!].name);
+    expect(stateless.rounds[0].matches[0].rec).toBe(done.rounds[0][0].winnerRecovery?.summary);
+
+    // Double elimination with battleDamage=true completes cleanly
+    const deInit = createDoubleElim8(
+      ['kuroki', 'ohma', 'kanoh', 'gaolang', 'jurota', 'rolon', 'fei', 'shen'],
+      'de-bd-1',
+      { battleDamage: true },
+    );
+    const deDone = simulateDoubleElimAll(deInit, FIGHTER_MAP);
+    expect(deDone.championId).toBeTruthy();
+    expect(deDone.matches['WB-R1-M1'].winnerRecovery).toBeDefined();
+    expect(deDone.matches['WB-R1-M1'].loserRecovery).toBeDefined();
   });
 });

@@ -122,6 +122,7 @@ try {
   const size = opts.size ? Number(opts.size) : 32;
   const seed = String(opts.seed || 'tourney2026');
   const shuffle = opts['no-shuffle'] ? false : true;
+  const battleDamage = Boolean(opts['battle-damage']);
   const exclude = opts.exclude
     ? String(opts.exclude).split(/[,，]/).map((s) => s.trim()).filter(Boolean)
     : undefined;
@@ -134,7 +135,7 @@ try {
     result = api.listPresetFighters(preset, api.STARTER_FIGHTERS, api.FIGHTER_MAP, { exclude, include });
   } else if (cmd === 'draw') {
     result = api.drawTournamentStateless(
-      { preset, size, seed, shuffle, exclude, include },
+      { preset, size, seed, shuffle, battleDamage, exclude, include },
       api.STARTER_FIGHTERS,
       api.FIGHTER_MAP,
     );
@@ -142,7 +143,7 @@ try {
     const upToRound = opts['up-to-round'] !== undefined ? Number(opts['up-to-round']) : undefined;
     const round = opts.round !== undefined ? Number(opts.round) : undefined;
     result = api.simulateTournamentStateless(
-      { preset, size, seed, shuffle, exclude, include, upToRound, round },
+      { preset, size, seed, shuffle, battleDamage, exclude, include, upToRound, round },
       api.STARTER_FIGHTERS,
       api.FIGHTER_MAP,
     );
@@ -153,7 +154,7 @@ try {
     const detail = opts.detail || 'summary';
     const format = opts.format || 'anke';
     result = api.getTournamentMatchDetailStateless(
-      { preset, size, seed, shuffle, exclude, include, matchId: String(opts.match), detail, format },
+      { preset, size, seed, shuffle, battleDamage, exclude, include, matchId: String(opts.match), detail, format },
       api.STARTER_FIGHTERS,
       api.FIGHTER_MAP,
     );

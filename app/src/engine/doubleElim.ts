@@ -1,6 +1,10 @@
 import { BattleEngine } from './combatEngine';
-import { shuffleWithSeed } from './tournament';
-import type { TournamentMatch } from './tournament';
+import {
+  getMatchInitOptions,
+  resolvePostMatchRecovery,
+  shuffleWithSeed,
+} from './tournament';
+import type { PostMatchRecoveryInfo, TournamentMatch } from './tournament';
 import type { FighterDefinition } from './types';
 
 export type DoubleElimSection = 'WB' | 'LB' | 'GF';
@@ -23,6 +27,7 @@ export interface DoubleElimState {
   championId: string | null;
   runnerUpId: string | null;
   thirdPlaceId: string | null;
+  battleDamage?: boolean;
 }
 
 interface RouteTarget {
@@ -80,7 +85,7 @@ function makeMatch(
 export function createDoubleElim8(
   fighterIds: readonly string[],
   seed: string,
-  options: { shuffle?: boolean } = {},
+  options: { shuffle?: boolean; battleDamage?: boolean } = {},
 ): DoubleElimState {
   if (fighterIds.length !== 8) {
     throw new Error(`8 人双败赛制需要恰好 8 名选手，当前只有 ${fighterIds.length} 名`);
@@ -130,15 +135,31 @@ export function createDoubleElim8(
     championId: null,
     runnerUpId: null,
     thirdPlaceId: null,
+    battleDamage: Boolean(options.battleDamage),
   };
 }
 
-function assignSlot(matches: Record<string, DoubleElimMatch>, target: RouteTarget, fighterId: string): void {
+function assignSlot(
+  matches: Record<string, DoubleElimMatch>,
+  target: RouteTarget,
+  fighterId: string,
+  recovery?: PostMatchRecoveryInfo,
+): void {
   const m = { ...matches[target.matchId] };
   if (target.slot === 'A') {
     m.fighterAId = fighterId;
+    if (recovery) {
+      m.startHpA = recovery.afterHp;
+      m.startMaxHpA = recovery.afterMaxHp;
+      m.startInjuriesA = recovery.injuryCount;
+    }
   } else {
     m.fighterBId = fighterId;
+    if (recovery) {
+      m.startHpB = recovery.afterHp;
+      m.startMaxHpB = recovery.afterMaxHp;
+      m.startInjuriesB = recovery.injuryCount;
+    }
   }
   if (m.fighterAId && m.fighterBId && m.status === 'pending') {
     m.status = 'ready';
@@ -159,12 +180,13 @@ export function simulateDoubleElimMatch(
   const fB = fighterMap[target.fighterBId];
   if (!fA || !fB) return state;
 
+  const initOptions = state.battleDamage ? getMatchInitOptions(target) : undefined;
   let effectiveSeed = target.seed;
-  let result = new BattleEngine(fA, fB, effectiveSeed).runFullBattle(60);
+  let result = new BattleEngine(fA, fB, effectiveSeed, initOptions).runFullBattle(60);
 
   for (let ot = 1; ot <= 3 && result.winner === 'draw'; ot++) {
     const otSeed = `${target.seed}-ot${ot}`;
-    const otResult = new BattleEngine(fA, fB, otSeed).runFullBattle(60);
+    const otResult = new BattleEngine(fA, fB, otSeed, initOptions).runFullBattle(60);
     if (otResult.winner !== 'draw') {
       effectiveSeed = otSeed;
       result = otResult;
@@ -187,6 +209,46 @@ export function simulateDoubleElimMatch(
 
   const winnerId = winnerSide === 'A' ? target.fighterAId : target.fighterBId;
   const loserId = winnerSide === 'A' ? target.fighterBId : target.fighterAId;
+  const route = ROUTES[matchId];
+
+  const needWinnerRecovery =
+    Boolean(state.battleDamage) &&
+    (Boolean(route?.win) || (matchId === 'GF-M1' && winnerId !== target.fighterAId));
+  const needLoserRecovery =
+    Boolean(state.battleDamage) &&
+    (Boolean(route?.lose) || (matchId === 'GF-M1' && winnerId !== target.fighterAId));
+
+  let winnerRecovery: PostMatchRecoveryInfo | undefined;
+  let loserRecovery: PostMatchRecoveryInfo | undefined;
+
+  if (needWinnerRecovery) {
+    const wStartHp = winnerSide === 'A' ? (target.startHpA ?? fA.maxHp) : (target.startHpB ?? fB.maxHp);
+    const wStartMax = winnerSide === 'A' ? (target.startMaxHpA ?? fA.maxHp) : (target.startMaxHpB ?? fB.maxHp);
+    const wPrevInj = winnerSide === 'A' ? (target.startInjuriesA ?? 0) : (target.startInjuriesB ?? 0);
+    const wFinalHp = winnerSide === 'A' ? result.fighters.A.hp : result.fighters.B.hp;
+    winnerRecovery = resolvePostMatchRecovery(
+      wFinalHp,
+      wStartMax,
+      wPrevInj,
+      `${effectiveSeed}-recovery`,
+      wFinalHp < wStartHp,
+    );
+  }
+
+  if (needLoserRecovery) {
+    const lSide = winnerSide === 'A' ? 'B' : 'A';
+    const lStartHp = lSide === 'A' ? (target.startHpA ?? fA.maxHp) : (target.startHpB ?? fB.maxHp);
+    const lStartMax = lSide === 'A' ? (target.startMaxHpA ?? fA.maxHp) : (target.startMaxHpB ?? fB.maxHp);
+    const lPrevInj = lSide === 'A' ? (target.startInjuriesA ?? 0) : (target.startInjuriesB ?? 0);
+    const lFinalHp = lSide === 'A' ? result.fighters.A.hp : result.fighters.B.hp;
+    loserRecovery = resolvePostMatchRecovery(
+      lFinalHp,
+      lStartMax,
+      lPrevInj,
+      `${effectiveSeed}-recovery-loser`,
+      lFinalHp < lStartHp || lFinalHp <= 0,
+    );
+  }
 
   const nextMatches: Record<string, DoubleElimMatch> = { ...state.matches };
   nextMatches[matchId] = {
@@ -200,15 +262,16 @@ export function simulateDoubleElimMatch(
     finalHpA: result.fighters.A.hp,
     finalHpB: result.fighters.B.hp,
     wasDrawTiebreak,
+    winnerRecovery,
+    loserRecovery,
   };
 
   let championId = state.championId;
   let runnerUpId = state.runnerUpId;
   let thirdPlaceId = state.thirdPlaceId;
 
-  const route = ROUTES[matchId];
-  if (route?.win) assignSlot(nextMatches, route.win, winnerId);
-  if (route?.lose) assignSlot(nextMatches, route.lose, loserId);
+  if (route?.win) assignSlot(nextMatches, route.win, winnerId, winnerRecovery);
+  if (route?.lose) assignSlot(nextMatches, route.lose, loserId, loserRecovery);
 
   if (matchId === 'LB-F-M1') {
     thirdPlaceId = loserId;
@@ -224,6 +287,12 @@ export function simulateDoubleElimMatch(
         ...nextMatches['GF-R'],
         fighterAId: target.fighterAId,
         fighterBId: target.fighterBId,
+        startHpA: loserRecovery?.afterHp,
+        startMaxHpA: loserRecovery?.afterMaxHp,
+        startInjuriesA: loserRecovery?.injuryCount,
+        startHpB: winnerRecovery?.afterHp,
+        startMaxHpB: winnerRecovery?.afterMaxHp,
+        startInjuriesB: winnerRecovery?.injuryCount,
         status: 'ready',
         skipped: false,
       };

@@ -5,6 +5,7 @@ import type { ReportFormat } from './reportExport';
 import {
   CANONICAL_KAT_32_IDS,
   createTournamentBracket,
+  getMatchInitOptions,
   shuffleWithSeed,
   simulateTournamentAll,
   simulateTournamentMatch,
@@ -28,6 +29,7 @@ export interface StatelessBracketParams {
   size?: TournamentSize;
   seed: string;
   shuffle?: boolean;
+  battleDamage?: boolean;
   exclude?: string[];
   include?: string[];
 }
@@ -39,12 +41,14 @@ export interface CompactMatchSummary {
   half: '左' | '右' | '决赛';
   quarter?: 'A' | 'B' | 'C' | 'D';
   next?: string;
+  startHp?: string;
   status?: 'pending' | 'ready' | 'finished';
   w?: string;
   hp?: string;
   t?: number;
   reason?: string;
   tiebreak?: boolean;
+  rec?: string;
 }
 
 export interface CompactRoundSummary {
@@ -153,7 +157,10 @@ function buildInitialBracket(
     selectedIds = poolIds;
   }
 
-  const bracket = createTournamentBracket(selectedIds, size, seed, { shuffle: shouldShuffleBracket });
+  const bracket = createTournamentBracket(selectedIds, size, seed, {
+    shuffle: shouldShuffleBracket,
+    battleDamage: Boolean(params.battleDamage),
+  });
   return { bracket, preset, poolSize: poolIds.length, size };
 }
 
@@ -181,10 +188,27 @@ function getMatchTopology(
   return { half, next };
 }
 
+function formatStartHpPair(
+  m: TournamentMatch,
+  fighterMap: Record<string, FighterDefinition>,
+): string | undefined {
+  if (!m.fighterAId && !m.fighterBId) return undefined;
+  const fA = m.fighterAId ? fighterMap[m.fighterAId] : undefined;
+  const fB = m.fighterBId ? fighterMap[m.fighterBId] : undefined;
+  const fmt = (hp: number | undefined, max: number | undefined, baseMax: number | undefined) => {
+    if (baseMax === undefined) return '?';
+    const curHp = hp ?? baseMax;
+    const curMax = max ?? baseMax;
+    return curHp === curMax && curMax === baseMax ? `${curHp}` : `${curHp}/${curMax}`;
+  };
+  return `${fmt(m.startHpA, m.startMaxHpA, fA?.maxHp)}:${fmt(m.startHpB, m.startMaxHpB, fB?.maxHp)}`;
+}
+
 function toCompactMatch(
   m: TournamentMatch,
   roundMatchCount: number,
   totalRounds: number,
+  battleDamage: boolean,
   fighterMap: Record<string, FighterDefinition>,
 ): CompactMatchSummary {
   const topo = getMatchTopology(m.roundIndex, m.matchIndex, roundMatchCount, totalRounds);
@@ -194,6 +218,10 @@ function toCompactMatch(
     b: nameOf(m.fighterBId, fighterMap),
     ...topo,
   };
+  if (battleDamage) {
+    const startHp = formatStartHpPair(m, fighterMap);
+    if (startHp) base.startHp = startHp;
+  }
   if (m.status !== 'finished') {
     base.status = m.status;
     return base;
@@ -204,6 +232,9 @@ function toCompactMatch(
   base.reason = m.winReason;
   if (m.wasDrawTiebreak) {
     base.tiebreak = true;
+  }
+  if (battleDamage && m.winnerRecovery) {
+    base.rec = m.winnerRecovery.summary;
   }
   return base;
 }
@@ -216,17 +247,20 @@ export function drawTournamentStateless(
   const { bracket, preset, poolSize, size } = buildInitialBracket(params, allFighters);
   const totalRounds = bracket.rounds.length;
   const r1Count = bracket.rounds[0].length;
+  const battleDamage = Boolean(bracket.battleDamage);
   return {
     preset,
     poolSize,
     size,
     seed: bracket.seed,
+    ...(battleDamage ? { battleDamage: true } : {}),
     totalRounds,
     r1: bracket.rounds[0].map((m) => ({
       id: m.id,
       a: nameOf(m.fighterAId, fighterMap),
       b: nameOf(m.fighterBId, fighterMap),
       ...getMatchTopology(m.roundIndex, m.matchIndex, r1Count, totalRounds),
+      ...(battleDamage ? { startHp: formatStartHpPair(m, fighterMap) } : {}),
     })),
   };
 }
@@ -255,10 +289,11 @@ export function simulateTournamentStateless(
     }
   }
 
+  const battleDamage = Boolean(state.battleDamage);
   const allRounds: CompactRoundSummary[] = state.rounds.map((matches, idx) => ({
     r: idx + 1,
     name: state.roundNames[idx],
-    matches: matches.map((m) => toCompactMatch(m, matches.length, totalRounds, fighterMap)),
+    matches: matches.map((m) => toCompactMatch(m, matches.length, totalRounds, battleDamage, fighterMap)),
   }));
 
   // Only include rounds that are finished or currently ready (unless specific round requested)
@@ -272,6 +307,7 @@ export function simulateTournamentStateless(
     poolSize,
     size,
     seed: state.seed,
+    ...(battleDamage ? { battleDamage: true } : {}),
     completedRounds: targetUpTo,
     totalRounds,
     champion: state.championId ? nameOf(state.championId, fighterMap) : null,
@@ -322,8 +358,10 @@ export function getTournamentMatchDetailStateless(
     throw new Error(`场次 ${params.matchId} 选手信息缺失`);
   }
 
-  const battleState = new BattleEngine(fA, fB, match.seed).runFullBattle(60);
+  const initOptions = state.battleDamage ? getMatchInitOptions(match) : undefined;
+  const battleState = new BattleEngine(fA, fB, match.seed, initOptions).runFullBattle(60);
   const detail: MatchDetailLevel = params.detail ?? 'summary';
+  const battleDamage = Boolean(state.battleDamage);
 
   if (detail === 'full') {
     const format: ReportFormat = params.format ?? 'anke';
@@ -332,10 +370,12 @@ export function getTournamentMatchDetailStateless(
       preset,
       size,
       seed: state.seed,
+      ...(battleDamage ? { battleDamage: true } : {}),
       matchId: match.id,
       roundName: state.roundNames[roundIndex],
       effectiveSeed: match.seed,
       tiebreak: Boolean(match.wasDrawTiebreak),
+      ...(battleDamage && match.winnerRecovery ? { rec: match.winnerRecovery.summary } : {}),
       format,
       report: format === 'json' ? JSON.parse(report) : report,
     };
@@ -346,6 +386,7 @@ export function getTournamentMatchDetailStateless(
     preset,
     size,
     seed: state.seed,
+    ...(battleDamage ? { battleDamage: true } : {}),
     matchId: match.id,
     roundName: state.roundNames[roundIndex],
     effectiveSeed: match.seed,
@@ -353,6 +394,7 @@ export function getTournamentMatchDetailStateless(
     turns: match.turns,
     reason: match.winReason,
     tiebreak: Boolean(match.wasDrawTiebreak),
+    ...(battleDamage && match.winnerRecovery ? { rec: match.winnerRecovery.summary } : {}),
     sideA: {
       name: recap.sideA.name,
       hp: `${recap.sideA.finalHp}/${recap.sideA.maxHp}`,

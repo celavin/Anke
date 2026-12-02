@@ -7,6 +7,7 @@ import {
   createTournamentBracket,
   exportTournamentReport,
   getCurrentActiveRoundIndex,
+  getMatchInitOptions,
   getReadyDoubleElimMatchIds,
   resolveTournamentMatchSeed,
   shuffleWithSeed,
@@ -18,6 +19,7 @@ import {
   simulateTournamentRound,
 } from '../engine';
 import type {
+  BattleInitOptions,
   DoubleElimMatch,
   DoubleElimState,
   ReportFormat,
@@ -39,6 +41,7 @@ export interface ActiveTournamentMatch {
   fighterAId: string;
   fighterBId: string;
   seed: string;
+  initOptions?: BattleInitOptions;
   committed: boolean;
   commitResult: () => void;
 }
@@ -58,26 +61,37 @@ function sortFighterIds(ids: string[], sortBy: PoolSortKey): string[] {
 
 function MatchDetailModal({
   match,
+  battleDamage,
   onClose,
   onHover,
   onLeave,
   onReplayInArena,
 }: {
   match: TournamentMatch;
+  battleDamage: boolean;
   onClose: () => void;
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
-  onReplayInArena: (fighterAId: string, fighterBId: string, seed: string) => void;
+  onReplayInArena: (
+    fighterAId: string,
+    fighterBId: string,
+    seed: string,
+    initOptions?: BattleInitOptions,
+  ) => void;
 }) {
   const [expandAllTables, setExpandAllTables] = useState(false);
 
   const fA = match.fighterAId ? FIGHTER_MAP[match.fighterAId] : undefined;
   const fB = match.fighterBId ? FIGHTER_MAP[match.fighterBId] : undefined;
+  const initOptions = useMemo(
+    () => (battleDamage ? getMatchInitOptions(match) : undefined),
+    [battleDamage, match],
+  );
 
   const battleState = useMemo(() => {
     if (!fA || !fB) return null;
-    return new BattleEngine(fA, fB, match.seed).runFullBattle(60);
-  }, [fA, fB, match.seed]);
+    return new BattleEngine(fA, fB, match.seed, initOptions).runFullBattle(60);
+  }, [fA, fB, match.seed, initOptions]);
 
   if (!fA || !fB || !battleState) return null;
 
@@ -108,7 +122,7 @@ function MatchDetailModal({
               type="button"
               className="btn-primary btn-xs"
               onClick={() => {
-                onReplayInArena(fA.id, fB.id, match.seed);
+                onReplayInArena(fA.id, fB.id, match.seed, initOptions);
                 onClose();
               }}
             >
@@ -155,16 +169,85 @@ function MatchDetailModal({
   );
 }
 
+function renderSlotHpBadge({
+  fighterMaxHp,
+  isFinished,
+  finalHp,
+  startHp,
+  startMaxHp,
+  startInjuries,
+  recoverySummary,
+  battleDamage,
+  onHover,
+  onLeave,
+}: {
+  fighterMaxHp: number | null;
+  isFinished: boolean;
+  finalHp: number | undefined;
+  startHp: number | undefined;
+  startMaxHp: number | undefined;
+  startInjuries: number | undefined;
+  recoverySummary: string | undefined;
+  battleDamage: boolean;
+  onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
+  onLeave: () => void;
+}) {
+  if (isFinished) {
+    if (finalHp === undefined) return null;
+    const tip = battleDamage && recoverySummary ? `赛后治疗：${recoverySummary}` : undefined;
+    return (
+      <span
+        className={`slot-hp ${tip ? 'has-tip' : ''}`}
+        title={tip}
+        onMouseEnter={tip ? (e) => onHover(tip, e) : undefined}
+        onMouseMove={tip ? (e) => onHover(tip, e) : undefined}
+        onMouseLeave={tip ? onLeave : undefined}
+      >
+        {finalHp}
+      </span>
+    );
+  }
+  if (!battleDamage || fighterMaxHp === null) return null;
+  const curHp = startHp ?? fighterMaxHp;
+  const curMax = startMaxHp ?? fighterMaxHp;
+  const isCapped = curMax < fighterMaxHp;
+  const isDamaged = curHp < curMax;
+  const label = isCapped ? `${curHp}/${curMax}↓` : isDamaged ? `${curHp}/${curMax}` : `${curHp}`;
+  const cls = isCapped ? 'slot-hp is-capped' : isDamaged ? 'slot-hp is-damaged' : 'slot-hp';
+  const inj = startInjuries ?? 0;
+  const tip =
+    isCapped || isDamaged || inj > 0
+      ? `入场 HP ${curHp}/${curMax}${isCapped ? `（原上限 ${fighterMaxHp}）` : ''}${inj > 0 ? ` · 累计受伤 ${inj} 次` : ''}`
+      : `入场满血 ${curHp}/${fighterMaxHp}`;
+  return (
+    <span
+      className={`${cls} has-tip`}
+      title={tip}
+      onMouseEnter={(e) => onHover(tip, e)}
+      onMouseMove={(e) => onHover(tip, e)}
+      onMouseLeave={onLeave}
+    >
+      {label}
+    </span>
+  );
+}
+
 function BracketMatchCard({
   match,
+  battleDamage,
   onPlayInArena,
   onSimMatch,
   onShowDetail,
+  onHover,
+  onLeave,
 }: {
   match: TournamentMatch;
+  battleDamage: boolean;
   onPlayInArena: (roundIndex: number, matchIndex: number) => void;
   onSimMatch: (roundIndex: number, matchIndex: number) => void;
   onShowDetail: (matchId: string) => void;
+  onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
+  onLeave: () => void;
 }) {
   const fA = match.fighterAId ? FIGHTER_MAP[match.fighterAId] : null;
   const fB = match.fighterBId ? FIGHTER_MAP[match.fighterBId] : null;
@@ -197,9 +280,18 @@ function BracketMatchCard({
             <span className="slot-tbd">待上轮决出</span>
           )}
         </div>
-        {match.status === 'finished' && match.finalHpA !== undefined && (
-          <span className="slot-hp">{match.finalHpA}</span>
-        )}
+        {renderSlotHpBadge({
+          fighterMaxHp: fA ? fA.maxHp : null,
+          isFinished: match.status === 'finished',
+          finalHp: match.finalHpA,
+          startHp: match.startHpA,
+          startMaxHp: match.startMaxHpA,
+          startInjuries: match.startInjuriesA,
+          recoverySummary: isWinA ? match.winnerRecovery?.summary : undefined,
+          battleDamage,
+          onHover,
+          onLeave,
+        })}
       </div>
 
       <div className={`bracket-slot ${isWinB ? 'win' : match.status === 'finished' ? 'lose' : ''}`}>
@@ -215,9 +307,18 @@ function BracketMatchCard({
             <span className="slot-tbd">待上轮决出</span>
           )}
         </div>
-        {match.status === 'finished' && match.finalHpB !== undefined && (
-          <span className="slot-hp">{match.finalHpB}</span>
-        )}
+        {renderSlotHpBadge({
+          fighterMaxHp: fB ? fB.maxHp : null,
+          isFinished: match.status === 'finished',
+          finalHp: match.finalHpB,
+          startHp: match.startHpB,
+          startMaxHp: match.startMaxHpB,
+          startInjuries: match.startInjuriesB,
+          recoverySummary: isWinB ? match.winnerRecovery?.summary : undefined,
+          battleDamage,
+          onHover,
+          onLeave,
+        })}
       </div>
 
       {(match.status === 'ready' || match.status === 'finished') && (
@@ -259,14 +360,20 @@ function BracketMatchCard({
 
 function DoubleElimMatchCard({
   match,
+  battleDamage,
   onPlayInArena,
   onSimMatch,
   onShowDetail,
+  onHover,
+  onLeave,
 }: {
   match: DoubleElimMatch;
+  battleDamage: boolean;
   onPlayInArena: (matchId: string) => void;
   onSimMatch: (matchId: string) => void;
   onShowDetail: (matchId: string) => void;
+  onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
+  onLeave: () => void;
 }) {
   const fA = match.fighterAId ? FIGHTER_MAP[match.fighterAId] : null;
   const fB = match.fighterBId ? FIGHTER_MAP[match.fighterBId] : null;
@@ -299,9 +406,20 @@ function DoubleElimMatchCard({
             <span className="slot-tbd">{match.slotAHint ?? '待定'}</span>
           )}
         </div>
-        {match.status === 'finished' && match.finalHpA !== undefined && (
-          <span className="slot-hp">{match.finalHpA}</span>
-        )}
+        {renderSlotHpBadge({
+          fighterMaxHp: fA ? fA.maxHp : null,
+          isFinished: match.status === 'finished',
+          finalHp: match.finalHpA,
+          startHp: match.startHpA,
+          startMaxHp: match.startMaxHpA,
+          startInjuries: match.startInjuriesA,
+          recoverySummary: isWinA
+            ? match.winnerRecovery?.summary
+            : match.loserRecovery?.summary,
+          battleDamage,
+          onHover,
+          onLeave,
+        })}
       </div>
 
       <div className={`bracket-slot ${isWinB ? 'win' : match.status === 'finished' ? 'lose' : ''}`}>
@@ -315,9 +433,20 @@ function DoubleElimMatchCard({
             <span className="slot-tbd">{match.slotBHint ?? '待定'}</span>
           )}
         </div>
-        {match.status === 'finished' && match.finalHpB !== undefined && (
-          <span className="slot-hp">{match.finalHpB}</span>
-        )}
+        {renderSlotHpBadge({
+          fighterMaxHp: fB ? fB.maxHp : null,
+          isFinished: match.status === 'finished',
+          finalHp: match.finalHpB,
+          startHp: match.startHpB,
+          startMaxHp: match.startMaxHpB,
+          startInjuries: match.startInjuriesB,
+          recoverySummary: isWinB
+            ? match.winnerRecovery?.summary
+            : match.loserRecovery?.summary,
+          battleDamage,
+          onHover,
+          onLeave,
+        })}
       </div>
 
       {!match.skipped && (match.status === 'ready' || match.status === 'finished') && (
@@ -367,7 +496,12 @@ export function TournamentView({
   mode: 'kat32' | 'custom';
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
-  onReplayInArena: (fighterAId: string, fighterBId: string, seed: string) => void;
+  onReplayInArena: (
+    fighterAId: string,
+    fighterBId: string,
+    seed: string,
+    initOptions?: BattleInitOptions,
+  ) => void;
   onPlayMatchInArena: (match: ActiveTournamentMatch) => void;
 }) {
   const [customOption, setCustomOption] = useState<CustomModeOption>('double-8');
@@ -385,6 +519,7 @@ export function TournamentView({
     mode === 'kat32' ? [...CANONICAL_KAT_32_IDS] : [],
   );
   const [seedInput, setSeedInput] = useState<string>(mode === 'kat32' ? 'kat2026' : 'custom2026');
+  const [battleDamage, setBattleDamage] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [styleFilter, setStyleFilter] = useState<'all' | 'strike' | 'hybrid' | 'throw' | 'grapple'>('all');
   const [selectedSort, setSelectedSort] = useState<PoolSortKey>('default');
@@ -466,10 +601,12 @@ export function TournamentView({
     if (selectedIds.length !== targetSize) return;
     const effectiveSeed = seedInput || 'tourney';
     if (isDoubleElim) {
-      setDoubleElim(createDoubleElim8(selectedIds, effectiveSeed, { shuffle }));
+      setDoubleElim(createDoubleElim8(selectedIds, effectiveSeed, { shuffle, battleDamage }));
       setBracket(null);
     } else {
-      setBracket(createTournamentBracket(selectedIds, targetSize, effectiveSeed, { shuffle }));
+      setBracket(
+        createTournamentBracket(selectedIds, targetSize, effectiveSeed, { shuffle, battleDamage }),
+      );
       setDoubleElim(null);
     }
     setDetailMatchId(null);
@@ -480,10 +617,12 @@ export function TournamentView({
     const newSeed = String(Math.floor(Math.random() * 1_000_000));
     setSeedInput(newSeed);
     if (isDoubleElim) {
-      setDoubleElim(createDoubleElim8(selectedIds, newSeed, { shuffle: true }));
+      setDoubleElim(createDoubleElim8(selectedIds, newSeed, { shuffle: true, battleDamage }));
       setBracket(null);
     } else {
-      setBracket(createTournamentBracket(selectedIds, targetSize, newSeed, { shuffle: true }));
+      setBracket(
+        createTournamentBracket(selectedIds, targetSize, newSeed, { shuffle: true, battleDamage }),
+      );
       setDoubleElim(null);
     }
     setDetailMatchId(null);
@@ -501,7 +640,8 @@ export function TournamentView({
     const fB = FIGHTER_MAP[match.fighterBId];
     if (!fA || !fB) return;
 
-    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed);
+    const initOptions = bracket.battleDamage ? getMatchInitOptions(match) : undefined;
+    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed, initOptions);
     const expectedBracketSeed = bracket.seed;
     const expectedMatchSeed = match.seed;
     const expectedA = match.fighterAId;
@@ -516,6 +656,7 @@ export function TournamentView({
       fighterAId: expectedA,
       fighterBId: expectedB,
       seed: effectiveSeed,
+      initOptions,
       committed: false,
       commitResult: () => {
         setBracket((prev) => {
@@ -548,7 +689,8 @@ export function TournamentView({
     const fB = FIGHTER_MAP[match.fighterBId];
     if (!fA || !fB) return;
 
-    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed);
+    const initOptions = doubleElim.battleDamage ? getMatchInitOptions(match) : undefined;
+    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed, initOptions);
     const expectedBracketSeed = doubleElim.seed;
     const expectedMatchSeed = match.seed;
     const expectedA = match.fighterAId;
@@ -561,6 +703,7 @@ export function TournamentView({
       fighterAId: expectedA,
       fighterBId: expectedB,
       seed: effectiveSeed,
+      initOptions,
       committed: false,
       commitResult: () => {
         setDoubleElim((prev) => {
@@ -688,6 +831,18 @@ export function TournamentView({
                     换种子
                   </button>
                 </div>
+              </label>
+
+              <label
+                className="check-label tourney-damage-toggle"
+                title="开启后：赛后按累计受伤次数掷 1d10 医务室恢复表，第 3 次受伤起锁定 HP 上限"
+              >
+                <input
+                  type="checkbox"
+                  checked={battleDamage}
+                  onChange={(e) => setBattleDamage(e.target.checked)}
+                />
+                开启战损
               </label>
 
               <div className="btn-group">
@@ -873,7 +1028,8 @@ export function TournamentView({
             <div className="tourney-toolbar-left">
               <h2>8 人双败淘汰赛 · 胜者组 / 败者组对阵图</h2>
               <span className="subtitle">
-                赛事种子：{doubleElim.seed} · 胜者组落败跌入败者组，累计两败淘汰；败者组冠军在总决赛胜出将触发重置决胜局
+                赛事种子：{doubleElim.seed}
+                {doubleElim.battleDamage ? ' · 战损模式（悬浮血量查看赛后治疗）' : ''} · 胜者组落败跌入败者组，累计两败淘汰；败者组冠军在总决赛胜出将触发重置决胜局
               </span>
             </div>
 
@@ -941,9 +1097,12 @@ export function TournamentView({
                           <DoubleElimMatchCard
                             key={id}
                             match={doubleElim.matches[id]}
+                            battleDamage={Boolean(doubleElim.battleDamage)}
                             onPlayInArena={handlePlayDeMatchInArena}
                             onSimMatch={handleSimDeMatch}
                             onShowDetail={setDetailMatchId}
+                            onHover={onHover}
+                            onLeave={onLeave}
                           />
                         ))}
                       </div>
@@ -964,9 +1123,12 @@ export function TournamentView({
                             <DoubleElimMatchCard
                               key={id}
                               match={doubleElim.matches[id]}
+                              battleDamage={Boolean(doubleElim.battleDamage)}
                               onPlayInArena={handlePlayDeMatchInArena}
                               onSimMatch={handleSimDeMatch}
                               onShowDetail={setDetailMatchId}
+                              onHover={onHover}
+                              onLeave={onLeave}
                             />
                           ))}
                         </div>
@@ -985,9 +1147,12 @@ export function TournamentView({
                     <div className="de-col-head">{doubleElim.matches[id].stageLabel}</div>
                     <DoubleElimMatchCard
                       match={doubleElim.matches[id]}
+                      battleDamage={Boolean(doubleElim.battleDamage)}
                       onPlayInArena={handlePlayDeMatchInArena}
                       onSimMatch={handleSimDeMatch}
                       onShowDetail={setDetailMatchId}
+                      onHover={onHover}
+                      onLeave={onLeave}
                     />
                   </div>
                 ))}
@@ -1003,7 +1168,8 @@ export function TournamentView({
                 {mode === 'kat32' ? '32人拳愿淘汰赛' : `自定义 ${bracket.size} 人淘汰赛`} · 对称对阵图
               </h2>
               <span className="subtitle">
-                赛事种子：{bracket.seed} · 左右半区向中央决赛汇聚，点击「查看详情」可检视完整战报
+                赛事种子：{bracket.seed}
+                {bracket.battleDamage ? ' · 战损模式（悬浮血量查看赛后治疗）' : ''} · 左右半区向中央决赛汇聚，点击「查看详情」可检视完整战报
               </span>
             </div>
 
@@ -1150,9 +1316,12 @@ export function TournamentView({
                           <div key={match.id} className={cls}>
                             <BracketMatchCard
                               match={match}
+                              battleDamage={Boolean(bracket.battleDamage)}
                               onPlayInArena={handlePlayMatchInArena}
                               onSimMatch={handleSimMatch}
                               onShowDetail={setDetailMatchId}
+                              onHover={onHover}
+                              onLeave={onLeave}
                             />
                           </div>
                         );
@@ -1180,9 +1349,12 @@ export function TournamentView({
                       )}
                       <BracketMatchCard
                         match={symData.finalMatch}
+                        battleDamage={Boolean(bracket.battleDamage)}
                         onPlayInArena={handlePlayMatchInArena}
                         onSimMatch={handleSimMatch}
                         onShowDetail={setDetailMatchId}
+                        onHover={onHover}
+                        onLeave={onLeave}
                       />
                     </div>
                   </div>
@@ -1214,9 +1386,12 @@ export function TournamentView({
                           <div key={match.id} className={cls}>
                             <BracketMatchCard
                               match={match}
+                              battleDamage={Boolean(bracket.battleDamage)}
                               onPlayInArena={handlePlayMatchInArena}
                               onSimMatch={handleSimMatch}
                               onShowDetail={setDetailMatchId}
+                              onHover={onHover}
+                              onLeave={onLeave}
                             />
                           </div>
                         );
@@ -1233,6 +1408,7 @@ export function TournamentView({
       {detailMatch && (
         <MatchDetailModal
           match={detailMatch}
+          battleDamage={Boolean(doubleElim ? doubleElim.battleDamage : bracket?.battleDamage)}
           onClose={() => setDetailMatchId(null)}
           onHover={onHover}
           onLeave={onLeave}
