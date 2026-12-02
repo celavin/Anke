@@ -2799,3 +2799,370 @@ button:disabled {
     justify-content: flex-end;
   }
 }
+
+/* Mobile arena layout: slim top-bar, compact HUD, tab switcher & bottom action dock */
+.arena-controls-wrap {
+  display: contents;
+}
+
+.mobile-setup-bar,
+.mobile-arena-nav,
+.mobile-action-dock {
+  display: none;
+}
+
+@media (max-width: 1200px) {
+  .top-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+
+  .title-area {
+    width: 100%;
+  }
+
+  .title-top-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .title-brand {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .mode-tabs {
+    display: flex;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 4px;
+    padding: 3px;
+  }
+
+  .mode-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mode-tab {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 6px 12px;
+    font-size: 0.82rem;
+    min-height: 32px;
+  }
+
+  .arena-controls-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+  }
+
+  .mobile-setup-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .mobile-setup-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.84rem;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-vs {
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--accent);
+  }
+
+  .mobile-seed-tag {
+    font-size: 0.72rem;
+    color: var(--muted);
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+
+  .controls.mobile-collapsed {
+    display: none;
+  }
+
+  .controls.mobile-open {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    align-items: end;
+    padding-top: 2px;
+  }
+
+  .controls.mobile-open label {
+    min-width: 0;
+  }
+
+  .controls.mobile-open select,
+  .controls.mobile-open input {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .controls.mobile-open .control-seed {
+    grid-column: 1 / -1;
+  }
+
+  .controls.mobile-open .seed-group input {
+    flex: 1;
+    width: auto;
+  }
+
+  .controls.mobile-open .btn-group {
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+  }
+
+  .controls.mobile-open .desktop-only-btn {
+    display: none;
+  }
+
+  /* Compact dual HUD + 3-tab switcher */
+  .mobile-arena-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .mobile-hud-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .mobile-hud-card {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    text-align: left;
+    padding: 8px 10px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    font-weight: 400;
+    min-height: 0;
+  }
+
+  .mobile-hud-card.active {
+    border-color: var(--primary);
+    background: #1c2233;
+  }
+
+  .mobile-hud-card.winner {
+    border-color: var(--gold);
+  }
+
+  .mobile-hud-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    width: 100%;
+  }
+
+  .mobile-hud-name {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-hud-side {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 4px;
+    background: var(--panel-alt);
+    color: var(--muted);
+    font-size: 0.68rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .mobile-hud-hp {
+    font-size: 0.74rem;
+    font-weight: 700;
+    color: var(--green);
+    flex-shrink: 0;
+  }
+
+  .mobile-hud-bar {
+    width: 100%;
+    height: 6px;
+    background: #0c0e14;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .mobile-hud-bar-fill {
+    height: 100%;
+    background: var(--green);
+    border-radius: 999px;
+    transition: width 0.2s ease;
+  }
+
+  .mobile-hud-bar-fill.mid {
+    background: var(--gold);
+  }
+
+  .mobile-hud-bar-fill.low {
+    background: var(--accent);
+  }
+
+  .mobile-hud-stats {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  .mobile-hud-tag {
+    color: #fca5a5;
+    font-weight: 700;
+  }
+
+  .mobile-arena-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 3px;
+  }
+
+  .mobile-arena-tab {
+    background: transparent;
+    color: var(--muted);
+    padding: 7px 6px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 6px;
+    min-height: 34px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-arena-tab.active {
+    background: var(--primary);
+    color: #fff;
+  }
+
+  /* Show only the active mobile tab inside arena-grid */
+  .arena-grid[data-mobile-tab='battle'] .arena-slot-a,
+  .arena-grid[data-mobile-tab='battle'] .arena-slot-b {
+    display: none;
+  }
+
+  .arena-grid[data-mobile-tab='A'] .arena-slot-center,
+  .arena-grid[data-mobile-tab='A'] .arena-slot-b {
+    display: none;
+  }
+
+  .arena-grid[data-mobile-tab='B'] .arena-slot-center,
+  .arena-grid[data-mobile-tab='B'] .arena-slot-a {
+    display: none;
+  }
+
+  .arena-slot-center .log-scroll {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  /* Bottom sticky action dock */
+  .app-shell.has-mobile-dock {
+    padding-bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .app-shell.has-mobile-dock .pwa-toast {
+    bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .mobile-action-dock {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 9000;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: rgba(15, 17, 23, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.45);
+  }
+
+  .mobile-dock-turn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 36px;
+    height: 36px;
+    padding: 0 6px;
+    border-radius: 7px;
+    background: var(--panel-alt);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 800;
+    flex-shrink: 0;
+  }
+
+  .mobile-dock-turn.finished {
+    border-color: var(--gold);
+    color: var(--gold);
+  }
+
+  .mobile-dock-reset {
+    flex: 0 0 auto;
+    padding: 8px 12px;
+  }
+
+  .mobile-dock-step {
+    flex: 1.4;
+    padding: 8px 10px;
+  }
+
+  .mobile-dock-auto {
+    flex: 1;
+    padding: 8px 10px;
+  }
+}

@@ -542,6 +542,8 @@ export default function App() {
   const [reportVerbosity, setReportVerbosity] = useState<ReportVerbosity>('standard');
   const [quickCopied, setQuickCopied] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const [mobileArenaTab, setMobileArenaTab] = useState<'battle' | 'A' | 'B'>('battle');
+  const [mobileSetupOpen, setMobileSetupOpen] = useState(false);
   const logScrollRef = useRef<HTMLDivElement>(null);
 
   const handleFormulaHover = (text: string, e: React.MouseEvent<HTMLElement>) => {
@@ -581,6 +583,7 @@ export default function App() {
     setFighterBId(nextB);
     setSeedInput(nextSeed);
     resetBattle(nextA, nextB, nextSeed);
+    setMobileArenaTab('battle');
     setAppMode('arena');
   };
 
@@ -588,6 +591,7 @@ export default function App() {
     setFighterAId(nextA);
     setFighterBId(nextB);
     resetBattle(nextA, nextB, seedInput);
+    setMobileArenaTab('battle');
     setAppMode('arena');
   };
 
@@ -639,11 +643,11 @@ export default function App() {
   }, [state.events.length, state.turn, state.finished]);
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${appMode === 'arena' ? 'has-mobile-dock' : ''}`}>
       <header className="top-bar">
         <div className="title-area">
           <div className="title-top-row">
-            <div>
+            <div className="title-brand">
               <h1>平行世界的拳愿淘汰赛</h1>
               <span className="subtitle">安科战斗引擎 · 已收录 {STARTER_FIGHTERS.length} 名斗技者</span>
             </div>
@@ -688,96 +692,208 @@ export default function App() {
         </div>
 
         {appMode === 'arena' && (
-          <div className="controls">
-            <label>
-              选手 A
-              <select
-                value={fighterAId}
-                onChange={(e) => {
-                  setFighterAId(e.target.value);
-                  resetBattle(e.target.value, fighterBId, seedInput);
-                }}
+          <div className="arena-controls-wrap">
+            <div className="mobile-setup-bar">
+              <span className="mobile-setup-summary">
+                <strong>{fA.name}</strong>
+                <span className="mobile-vs">VS</span>
+                <strong>{fB.name}</strong>
+                <span className="mobile-seed-tag">#{seedInput}</span>
+              </span>
+              <button
+                type="button"
+                className="btn-secondary btn-xs"
+                onClick={() => setMobileSetupOpen((v) => !v)}
               >
-                {STARTER_FIGHTERS.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}（{STYLE_LABELS[f.style]}）
-                  </option>
-                ))}
-              </select>
-            </label>
+                {mobileSetupOpen ? '收起设置 ▴' : '换人 / 设置 ▾'}
+              </button>
+            </div>
 
-            <label>
-              选手 B
-              <select
-                value={fighterBId}
-                onChange={(e) => {
-                  setFighterBId(e.target.value);
-                  resetBattle(fighterAId, e.target.value, seedInput);
-                }}
-              >
-                {STARTER_FIGHTERS.map((f) => (
-                  <option key={f.id} value={f.id}>
-                    {f.name}（{STYLE_LABELS[f.style]}）
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className={`controls ${mobileSetupOpen ? 'mobile-open' : 'mobile-collapsed'}`}>
+              <label>
+                选手 A
+                <select
+                  value={fighterAId}
+                  onChange={(e) => {
+                    setFighterAId(e.target.value);
+                    resetBattle(e.target.value, fighterBId, seedInput);
+                  }}
+                >
+                  {STARTER_FIGHTERS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}（{STYLE_LABELS[f.style]}）
+                    </option>
+                  ))}
+                </select>
+              </label>
 
-            <label>
-              随机种子
-              <div className="seed-group">
-                <input
-                  value={seedInput}
-                  onChange={(e) => setSeedInput(e.target.value)}
-                  onBlur={() => resetBattle()}
-                />
-                <button type="button" className="btn-secondary" onClick={handleRandomSeed}>
-                  换种子
+              <label>
+                选手 B
+                <select
+                  value={fighterBId}
+                  onChange={(e) => {
+                    setFighterBId(e.target.value);
+                    resetBattle(fighterAId, e.target.value, seedInput);
+                  }}
+                >
+                  {STARTER_FIGHTERS.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.name}（{STYLE_LABELS[f.style]}）
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="control-seed">
+                随机种子
+                <div className="seed-group">
+                  <input
+                    value={seedInput}
+                    onChange={(e) => setSeedInput(e.target.value)}
+                    onBlur={() => resetBattle()}
+                  />
+                  <button type="button" className="btn-secondary" onClick={handleRandomSeed}>
+                    换种子
+                  </button>
+                </div>
+              </label>
+
+              <div className="btn-group">
+                <button type="button" className="btn-secondary desktop-only-btn" onClick={() => resetBattle()}>
+                  重置
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary desktop-only-btn"
+                  disabled={state.finished}
+                  onClick={handleStep}
+                >
+                  推进一回合
+                </button>
+                <button
+                  type="button"
+                  className="btn-accent desktop-only-btn"
+                  disabled={state.finished}
+                  onClick={handleAuto}
+                >
+                  一键完赛
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    handleBatch();
+                    setMobileArenaTab('battle');
+                    setMobileSetupOpen(false);
+                  }}
+                >
+                  批量 500 场
                 </button>
               </div>
-            </label>
-
-            <div className="btn-group">
-              <button type="button" className="btn-secondary" onClick={() => resetBattle()}>
-                重置
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={state.finished}
-                onClick={handleStep}
-              >
-                推进一回合
-              </button>
-              <button
-                type="button"
-                className="btn-accent"
-                disabled={state.finished}
-                onClick={handleAuto}
-              >
-                一键完赛
-              </button>
-              <button type="button" className="btn-secondary" onClick={handleBatch}>
-                批量 500 场
-              </button>
             </div>
           </div>
         )}
       </header>
 
-      <main className="arena-grid" style={{ display: appMode === 'arena' ? undefined : 'none' }}>
-        <FighterPanel
-          engine={engine}
-          fighter={state.fighters.A}
-          opponent={state.fighters.B}
-          isWinner={state.winner === 'A'}
-          isInGrappleControl={state.activeGrapple?.controller === 'A'}
-          isGrappleVictim={state.activeGrapple?.controller === 'B'}
-          onHover={handleFormulaHover}
-          onLeave={handleFormulaLeave}
-        />
+      {appMode === 'arena' && (
+        <div className="mobile-arena-nav">
+          <div className="mobile-hud-pair">
+            {(['A', 'B'] as const).map((side) => {
+              const ft = state.fighters[side];
+              const hpPct = Math.max(0, Math.min(100, (ft.hp / ft.maxHp) * 100));
+              const isWin = state.winner === side;
+              const isGrappleCtrl = state.activeGrapple?.controller === side;
+              const isGrappleVic = state.activeGrapple?.controller === (side === 'A' ? 'B' : 'A');
+              const turnAtk = ft.baseAtk + ft.turnBonusAtk;
+              const tags: string[] = [];
+              if (ft.stunned) tags.push('眩晕');
+              if (ft.bleedTurns > 0) tags.push(`流血${ft.bleedTurns}`);
+              if (isGrappleCtrl) tags.push('组技控');
+              if (isGrappleVic) tags.push('受控');
+              return (
+                <button
+                  key={side}
+                  type="button"
+                  className={`mobile-hud-card ${mobileArenaTab === side ? 'active' : ''} ${isWin ? 'winner' : ''}`}
+                  onClick={() => setMobileArenaTab(side)}
+                >
+                  <div className="mobile-hud-head">
+                    <span className="mobile-hud-name">
+                      <span className="mobile-hud-side">{side}</span>
+                      {ft.def.name}
+                    </span>
+                    <span className="mobile-hud-hp">
+                      {ft.hp}/{ft.maxHp}
+                    </span>
+                  </div>
+                  <div className="mobile-hud-bar">
+                    <div
+                      className={`mobile-hud-bar-fill ${hpPct <= 30 ? 'low' : hpPct <= 60 ? 'mid' : ''}`}
+                      style={{ width: `${hpPct}%` }}
+                    />
+                  </div>
+                  <div className="mobile-hud-stats">
+                    <span>攻 {turnAtk}</span>
+                    <span>防 {ft.armor}</span>
+                    <span>察 {ft.basePerception}</span>
+                    {tags.length > 0 && <span className="mobile-hud-tag">{tags.join('·')}</span>}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
 
-        <section className="center-stage">
+          <div className="mobile-arena-tabs" role="tablist" aria-label="自由对决视图切换">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileArenaTab === 'battle'}
+              className={`mobile-arena-tab ${mobileArenaTab === 'battle' ? 'active' : ''}`}
+              onClick={() => setMobileArenaTab('battle')}
+            >
+              战斗战报
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileArenaTab === 'A'}
+              className={`mobile-arena-tab ${mobileArenaTab === 'A' ? 'active' : ''}`}
+              onClick={() => setMobileArenaTab('A')}
+            >
+              A · {fA.name}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mobileArenaTab === 'B'}
+              className={`mobile-arena-tab ${mobileArenaTab === 'B' ? 'active' : ''}`}
+              onClick={() => setMobileArenaTab('B')}
+            >
+              B · {fB.name}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main
+        className="arena-grid"
+        data-mobile-tab={mobileArenaTab}
+        style={{ display: appMode === 'arena' ? undefined : 'none' }}
+      >
+        <div className="arena-slot-a">
+          <FighterPanel
+            engine={engine}
+            fighter={state.fighters.A}
+            opponent={state.fighters.B}
+            isWinner={state.winner === 'A'}
+            isInGrappleControl={state.activeGrapple?.controller === 'A'}
+            isGrappleVictim={state.activeGrapple?.controller === 'B'}
+            onHover={handleFormulaHover}
+            onLeave={handleFormulaLeave}
+          />
+        </div>
+
+        <section className="center-stage arena-slot-center">
           <div className="turn-banner">
             <span className="turn-pill">当前回合：T{state.turn}</span>
             {state.finished ? (
@@ -934,17 +1050,56 @@ export default function App() {
           })()}
         </section>
 
-        <FighterPanel
-          engine={engine}
-          fighter={state.fighters.B}
-          opponent={state.fighters.A}
-          isWinner={state.winner === 'B'}
-          isInGrappleControl={state.activeGrapple?.controller === 'B'}
-          isGrappleVictim={state.activeGrapple?.controller === 'A'}
-          onHover={handleFormulaHover}
-          onLeave={handleFormulaLeave}
-        />
+        <div className="arena-slot-b">
+          <FighterPanel
+            engine={engine}
+            fighter={state.fighters.B}
+            opponent={state.fighters.A}
+            isWinner={state.winner === 'B'}
+            isInGrappleControl={state.activeGrapple?.controller === 'B'}
+            isGrappleVictim={state.activeGrapple?.controller === 'A'}
+            onHover={handleFormulaHover}
+            onLeave={handleFormulaLeave}
+          />
+        </div>
       </main>
+
+      {appMode === 'arena' && (
+        <div className="mobile-action-dock" role="toolbar" aria-label="快捷战斗操作">
+          <span className={`mobile-dock-turn ${state.finished ? 'finished' : ''}`}>
+            {state.finished ? '终' : `T${state.turn}`}
+          </span>
+          <button
+            type="button"
+            className="btn-secondary mobile-dock-reset"
+            onClick={() => resetBattle()}
+          >
+            重置
+          </button>
+          <button
+            type="button"
+            className="btn-primary mobile-dock-step"
+            disabled={state.finished}
+            onClick={() => {
+              handleStep();
+              setMobileArenaTab('battle');
+            }}
+          >
+            推进一回合
+          </button>
+          <button
+            type="button"
+            className="btn-accent mobile-dock-auto"
+            disabled={state.finished}
+            onClick={() => {
+              handleAuto();
+              setMobileArenaTab('battle');
+            }}
+          >
+            一键完赛
+          </button>
+        </div>
+      )}
 
       <div style={{ display: appMode === 'kat32' ? undefined : 'none' }}>
         <TournamentView
@@ -976,6 +1131,7 @@ export default function App() {
             setFighterAId(nextA);
             setFighterBId(nextB);
             resetBattle(nextA, nextB, seedInput);
+            setMobileArenaTab('battle');
             setAppMode('arena');
           }}
         />
