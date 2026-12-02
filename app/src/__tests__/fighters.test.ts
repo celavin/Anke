@@ -331,6 +331,56 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
     expect(engine.state.winner).toBe('B');
   });
 
+  it('Rihito lethal counter does not defeat Meguro in damageBurnsAtk mode while baseAtk > 200', () => {
+    const engine = new BattleEngine(meguroFighter, rihitoFighter, 42);
+    const ctx = engine.getContext();
+    const meguro = engine.state.fighters.A;
+    const rihito = engine.state.fighters.B;
+
+    meguro.hp = 0;
+    meguro.flags.damageBurnsAtk = true;
+    meguro.baseAtk = 225;
+    rihito.hp = 2;
+    rihito.armor = 0;
+
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 5,
+      source: 'throw_skill',
+      label: '柔道·投',
+    });
+
+    expect(meguro.baseAtk).toBeGreaterThan(200);
+    expect(engine.state.finished).toBe(true);
+    expect(engine.state.winner).toBe('A');
+  });
+
+  it('Rihito lethal counter defeats Meguro in damageBurnsAtk mode if baseAtk drops to <= 200', () => {
+    const engine = new BattleEngine(meguroFighter, rihitoFighter, 42);
+    const ctx = engine.getContext();
+    const meguro = engine.state.fighters.A;
+    const rihito = engine.state.fighters.B;
+
+    meguro.hp = 0;
+    meguro.flags.damageBurnsAtk = true;
+    meguro.baseAtk = 205;
+    rihito.hp = 2;
+    rihito.armor = 0;
+
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 5,
+      source: 'throw_skill',
+      label: '柔道·投',
+    });
+
+    expect(meguro.baseAtk).toBeLessThanOrEqual(200);
+    expect(engine.state.finished).toBe(true);
+    expect(engine.state.winner).toBe('B');
+  });
+
   it('Ohma 极·傀儡 keeps fighting at 1 HP after 鬼鏖 & 极·缩地, and 凭神 activates cleanly', () => {
     const engine = new BattleEngine(ohmaFighter, adamFighter, 42);
     const ctx = engine.getContext();

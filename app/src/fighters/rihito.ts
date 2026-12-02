@@ -206,8 +206,7 @@ export const rihitoFighter: FighterDefinition = {
         isTrueDamage: true,
         label: '濒死·剃刀之锋',
       });
-      if (opponent.hp <= 0) {
-        ctx.forceWin(self.side, '【理人】濒死【剃刀之锋】反杀击倒对手');
+      if (ctx.state.finished && ctx.state.winner === self.side) {
         return true;
       }
       return false;
