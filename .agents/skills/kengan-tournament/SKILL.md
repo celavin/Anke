@@ -60,3 +60,4 @@ node scripts/tourney-cli.mjs fighters --preset kengan
 3. **由简入繁**：查单局优先使用默认 `--detail summary`；需要写回合过程时用 `--detail turns`；仅当用户明确索要完整逐条战报时才用 `--detail full`。
 4. **导出战报直走 `export`**：当用户要求保存/导出某场对局战报时，直接调用 `export` 子命令落盘到 `战斗记录/`，切勿先用 `match --detail full` 拉进上下文再手动写文件。
 5. **跨轮查进度**：在 32 人赛制中查看某一轮时，配合 `--round N` 过滤输出。
+6. **首轮对阵表渲染**：向用户呈现初次 `draw` 对阵表时，配合 `kengan-bracket-table` 技能（可直接将 `draw` 输出管道传入 `../.agents/skills/kengan-bracket-table/scripts/format-bracket.mjs`）输出分区 Markdown 表格并自动加粗强角色。

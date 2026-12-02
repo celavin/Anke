@@ -22,6 +22,7 @@
 | `app/scripts/flavor-cli.mjs` | 面向 Agent 的无状态风味文本采样 CLI（仅返回角色特性/技能名与风味文本） |
 | `app/scripts/tourney-cli.mjs` | 面向 Agent 的无状态淘汰赛 CLI（抽签 / 模拟 / 查进程 / 查单局） |
 | `.agents/skills/kengan-tournament/SKILL.md` | 项目内淘汰赛 Agent Skill（封装无状态 CLI 调用规范） |
+| `.agents/skills/kengan-bracket-table/SKILL.md` | 项目内首轮抽签对阵表格式化 Agent Skill（分区 Markdown 表格模板 + 强角色自动加粗脚本） |
 | `.agents/skills/kengan-flavor/SKILL.md` | 项目内风味文本采样 Agent Skill（通过 CLI 拉取真实样本把握语感） |
 | `app/src/__tests__/` | Vitest 自动化测试套件（覆盖引擎、角色机制、淘汰赛与统计导出） |
 | `app/RULES_AMBIGUITIES.md` | 规则考据与引擎默认裁定记录 |
