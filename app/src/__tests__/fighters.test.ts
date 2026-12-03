@@ -425,7 +425,7 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
     expect(engine.state.finished).toBe(false);
     expect(ohma.hp).toBe(1);
     expect(ohma.flags.ohmaPuppetUsed).toBe(true);
-    expect(ohma.flags.loseAtNextTurnStart).toBe(true);
+    expect(ohma.counters.loseAtTurnStart).toBe(engine.state.turn + 2);
   });
 
   it('Wakatsuki has no 藏底 HP lock; Cosmo slot 8-9 triggers unblockable grapple & revives with grapple bonus; Julius triggers 极致暴力 on stun', () => {
@@ -1358,5 +1358,127 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     expect(okuboEngine.state.activeGrapple).toBeNull();
     expect(target.brokenLimbs).toContain('right_leg');
     expect(okubo.hp).toBe(24);
+  });
+
+  it('Audit fixes: Meguro overflow ATK burn & logs, immediate grapple escape clash, Bando grapple logs & finish mitigation, stunned perception block, Ohma Demonsbane true damage & Puppet full extra turn', () => {
+    // 1. Meguro overflow at HP -> 0 clamps HP to 0, burns overflow*5 ATK, and logs xlarge 1d2 check
+    const mEngine = new BattleEngine(meguroFighter, adamFighter, 11);
+    const mCtx = mEngine.getContext();
+    const meguro = mEngine.state.fighters.A;
+    meguro.hp = 1;
+    mCtx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'A',
+      amount: 8,
+      tier: 'xlarge',
+      source: 'self',
+      label: '痛苦击打（自伤特大×2）',
+    });
+    expect(meguro.hp).toBe(0);
+    expect(meguro.flags.damageBurnsAtk).toBe(true);
+    expect(meguro.baseAtk).toBe(250 - 7 * 5);
+    expect(mEngine.state.events.some((e) => e.text.includes('溢出 7 点伤害转为削减 35 点 ATK'))).toBe(true);
+
+    // Subsequent xlarge hit logs 1d2生死判定
+    mCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 4,
+      tier: 'xlarge',
+      source: 'normal_strike',
+      label: '特大测试',
+    });
+    expect(mEngine.state.events.some((e) => e.text.includes('【哭泣者】特大伤害生死判定'))).toBe(true);
+
+    // 2. Immediate grapple (Okubo 脚跟锁) escaped immediately still proceeds to normal ATK clash
+    const gEngine = new BattleEngine(okuboFighter, adamFighter, 12);
+    const gAdam = gEngine.state.fighters.B;
+    gAdam.basePerception = 100; // guaranteed escape T1 脚跟锁 immediately
+    gEngine.stepTurn();
+    expect(gEngine.state.activeGrapple).toBeNull();
+    expect(gEngine.state.events.some((e) => e.turn === 1 && e.kind === 'clash')).toBe(true);
+
+    // 3. Bando logs full mitigation of Kanoh grapple ticks and reduces grapple_finish damage by 3
+    const bEngine = new BattleEngine(kanohFighter, bandoFighter, 13);
+    const bCtx = bEngine.getContext();
+    const kanoh = bEngine.state.fighters.A;
+    const bando = bEngine.state.fighters.B;
+    bando.basePerception = -100; // prevent escape so grapple ticks & finishes
+    bCtx.startGrapple(kanoh, bando, kanohFighter.defaultGrapple!(bCtx, kanoh, bando));
+    bEngine.stepTurn();
+    expect(bEngine.state.events.some((e) => e.text.includes('组技抗性完全抵消'))).toBe(true);
+    const hpBeforeFinish = bando.hp;
+    // Complete remaining 4 turns to trigger finish (8 + 1 Kanoh passive - 3 Bando reduction = 6)
+    for (let i = 0; i < 4; i++) bEngine.stepTurn();
+    expect(hpBeforeFinish - bando.hp).toBe(6);
+
+    // 4. Stunned defender cannot perceive skills (checkSkillPerception & Bando 手鞭)
+    const sEngine = new BattleEngine(gaolangFighter, adamFighter, 14);
+    const sCtx = sEngine.getContext();
+    const sGaolang = sEngine.state.fighters.A;
+    const sAdam = sEngine.state.fighters.B;
+    sAdam.basePerception = 100;
+    sAdam.stunned = true;
+    const perceived = sCtx.checkSkillPerception(
+      sGaolang,
+      sAdam,
+      { id: 'gaolang_flash', name: '闪击刺拳', category: 'strike' },
+      80,
+      '>=',
+    );
+    expect(perceived).toBe(false);
+    expect(sEngine.state.events.some((e) => e.text.includes('处于无法行动状态，无法察觉'))).toBe(true);
+
+    // 5. Ohma Demonsbane triggers accurately against lethal true damage (Kuroki 魔枪) despite 操流 flatReduction
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const dEngine = new BattleEngine(kurokiFighter, ohmaFighter, seed);
+      const dCtx = dEngine.getContext();
+      const dOhma = dEngine.state.fighters.B;
+      dOhma.flags.ohmaFirstStrikeSkillDodged = true; // bypass 极·缩地
+      dOhma.hp = 3;
+      const dealt = dCtx.dealDamage({
+        attackerId: 'A',
+        defenderId: 'B',
+        amount: 5,
+        source: 'strike_skill',
+        isTrueDamage: true,
+        label: '魔枪',
+      });
+      expect(dealt).toBe(0);
+      expect(dOhma.flags.ohmaDemonsbaneUsed).toBe(true);
+    }
+
+    // 6. Ohma 极·傀儡 triggered at T1 allows full combat in T2 (even taking lethal damage) and expires at T3 start
+    const pEngine = new BattleEngine(adamFighter, ohmaFighter, 15);
+    const pCtx = pEngine.getContext();
+    const pOhma = pEngine.state.fighters.B;
+    pOhma.flags.ohmaDemonsbaneUsed = true;
+    pEngine.state.turn = 1;
+    pCtx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 30,
+      source: 'normal_strike',
+      label: 'T1致命击',
+    });
+    expect(pEngine.state.finished).toBe(false);
+    expect(pOhma.counters.loseAtTurnStart).toBe(3);
+    // T2 runs normally and Ohma survives lethal damage during T2
+    pEngine.stepTurn();
+    expect(pEngine.state.turn).toBe(2);
+    expect(pEngine.state.finished).toBe(false);
+    pCtx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 30,
+      source: 'normal_strike',
+      label: 'T2续战承伤',
+    });
+    expect(pEngine.state.finished).toBe(false);
+    // T3 start expires 极·傀儡
+    pEngine.stepTurn();
+    expect(pEngine.state.turn).toBe(3);
+    expect(pEngine.state.finished).toBe(true);
+    expect(pEngine.state.winner).toBe('A');
   });
 });

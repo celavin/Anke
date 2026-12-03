@@ -158,6 +158,7 @@ export const kurokiFighter: FighterDefinition = {
       return { hit: false, diff };
     },
     onBeforeSkillCast: (ctx, caster, self, skill) => {
+      if (self.stunned || self.cannotActThisTurn) return true;
       const alreadySeen = self.seenSkillIds.includes(skill.id);
       if (!alreadySeen) {
         self.seenSkillIds.push(skill.id);

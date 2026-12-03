@@ -331,4 +331,28 @@ describe('Tournament engine & bracket simulation', () => {
       expect(r3m4.highlights.some((h) => h.includes('胜者：'))).toBe(true);
     }
   });
+
+  it('grants one free post-match recovery without incrementing injuryCount when unscathed below maxHp', () => {
+    // Full HP & unscathed -> stays full without rolling
+    const full = resolvePostMatchRecovery(21, 21, 1, 'free-heal-full', false);
+    expect(full.injuryCount).toBe(1);
+    expect(full.afterHp).toBe(21);
+    expect(full.afterMaxHp).toBe(21);
+    expect(full.roll).toBeUndefined();
+    expect(full.summary).toContain('无伤完胜');
+
+    // Below maxHp & unscathed -> rolls free recovery, keeps injuryCount and maxHp unchanged
+    const free = resolvePostMatchRecovery(16, 21, 2, 'free-heal-below', false);
+    expect(free.injuryCount).toBe(2);
+    expect(free.afterMaxHp).toBe(21);
+    expect(free.roll).toBeGreaterThanOrEqual(1);
+    expect(free.afterHp).toBeGreaterThanOrEqual(16);
+    expect(free.afterHp).toBeLessThanOrEqual(21);
+    expect(free.summary).toContain('无伤免费治疗');
+
+    // Even at prevInjuryCount >= 3, free recovery must not lower maxHp cap
+    const freeHighInj = resolvePostMatchRecovery(12, 21, 3, 'free-heal-cap', false);
+    expect(freeHighInj.injuryCount).toBe(3);
+    expect(freeHighInj.afterMaxHp).toBe(21);
+  });
 });

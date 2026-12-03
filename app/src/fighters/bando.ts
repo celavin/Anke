@@ -18,7 +18,7 @@ export const bandoFighter: FighterDefinition = {
     {
       name: '无法被绞死的男人',
       flavor: '庆幸吧小宇宙',
-      description: '自身受到的小伤害与中伤害均 -1；免疫组技终结直接败北，且对手组技的每回合伤害与削弱效果均 -3；对抗组技时基础察觉值 +50。',
+      description: '自身受到的小伤害与中伤害均 -1；免疫组技终结直接败北，且对手组技的每回合伤害、削弱与终结伤害均 -3；对抗组技时基础察觉值 +50。',
     },
   ],
   skills: [
@@ -37,13 +37,17 @@ export const bandoFighter: FighterDefinition = {
           opponent.seenSkillIds.push('bando_whip_arm');
         }
         let passes = 0;
-        const rolls: number[] = [];
-        for (let i = 0; i < 3; i++) {
-          const check = ctx.rollPerceptionFor(opponent, 'anti_skill');
-          rolls.push(check.total);
-          if (check.total >= 80) passes += 1;
+        if (opponent.stunned || opponent.cannotActThisTurn) {
+          ctx.log('skill', `${opponent.def.name} 处于无法行动状态，无法对【手鞭】进行察觉判定！`);
+        } else {
+          const rolls: number[] = [];
+          for (let i = 0; i < 3; i++) {
+            const check = ctx.rollPerceptionFor(opponent, 'anti_skill');
+            rolls.push(check.total);
+            if (check.total >= 80) passes += 1;
+          }
+          ctx.log('skill', `${opponent.def.name}【手鞭】三重察觉判定（要求≥80）：[${rolls.join(' / ')}] → 通过 ${passes} 次`);
         }
-        ctx.log('skill', `${opponent.def.name}【手鞭】三重察觉判定（要求≥80）：[${rolls.join(' / ')}] → 通过 ${passes} 次`);
 
         if (passes >= 3) {
           ctx.log('skill', `${opponent.def.name} 完全看穿【手鞭】，释放失败！`);
@@ -113,6 +117,9 @@ export const bandoFighter: FighterDefinition = {
       } else if (role === 'defender') {
         if (modCtx.request.tier === 'small' || modCtx.request.tier === 'medium') {
           modCtx.addReduction(1, '无法被绞死的男人');
+        }
+        if (modCtx.request.source === 'grapple_finish') {
+          modCtx.addReduction(3, '无法被绞死的男人·组技抗性');
         }
       }
     },

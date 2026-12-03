@@ -142,6 +142,7 @@ export const meguroFighter: FighterDefinition = {
   hooks: {
     onBattleStart: (_ctx, self) => {
       self.flags.immuneToLimbBreak = true;
+      self.flags.overflowDamageBurnsAtk = true;
     },
     getEffectiveStat: (_ctx, self, _opp, stat, currentValue, _reason, onTerm) => {
       if (stat === 'atk' && self.bleedTurns > 0) {
@@ -162,11 +163,17 @@ export const meguroFighter: FighterDefinition = {
         if (tier === 'small') {
           modCtx.setFixed(3, '哭泣者·ATK-15');
         } else if (tier === 'medium') {
-          modCtx.setFixed(ctx.rng.d(2) === 1 ? 3 : 4, '哭泣者·ATK-15/20');
+          const medRoll = ctx.rng.d(2);
+          modCtx.setFixed(medRoll === 1 ? 3 : 4, `哭泣者·ATK-${medRoll === 1 ? 15 : 20}(1d2:${medRoll})`);
         } else if (tier === 'large') {
           modCtx.setFixed(4, '哭泣者·ATK-20');
         } else if (tier === 'xlarge') {
-          if (ctx.rng.d(2) === 2) {
+          const lethalRoll = ctx.rng.d(2);
+          ctx.log(
+            'status',
+            `【哭泣者】特大伤害生死判定【1d2：${lethalRoll}】→ ${lethalRoll === 2 ? '承受不住，被彻底击毙！' : '撑住未倒，改为削减 30 点基础 ATK！'}`,
+          );
+          if (lethalRoll === 2) {
             modCtx.cancelDamage = true;
             ctx.forceWin(opponent.side, `${self.def.name} 在【哭泣者】状态下被彻底击毙`);
           } else {

@@ -180,7 +180,7 @@ export function resolvePostMatchRecovery(
   tookDamage: boolean,
 ): PostMatchRecoveryInfo {
   const safeBeforeHp = Math.max(1, Math.min(beforeMaxHp, beforeHp));
-  if (!tookDamage) {
+  if (!tookDamage && safeBeforeHp >= beforeMaxHp) {
     return {
       injuryCount: prevInjuryCount,
       beforeHp,
@@ -191,7 +191,9 @@ export function resolvePostMatchRecovery(
     };
   }
 
-  const injuryCount = prevInjuryCount + 1;
+  const isFreeRecovery = !tookDamage;
+  const injuryCount = isFreeRecovery ? prevInjuryCount : prevInjuryCount + 1;
+  const tableTier = Math.max(1, injuryCount);
   const rng = new SeededRng(recoverySeed);
   const roll = rng.d(10);
   let critSubRoll: 1 | 2 | undefined;
@@ -199,20 +201,20 @@ export function resolvePostMatchRecovery(
   let base = 16;
   let bonus = 0;
 
-  if (injuryCount === 1) {
+  if (tableTier === 1) {
     base = 16;
     if (roll === 4) bonus = 3;
     else if (roll === 5) bonus = 6;
     else if (roll === 6) bonus = 8;
     else if (roll >= 7 && roll <= 9) isFull = true;
-  } else if (injuryCount === 2) {
+  } else if (tableTier === 2) {
     base = 14;
     if (roll === 4) bonus = 3;
     else if (roll === 5) bonus = 6;
     else if (roll === 6) bonus = 8;
     else if (roll === 7) bonus = 10;
     else if (roll === 8 || roll === 9) isFull = true;
-  } else if (injuryCount === 3) {
+  } else if (tableTier === 3) {
     base = 12;
     if (roll === 4) bonus = 3;
     else if (roll === 5) bonus = 6;
@@ -242,7 +244,7 @@ export function resolvePostMatchRecovery(
   const rawTarget = isFull
     ? beforeMaxHp
     : Math.min(beforeMaxHp, Math.max(safeBeforeHp, base + bonus));
-  const afterMaxHp = injuryCount >= 3 ? rawTarget : beforeMaxHp;
+  const afterMaxHp = !isFreeRecovery && injuryCount >= 3 ? rawTarget : beforeMaxHp;
   const afterHp = Math.min(afterMaxHp, rawTarget);
   const capMark = afterMaxHp < beforeMaxHp ? '↓' : '';
   const critText = critSubRoll ? `(1d2=${critSubRoll})` : '';
@@ -255,7 +257,9 @@ export function resolvePostMatchRecovery(
     afterHp,
     beforeMaxHp,
     afterMaxHp,
-    summary: `伤${injuryCount} 1d10=${roll}${critText} → ${afterHp}/${afterMaxHp}${capMark}`,
+    summary: isFreeRecovery
+      ? `无伤免费治疗 1d10=${roll}${critText} → ${afterHp}/${afterMaxHp}`
+      : `伤${injuryCount} 1d10=${roll}${critText} → ${afterHp}/${afterMaxHp}${capMark}`,
   };
 }
 

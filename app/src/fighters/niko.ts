@@ -268,8 +268,14 @@ export const nikoFighter: FighterDefinition = {
       // Demonsbane check: highest CT (>5) skill OR lethal incoming damage
       if (!self.flags.nikoDemonsbaneUsed && !self.flags._inDemonsbane) {
         const raw = modCtx.overrideFixedAmount ?? modCtx.request.amount;
-        const estOutgoing = Math.max(0, raw + modCtx.flatBonus - modCtx.flatReduction) * modCtx.multiplier;
-        const isLethal = estOutgoing - (modCtx.request.isTrueDamage ? 0 : self.armor) >= self.hp;
+        const estOutgoing = modCtx.request.isTrueDamage
+          ? Math.max(0, Math.floor(raw * modCtx.multiplier))
+          : Math.max(
+              0,
+              Math.floor(Math.max(0, raw + modCtx.flatBonus - modCtx.flatReduction) * modCtx.multiplier),
+            );
+        const effArmor = modCtx.request.isTrueDamage || modCtx.request.ignoreArmor ? 0 : self.armor;
+        const isLethal = estOutgoing - effArmor >= self.hp;
         if (self.flags.nikoDemonsbanePendingSkill || isLethal) {
           self.flags.nikoDemonsbaneUsed = true;
           self.flags.nikoDemonsbanePendingSkill = false;
@@ -295,11 +301,23 @@ export const nikoFighter: FighterDefinition = {
       }
     },
     onLethal: (ctx, self) => {
+      if (
+        self.counters.loseAtTurnStart !== undefined &&
+        ctx.state.turn < self.counters.loseAtTurnStart
+      ) {
+        self.hp = 1;
+        ctx.log('status', `【极·傀儡】持续生效，${self.def.name} 燃尽潜能仍未倒下！`);
+        return true;
+      }
       if (!self.flags.nikoPuppetUsed) {
         self.flags.nikoPuppetUsed = true;
         self.hp = 1;
-        self.flags.loseAtNextTurnStart = true;
-        ctx.log('status', `【极·傀儡】触发！${self.def.name} 燃尽潜能，强行续战一回合！`);
+        const expireTurn = ctx.state.turn + 2;
+        self.counters.loseAtTurnStart = expireTurn;
+        ctx.log(
+          'status',
+          `【极·傀儡】触发！${self.def.name} 燃尽潜能，强行续战一回合（将于 T${expireTurn} 开始时失效）！`,
+        );
         return true;
       }
       return false;

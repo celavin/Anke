@@ -56,7 +56,7 @@ export const ohmaFighter: FighterDefinition = {
       name: '二虎流·王马',
       flavor: '谢谢你，二虎',
       description:
-        '金刚：对手本回合获得额外 ATK 时，自身获得（对手额外 ATK - 10，最低 0）点本回合额外 ATK，且本回合自身受伤 -1；极·抱骨：肢体破坏伤害减半且免疫直接败北；水天：对手 HP ≤ 14 时，对手回避自身攻击改为发动【水天型组技】；极·水镜：察觉挣脱对手组技时，立刻反手以对手同招反绞并当回合结算第 1 回合；操流：自身受到对手打击系或投系技能伤害时减免（1+1d3）点；极·傀儡：每场首次濒死时自身 HP 锁定为 1 并续战 1 回合（下回合开始判负）；火天：自身受到的 1 个大伤害视为回避，且释放可升级技能时自身察觉判定 ≥ 50 则升级；极·缩地：回避本场首次受到的打击系技能，且本场首次释放可升级技能必定升级。',
+        '金刚：对手本回合获得额外 ATK 时，自身获得（对手额外 ATK - 10，最低 0）点本回合额外 ATK，且本回合自身受伤 -1；极·抱骨：肢体破坏伤害减半且免疫直接败北；水天：对手 HP ≤ 14 时，对手回避自身攻击改为发动【水天型组技】；极·水镜：察觉挣脱对手组技时，立刻反手以对手同招反绞并当回合结算第 1 回合；操流：自身受到对手打击系或投系技能伤害时减免（1+1d3）点；极·傀儡：每场首次濒死时自身 HP 锁定为 1 并强行续战 1 回合（续战期间不倒下，下下回合开始判负）；火天：自身受到的 1 个大伤害视为回避，且释放可升级技能时自身察觉判定 ≥ 50 则升级；极·缩地：回避本场首次受到的打击系技能，且本场首次释放可升级技能必定升级。',
     },
   ],
   defaultGrapple: (_ctx, self) => createWaterSkyGrapple(self),
@@ -396,8 +396,14 @@ export const ohmaFighter: FighterDefinition = {
 
       if (!self.flags.ohmaDemonsbaneUsed && !self.flags._inOhmaDemonsbane) {
         const raw = modCtx.overrideFixedAmount ?? modCtx.request.amount;
-        const estOutgoing = Math.max(0, raw + modCtx.flatBonus - modCtx.flatReduction) * modCtx.multiplier;
-        const isLethal = estOutgoing - (modCtx.request.isTrueDamage ? 0 : self.armor) >= self.hp;
+        const estOutgoing = modCtx.request.isTrueDamage
+          ? Math.max(0, Math.floor(raw * modCtx.multiplier))
+          : Math.max(
+              0,
+              Math.floor(Math.max(0, raw + modCtx.flatBonus - modCtx.flatReduction) * modCtx.multiplier),
+            );
+        const effArmor = modCtx.request.isTrueDamage || modCtx.request.ignoreArmor ? 0 : self.armor;
+        const isLethal = estOutgoing - effArmor >= self.hp;
         if (self.flags.ohmaDemonsbanePendingSkill || isLethal) {
           self.flags.ohmaDemonsbaneUsed = true;
           self.flags.ohmaDemonsbanePendingSkill = false;
@@ -429,11 +435,23 @@ export const ohmaFighter: FighterDefinition = {
       }
     },
     onLethal: (ctx, self) => {
+      if (
+        self.counters.loseAtTurnStart !== undefined &&
+        ctx.state.turn < self.counters.loseAtTurnStart
+      ) {
+        self.hp = 1;
+        ctx.log('status', `【极·傀儡】持续生效，${self.def.name} 凭意志强撑身躯仍未倒下！`);
+        return true;
+      }
       if (self.flags.ohmaPuppetUsed) return false;
       self.flags.ohmaPuppetUsed = true;
       self.hp = 1;
-      self.flags.loseAtNextTurnStart = true;
-      ctx.log('status', `【极·傀儡】触发！${self.def.name} 凭意志驱动身躯，强行续战一回合！`);
+      const expireTurn = ctx.state.turn + 2;
+      self.counters.loseAtTurnStart = expireTurn;
+      ctx.log(
+        'status',
+        `【极·傀儡】触发！${self.def.name} 凭意志驱动身躯，强行续战一回合（将于 T${expireTurn} 开始时失效）！`,
+      );
       return true;
     },
   },

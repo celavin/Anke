@@ -317,6 +317,11 @@ export class BattleEngine {
     threshold: number,
     failIf: '>=' | '>',
   ): boolean {
+    if (defender.stunned || defender.cannotActThisTurn) {
+      this.log('skill', `${defender.def.name} 处于无法行动状态，无法察觉【${skill.name}】！`);
+      return false;
+    }
+
     if (
       defender.flags.neverPerceiveDirectSkills &&
       (skill.category === 'strike' || skill.category === 'throw')
@@ -694,7 +699,14 @@ export class BattleEngine {
       return finalHpLoss;
     }
 
-    defender.hp -= finalHpLoss;
+    const burnOverflowOnZero =
+      Boolean(defender.flags.overflowDamageBurnsAtk) &&
+      !defender.flags.damageBurnsAtk &&
+      hpBefore > 0 &&
+      finalHpLoss >= hpBefore;
+    const atkBurnOverflow = burnOverflowOnZero ? finalHpLoss - hpBefore : 0;
+
+    defender.hp = burnOverflowOnZero ? 0 : defender.hp - finalHpLoss;
 
     if (attacker.side !== defender.side) {
       attacker.turnDamageDealt += finalHpLoss;
@@ -755,6 +767,23 @@ export class BattleEngine {
     }
 
     this.checkLethal(defender);
+    if (
+      !this.state.finished &&
+      atkBurnOverflow > 0 &&
+      defender.flags.damageBurnsAtk
+    ) {
+      const atkBefore = defender.baseAtk;
+      const atkLoss = atkBurnOverflow * 5;
+      defender.baseAtk = Math.max(0, defender.baseAtk - atkLoss);
+      this.log(
+        'damage',
+        `【哭泣者】溢出 ${atkBurnOverflow} 点伤害转为削减 ${atkLoss} 点 ATK（ATK: ${atkBefore} → ${defender.baseAtk}）`,
+      );
+      if (defender.baseAtk <= 200) {
+        const opp = this.ctx.getOpponent(defender.side);
+        this.forceWin(opp.side, `${defender.def.name} 基础 ATK 降至 ${defender.baseAtk}（≤ 200）`);
+      }
+    }
     if (
       modCtx.request.tier &&
       modCtx.request.source !== 'self' &&
@@ -958,10 +987,14 @@ export class BattleEngine {
         );
         if (options?.resolveFirstTickImmediately && !this.state.finished && this.grappleImmediateDepth < 3) {
           this.grappleImmediateDepth += 1;
+          let consumed = true;
           try {
-            this.resolveActiveGrapple();
+            consumed = this.resolveActiveGrapple();
           } finally {
             this.grappleImmediateDepth -= 1;
+          }
+          if (!consumed && !this.state.finished && !this.state.activeGrapple) {
+            this.grappleTriggeredThisTurn = false;
           }
         }
         return;
@@ -990,10 +1023,14 @@ export class BattleEngine {
 
     if (options?.resolveFirstTickImmediately && !this.state.finished && this.grappleImmediateDepth < 3) {
       this.grappleImmediateDepth += 1;
+      let consumed = true;
       try {
-        this.resolveActiveGrapple();
+        consumed = this.resolveActiveGrapple();
       } finally {
         this.grappleImmediateDepth -= 1;
+      }
+      if (!consumed && !this.state.finished && !this.state.activeGrapple) {
+        this.grappleTriggeredThisTurn = false;
       }
     }
   }
@@ -1436,6 +1473,11 @@ export class BattleEngine {
           isTrueDamage: grapple.spec.trueDamagePerTurn,
           label: `${grapple.spec.name}（持续伤害）`,
         });
+      } else {
+        this.log(
+          'grapple',
+          `【${grapple.spec.name}】本回合持续伤害（${rawTickDmg}）被 ${victim.def.name} 的组技抗性完全抵消！`,
+        );
       }
     }
     const rawAtkPen = grapple.spec.atkPenaltyPerTurn ?? 0;
@@ -1453,6 +1495,11 @@ export class BattleEngine {
         if (reduced > 0) {
           victim.def.hooks?.onGrappleAtkReduced?.(this.ctx, victim, controller, reduced);
         }
+      } else {
+        this.log(
+          'grapple',
+          `【${grapple.spec.name}】本回合 ATK 削减（${rawAtkPen}）被 ${victim.def.name} 的组技抗性完全抵消！`,
+        );
       }
     }
     if (!this.state.finished && grapple.spec.perceptionPenaltyPerTurn) {
@@ -1812,11 +1859,17 @@ export class BattleEngine {
     const a = this.state.fighters.A;
     const b = this.state.fighters.B;
 
-    // Delayed defeat check (e.g. Gaolang 【泰国的斗神】)
+    // Delayed defeat check (e.g. Gaolang 【泰国的斗神】, Ohma/Niko 【极·傀儡】)
     for (const f of [a, b]) {
-      if (f.flags.loseAtNextTurnStart) {
+      const puppetExpired = f.counters.loseAtTurnStart !== undefined && turn >= f.counters.loseAtTurnStart;
+      if (f.flags.loseAtNextTurnStart || puppetExpired) {
         const opp = this.ctx.getOpponent(f.side);
-        this.forceWin(opp.side, `${f.def.name} 耗尽最后一击后倒下`);
+        if (puppetExpired) {
+          this.log('status', `【极·傀儡】失效！${f.def.name} 耗尽意志力后倒下！`);
+          this.forceWin(opp.side, `${f.def.name}【极·傀儡】失效后倒下`);
+        } else {
+          this.forceWin(opp.side, `${f.def.name} 耗尽最后一击后倒下`);
+        }
         this.state.history.push({
           turn,
           events: [...this.currentTurnEvents],
