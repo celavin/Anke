@@ -759,6 +759,21 @@ export function TournamentView({
 
   const champion = bracket?.championId ? FIGHTER_MAP[bracket.championId] : null;
 
+  const championDefeatedNames = useMemo(() => {
+    if (!bracket?.championId) return [];
+    const champId = bracket.championId;
+    const names: string[] = [];
+    for (const round of bracket.rounds) {
+      const match = round.find((m) => m.status === 'finished' && m.winnerId === champId);
+      if (!match) continue;
+      const oppId = match.fighterAId === champId ? match.fighterBId : match.fighterAId;
+      if (oppId) {
+        names.push(FIGHTER_MAP[oppId]?.name ?? oppId);
+      }
+    }
+    return names;
+  }, [bracket]);
+
   const symData = useMemo(() => {
     if (!bracket) return null;
     const totalRounds = bracket.rounds.length;
@@ -1081,6 +1096,7 @@ export function TournamentView({
                   🥉 季军：<strong>{FIGHTER_MAP[doubleElim.thirdPlaceId]?.name}</strong>
                 </span>
               )}
+              <span className="champion-seed">赛事种子：{doubleElim.seed}</span>
             </div>
           )}
 
@@ -1281,8 +1297,12 @@ export function TournamentView({
               {champion.title && <span className="fighter-title">「{champion.title}」</span>}
               <span className={`style-tag style-${champion.style}`}>{STYLE_LABELS[champion.style]}</span>
               <span className="champion-stats">
-                基础 ATK {champion.baseAtk} · 体力 {champion.maxHp} · 连克 {bracket.rounds.length} 轮夺冠
+                基础 ATK {champion.baseAtk} · 体力 {champion.maxHp} ·{' '}
+                {championDefeatedNames.length > 0
+                  ? `连克 ${championDefeatedNames.join(' → ')} 夺冠`
+                  : `连克 ${bracket.rounds.length} 轮夺冠`}
               </span>
+              <span className="champion-seed">赛事种子：{bracket.seed}</span>
             </div>
           )}
 
