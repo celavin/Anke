@@ -21,6 +21,7 @@ export type MatchDetailLevel = 'summary' | 'turns' | 'full';
 export const NON_CANON_POOL_EXCLUDED_IDS = new Set([
   'gojo',
   'sukuna',
+  'ryu',
   'kanoh_martial',
   'kanoh_wu',
   'raian_kure',

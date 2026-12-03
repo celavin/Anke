@@ -18,6 +18,7 @@ const MANAGED_CARDS = [
   { id: 'shen', filename: '申武龙.txt' },
   { id: 'gojo', filename: '五条悟.txt' },
   { id: 'sukuna', filename: '两面宿傩.txt' },
+  { id: 'ryu', filename: '隆.txt' },
 ];
 
 const tmpEntry = resolve(appDir, '.sync-cards-entry.tmp.ts');

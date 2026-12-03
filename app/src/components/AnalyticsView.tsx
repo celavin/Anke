@@ -43,7 +43,7 @@ type TelemetrySortField =
   | 'skillPerceivedByOpponentRate'
   | 'avgDodgesPerMatch';
 
-const EXCLUDED_NON_CANON_IDS = new Set(['gojo', 'sukuna', 'kanoh_martial', 'kanoh_wu', 'raian_kure']);
+const EXCLUDED_NON_CANON_IDS = new Set(['gojo', 'sukuna', 'ryu', 'kanoh_martial', 'kanoh_wu', 'raian_kure']);
 const KENGAN_CANON_IDS = STARTER_FIGHTERS.filter((f) => !EXCLUDED_NON_CANON_IDS.has(f.id)).map((f) => f.id);
 const ALL_FIGHTER_IDS = STARTER_FIGHTERS.map((f) => f.id);
 

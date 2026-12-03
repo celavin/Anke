@@ -299,7 +299,16 @@ export class BattleEngine {
       extras.push({ amount: bonus, source: bonusSource });
     }
     const eff = bd.total + bonus;
-    const res = this.rng.rollPerception(eff);
+    let res = this.rng.rollPerception(eff);
+    if (fighter.flags.rerollFailedPerception && res.dieSides > 0) {
+      const res2 = this.rng.rollPerception(eff);
+      const chosen = res2.total > res.total ? res2 : res;
+      this.log(
+        'info',
+        `${fighter.def.name} 察觉判定双掷取高：【${res.total} / ${res2.total}】→ 取 ${chosen.total}`,
+      );
+      res = chosen;
+    }
     const formula = buildSumFormula(
       bd.base,
       bd.baseSource,
@@ -345,7 +354,17 @@ export class BattleEngine {
     if (seenBonus !== 0) extras.push({ amount: seenBonus, source: '先之先·已见技能' });
     if (extraPercBonus !== 0) extras.push({ amount: extraPercBonus, source: '无形·适应技能' });
 
-    const check = this.rng.rollPerception(bd.total + seenBonus + extraPercBonus);
+    const effPerc = bd.total + seenBonus + extraPercBonus;
+    let check = this.rng.rollPerception(effPerc);
+    if (defender.flags.rerollFailedPerception && check.dieSides > 0) {
+      const check2 = this.rng.rollPerception(effPerc);
+      const chosen = check2.total > check.total ? check2 : check;
+      this.log(
+        'info',
+        `${defender.def.name} 察觉判定双掷取高：【${check.total} / ${check2.total}】→ 取 ${chosen.total}`,
+      );
+      check = chosen;
+    }
     caster.stats.skillPerceptionChecksAgainst += 1;
     const formula = buildSumFormula(
       bd.base,
@@ -1193,9 +1212,10 @@ export class BattleEngine {
         if (rerollCrit) {
           const sub = this.rng.d(2);
           this.log('info', `大成功被强制重判【1d2：${sub}】`);
-          if (sub === 1) {
+          if (sub === 1 || defender.flags.fumbleBecomesCrit) {
             defender.stats.crits += 1;
-            this.log('crit', `${defender.def.name} 再次大成功！顺势反击 ${attacker.def.name}！`);
+            const note = sub !== 1 ? '（大失败视为大成功）' : '';
+            this.log('crit', `${defender.def.name} 再次大成功${note}！顺势反击 ${attacker.def.name}！`);
             this.resolveStrikeAttack(defender, attacker, { isCounter: true, recursionDepth: depth + 1 });
           } else {
             defender.stats.fumbles += 1;
@@ -1210,6 +1230,12 @@ export class BattleEngine {
         break;
       }
       case 'force_fumble': {
+        if (defender.flags.fumbleBecomesCrit) {
+          defender.stats.crits += 1;
+          this.log('crit', `${defender.def.name} 大失败视为大成功！顺势反击 ${attacker.def.name}！`);
+          this.resolveStrikeAttack(defender, attacker, { isCounter: true, recursionDepth: depth + 1 });
+          break;
+        }
         if (defender.flags.noFumbleThisTurn) {
           defender.stats.dodges += 1;
           this.log('dodge', `${defender.def.name} 本回合无法触发大失败，视为回避！`);
@@ -1227,9 +1253,10 @@ export class BattleEngine {
           sub = this.rng.d(2);
           this.log('info', `对手首次大成功重判【1d2：${sub}】`);
         }
-        if (sub === 1) {
+        if (sub === 1 || defender.flags.fumbleBecomesCrit) {
           defender.stats.crits += 1;
-          this.log('crit', `${defender.def.name} 大成功！顺势反击 ${attacker.def.name}！`);
+          const note = sub !== 1 ? '（大失败视为大成功）' : '';
+          this.log('crit', `${defender.def.name} 大成功${note}！顺势反击 ${attacker.def.name}！`);
           this.resolveStrikeAttack(defender, attacker, {
             isCounter: true,
             recursionDepth: depth + 1,

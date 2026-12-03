@@ -89,6 +89,8 @@ function getSafeguardItems(fighter: FighterState): Array<{ label: string; availa
     items.push({ label: '执念首次锁1血', available: !fighter.flags.jurotaLethalSaved });
   } else if (id === 'rolon') {
     items.push({ label: '马尼拉首次锁1血', available: !fighter.flags.rolonLethalSaved });
+  } else if (id === 'ryu') {
+    items.push({ label: '架势（限一次）', available: !fighter.flags.ryuStanceUsed });
   } else if (id === 'shen') {
     items.push({ label: '呼吸首次免眩晕', available: Boolean(fighter.flags.shenFirstStunImmune) });
     items.push({ label: '濒死调息锁2HP', available: !fighter.flags.shenLethalSaved });
@@ -313,6 +315,7 @@ function FighterPanel({
         {fighter.flags.kanedaCrossStance && <span className="status-pill form">阴阳交叉构</span>}
         {fighter.flags.indraAwakened && <span className="status-pill form">因陀罗觉醒</span>}
         {fighter.flags.inabaEdgingActive && <span className="status-pill form">躪步·无伤</span>}
+        {fighter.flags.denjinCharge && <span className="status-pill form">电刃炼气</span>}
         {(fighter.flags.nikaidoCounterReady || fighter.flags.sawadaCounterReady) && (
           <span className="status-pill form">反击蓄势</span>
         )}

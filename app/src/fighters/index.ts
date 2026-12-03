@@ -36,6 +36,7 @@ import { raianFighter } from './raian';
 import { raianKureFighter } from './raian_kure';
 import { rihitoFighter } from './rihito';
 import { rolonFighter } from './rolon';
+import { ryuFighter } from './ryu';
 import { ryukiFighter } from './ryuki';
 import { sawPaingFighter } from './saw_paing';
 import { sawadaFighter } from './sawada';
@@ -91,6 +92,7 @@ export const STARTER_FIGHTERS: FighterDefinition[] = [
   shenFighter,
   gojoFighter,
   sukunaFighter,
+  ryuFighter,
 ];
 
 export const FIGHTER_MAP: Record<string, FighterDefinition> = Object.fromEntries(
@@ -135,6 +137,7 @@ export {
   raianKureFighter,
   rihitoFighter,
   rolonFighter,
+  ryuFighter,
   ryukiFighter,
   sawPaingFighter,
   sawadaFighter,
