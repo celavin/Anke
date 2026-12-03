@@ -25,6 +25,7 @@ import {
   kiryuFighter,
   kogaFighter,
   kurokiFighter,
+  maiFighter,
   meguroFighter,
   mikazuchiFighter,
   mokichiFighter,
@@ -741,7 +742,7 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
   });
 
   it('runs full 703-pairing round-robin across 3 seeds (2109 battles) with zero errors', () => {
-    expect(STARTER_FIGHTERS).toHaveLength(46);
+    expect(STARTER_FIGHTERS).toHaveLength(47);
     for (let i = 0; i < STARTER_FIGHTERS.length; i++) {
       for (let j = i + 1; j < STARTER_FIGHTERS.length; j++) {
         const res = batchSimulate(
@@ -1746,5 +1747,136 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     }
     expect(testedEvade).toBe(true);
     expect(testedFail).toBe(true);
+  });
+
+  it('Mai Shiranui: charm perception debuff, table dodge/Kachousen, Flame economy, Ryuenbu/Kagerou/Shinobibachi/Hishou Ryuenjin, and throw/grapple weakness', () => {
+    // 1. 开场【魅惑之舞】永久降低对手 10 点基础察觉（最低降至 0）
+    const eng = new BattleEngine(maiFighter, kurokiFighter, 501);
+    const kuroki = eng.state.fighters.B;
+    expect(kuroki.basePerception).toBe(kurokiFighter.basePerception - 10);
+
+    const engZero = new BattleEngine(maiFighter, adamFighter, 502);
+    expect(engZero.state.fighters.B.basePerception).toBe(0);
+
+    // 2. 受击表修改：防守侧 1 小 1 中视为回避；进攻侧小伤害视为【花蝶扇】
+    const engDef = new BattleEngine(maiFighter, adamFighter, 5025);
+    const ctxDef = engDef.getContext();
+    ctxDef.resolveStrikeAttack(engDef.state.fighters.B, engDef.state.fighters.A);
+    const defTable = engDef.state.events.find((e) => e.kind === 'damage_table')?.tableDisplay;
+    expect(defTable).toBeDefined();
+    expect(defTable!.slots[1].kind).toBe('dodge');
+    expect(defTable!.slots[2].kind).toBe('small');
+    expect(defTable!.slots[3].kind).toBe('dodge');
+    expect(defTable!.slots[4].kind).toBe('medium');
+
+    const engAtk = new BattleEngine(maiFighter, adamFighter, 503);
+    const ctxAtk = engAtk.getContext();
+    ctxAtk.resolveStrikeAttack(engAtk.state.fighters.A, engAtk.state.fighters.B);
+    const atkTable = engAtk.state.events.find((e) => e.kind === 'damage_table')?.tableDisplay;
+    expect(atkTable!.slots[1].kind).toBe('custom_skill');
+    expect(atkTable!.slots[1].label).toBe('花蝶扇');
+    expect(atkTable!.slots[2].kind).toBe('custom_skill');
+    expect(atkTable!.slots[2].label).toBe('花蝶扇');
+
+    // 3. 回避与中伤害积攒【焰】（上限 5）且回避下回合 ATK +10
+    const engFlame = new BattleEngine(maiFighter, adamFighter, 504);
+    const ctxF = engFlame.getContext();
+    const fMai = engFlame.state.fighters.A;
+    const fAdam = engFlame.state.fighters.B;
+    maiFighter.hooks!.onDodge!(ctxF, fMai, fAdam, 'defender');
+    expect(fMai.counters.flame).toBe(1);
+    expect(fMai.nextTurnAtkMod).toBe(10);
+    maiFighter.hooks!.onDamageTierResolved!(ctxF, fMai, fAdam, 'medium', 2, 'attacker');
+    expect(fMai.counters.flame).toBe(2);
+
+    // 4. 【花蝶扇】消耗 1 层【焰】造成 2+2 伤害，并在下回合临时降低对手 10 察觉后恢复
+    const engFan = new BattleEngine(maiFighter, okuboFighter, 505);
+    const ctxFan = engFan.getContext();
+    const fanMai = engFan.state.fighters.A;
+    const fanOpp = engFan.state.fighters.B;
+    fanMai.counters.flame = 1;
+    fanOpp.basePerception = 20;
+    const oppHp0 = fanOpp.hp;
+    const oppPercep0 = fanOpp.basePerception;
+    maiFighter.hooks!.onCustomSlotTriggered!(ctxFan, fanMai, fanOpp, 'mai_kachousen');
+    expect(fanMai.counters.flame).toBe(0);
+    expect(oppHp0 - fanOpp.hp).toBe(4);
+    maiFighter.hooks!.onTurnStart!(ctxFan, fanMai, fanOpp);
+    expect(fanOpp.basePerception).toBe(oppPercep0 - 10);
+    maiFighter.hooks!.onTurnEnd!(ctxFan, fanMai, fanOpp);
+    expect(fanOpp.basePerception).toBe(oppPercep0);
+
+    // 5. 对手技能失败触发【飞翔龙炎阵】：焰强化造成 5 伤并附加 1 回合流血
+    const engAnti = new BattleEngine(maiFighter, adamFighter, 506);
+    const ctxAnti = engAnti.getContext();
+    const aMai = engAnti.state.fighters.A;
+    const aAdam = engAnti.state.fighters.B;
+    aMai.counters.flame = 1;
+    const adamHp0 = aAdam.hp;
+    maiFighter.hooks!.onSkillPerceived!(ctxAnti, aMai, aAdam, 'strike', '测试技');
+    expect(aMai.counters.flame).toBe(0);
+    expect(adamHp0 - aAdam.hp).toBe(5);
+    expect(aAdam.bleedTurns).toBeGreaterThanOrEqual(1);
+
+    // 6. 【龙炎舞】焰强化：5 伤 + 下回合 ATK -10 + 对手冷却中技能 CT +1
+    const engRyu = new BattleEngine(maiFighter, wakatsukiFighter, 507);
+    const ctxRyu = engRyu.getContext();
+    const rMai = engRyu.state.fighters.A;
+    const rWaka = engRyu.state.fighters.B;
+    rMai.counters.flame = 1;
+    rWaka.basePerception = -100; // 确保龙炎舞不被识破
+    const cdBefore = rWaka.skillCooldowns['wakatsuki_blast_core'];
+    expect(cdBefore).toBeGreaterThan(0);
+    const ryuenbu = maiFighter.skills.find((s) => s.id === 'mai_ryuenbu')!;
+    ryuenbu.execute(ctxRyu, rMai, rWaka);
+    expect(rMai.counters.flame).toBe(0);
+    expect(rWaka.nextTurnAtkMod).toBe(-10);
+    expect(rWaka.skillCooldowns['wakatsuki_blast_core']).toBe(cdBefore + 1);
+
+    // 7. 【阳炎之舞】蓄满 5 层【焰】+ 3 真伤 + 连续 3 回合额外 ATK +15
+    const engKag = new BattleEngine(maiFighter, wakatsukiFighter, 508);
+    const ctxKag = engKag.getContext();
+    const kMai = engKag.state.fighters.A;
+    const kWaka = engKag.state.fighters.B;
+    const wakaHp0 = kWaka.hp;
+    const kagerou = maiFighter.skills.find((s) => s.id === 'mai_kagerou')!;
+    kagerou.execute(ctxKag, kMai, kWaka);
+    expect(kMai.counters.flame).toBe(5);
+    expect(wakaHp0 - kWaka.hp).toBe(3);
+    expect(kMai.turnBonusAtk).toBe(15);
+    expect(kMai.counters.kagerouBuffTurns).toBe(2);
+
+    // 8. 【超必杀忍蜂】消耗全部 5 层【焰】造成 16 点真伤并眩晕
+    kWaka.basePerception = -100;
+    const wakaHp1 = kWaka.hp;
+    const shinobibachi = maiFighter.skills.find((s) => s.id === 'mai_shinobibachi')!;
+    shinobibachi.execute(ctxKag, kMai, kWaka);
+    expect(kMai.counters.flame).toBe(0);
+    expect(kMai.turnBonusAtk).toBe(45); // 阳炎 15 + 超必杀忍蜂 30
+    expect(wakaHp1 - kWaka.hp).toBe(16);
+    expect(kWaka.stunned).toBe(true);
+
+    // 9. 软肋：受到投技/组技或重伤状态受击额外 +1 伤害
+    const engWeak = new BattleEngine(maiFighter, adamFighter, 509);
+    const ctxW = engWeak.getContext();
+    const wMai = engWeak.state.fighters.A;
+    const throwDealt = ctxW.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 2,
+      source: 'throw_skill',
+      label: '测试投技',
+    });
+    expect(throwDealt).toBe(3);
+
+    wMai.severeInjuryCount = 1;
+    const severeDealt = ctxW.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 2,
+      source: 'normal_strike',
+      label: '测试普攻',
+    });
+    expect(severeDealt).toBe(3);
   });
 });
