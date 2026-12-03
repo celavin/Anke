@@ -1739,10 +1739,16 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
       if (d === 0) {
         testedEvade = true;
         expect(rTrue.hp).toBe(hp0);
-        expect(eTrue.state.events.some((ev) => ev.text.includes('回避本次真实伤害并立刻反击'))).toBe(true);
+        const stanceIdx = eTrue.state.events.findIndex((ev) => ev.text.includes('回避本次真实伤害并立刻反击'));
+        const dodgeIdx = eTrue.state.events.findIndex((ev) => ev.text.includes('免疫/回避了本次 测试真伤'));
+        const counterIdx = eTrue.state.events.findIndex((ev) => ev.text.includes('顺势发动【架势】反击'));
+        expect(stanceIdx).toBeGreaterThanOrEqual(0);
+        expect(dodgeIdx).toBeGreaterThan(stanceIdx);
+        expect(counterIdx).toBeGreaterThan(dodgeIdx);
       } else {
         testedFail = true;
         expect(d).toBe(10); // 不叠加减伤
+        expect(eTrue.state.events.some((ev) => ev.text.includes('真实伤害不触发减伤'))).toBe(true);
       }
     }
     expect(testedEvade).toBe(true);

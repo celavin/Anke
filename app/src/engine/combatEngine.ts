@@ -596,6 +596,7 @@ export class BattleEngine {
     if (modCtx.cancelDamage) {
       defender.stats.dodges += 1;
       this.log('dodge', `${defender.def.name} 免疫/回避了本次 ${req.label}`);
+      modCtx.afterCancel?.();
       return 0;
     }
 

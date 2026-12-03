@@ -1,14 +1,15 @@
 import type { CombatContext, FighterDefinition, FighterState } from '../engine/types';
 
-function triggerDenjinCharge(ctx: CombatContext, self: FighterState): void {
+function triggerDenjinCharge(ctx: CombatContext, self: FighterState, reason?: string): void {
   if (ctx.state.finished) return;
   const alreadyCharged = Boolean(self.flags.denjinCharge);
   self.flags.denjinCharge = true;
+  const prefix = reason ? `${reason}，` : '';
   ctx.log(
     'status',
     alreadyCharged
-      ? `${self.def.name} 发动【电刃炼气】，维持【电刃炼气】充能状态！`
-      : `${self.def.name} 发动【电刃炼气】，进入【电刃炼气】状态！`,
+      ? `${prefix}${self.def.name} 发动【电刃炼气】，维持【电刃炼气】充能状态！`
+      : `${prefix}${self.def.name} 发动【电刃炼气】，进入【电刃炼气】状态！`,
   );
 }
 
@@ -55,7 +56,7 @@ function executeHadouken(ctx: CombatContext, self: FighterState, opponent: Fight
   });
 
   if (hadNoArmor && !ctx.state.finished) {
-    triggerDenjinCharge(ctx, self);
+    triggerDenjinCharge(ctx, self, `对手原本无护甲`);
   }
 }
 
@@ -141,13 +142,13 @@ function executeHashogeki(ctx: CombatContext, self: FighterState, opponent: Figh
   }
 
   if (hitsExecuted >= 3 && !ctx.state.finished) {
-    triggerDenjinCharge(ctx, self);
+    triggerDenjinCharge(ctx, self, '【波掌击】达成 3 连击');
   }
 }
 
 function executeTomoeNage(ctx: CombatContext, self: FighterState, opponent: FighterState): void {
   if (ctx.state.finished) return;
-  ctx.log('skill', `${self.def.name} 回避后顺势对 ${opponent.def.name} 发动【巴投】！`);
+  ctx.log('skill', `【暗杀拳】${self.def.name} 回避后顺势对 ${opponent.def.name} 发动【巴投】！`);
   const perceived = ctx.checkSkillPerception(
     self,
     opponent,
@@ -236,7 +237,7 @@ export const ryuFighter: FighterDefinition = {
         const label = upgraded ? '真·升龙拳' : '升龙拳';
         const upgradeNote = upgraded ? '（消耗【电刃炼气】升级）' : '';
         ctx.addTurnBonusAtk(self, 50, label);
-        ctx.log('skill', `【${label}】${upgradeNote}气势爆发！${self.def.name} 本回合额外 ATK +50`);
+        ctx.log('skill', `【${label}】${upgradeNote}发动！${self.def.name} 本回合额外 ATK +50`);
         const perceived = ctx.checkSkillPerception(
           self,
           opponent,
@@ -329,7 +330,7 @@ export const ryuFighter: FighterDefinition = {
         self.armor += 1;
         ctx.log(
           'status',
-          `【武道宗师】残血爆发（HP ${self.hp} ≤ 8）：${self.def.name} 基础 ATK 永久 +5（当前 ${self.baseAtk}），获得 1 点护甲（当前护甲 ${self.armor}）`,
+          `【武道宗师】回合初（HP ${self.hp} ≤ 8）：${self.def.name} 基础 ATK 永久 +5（当前 ${self.baseAtk}），获得 1 点护甲（当前护甲 ${self.armor}）`,
         );
       }
     },
@@ -398,7 +399,7 @@ export const ryuFighter: FighterDefinition = {
     onDamageTierResolved: (ctx, self, _opp, tier, _dealt, role) => {
       if (role !== 'attacker') return;
       if (tier === 'large') {
-        triggerDenjinCharge(ctx, self);
+        triggerDenjinCharge(ctx, self, '【暗杀拳】造成大伤害');
       } else if (tier === 'xlarge') {
         self.armor += 3;
         ctx.log('status', `【暗杀拳】造成特大伤害，${self.def.name} 获得 3 点护甲（当前护甲 ${self.armor}）`);
@@ -429,26 +430,40 @@ export const ryuFighter: FighterDefinition = {
       }
 
       const effectiveArmor = modCtx.request.isTrueDamage || modCtx.request.ignoreArmor ? 0 : self.armor;
+      const isHighDamage = incoming >= 10;
       const isLethal = !modCtx.request.nonLethal && incoming - effectiveArmor >= self.hp && self.hp > 0;
-      if (incoming < 10 && !isLethal) return;
+      if (!isHighDamage && !isLethal) return;
 
       self.flags.ryuStanceUsed = true;
       const d1 = ctx.rng.d(5);
       const d2 = ctx.rng.d(5);
       const roll = 10 + d1 + d2;
+      const dmgType = modCtx.request.isTrueDamage ? '真实伤害' : '伤害';
+      const armorText = effectiveArmor > 0 ? `/护甲 ${effectiveArmor}` : '';
+      const triggerReason =
+        isHighDamage && isLethal
+          ? `即将受到 ${incoming} 点致命${dmgType}（≥10 且致命）`
+          : isLethal
+            ? `即将受到致命${dmgType}（${incoming} 点，当前 HP ${self.hp}${armorText}）`
+            : `即将受到 ${incoming} 点${dmgType}（≥10）`;
 
       if (modCtx.request.isTrueDamage) {
         if (roll >= 15) {
           modCtx.cancelDamage = true;
           ctx.log(
             'status',
-            `${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll} ≥ 15】，回避本次真实伤害并立刻反击！`,
+            `【武道宗师】${triggerReason}，${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll} ≥ 15】，回避本次真实伤害并立刻反击！`,
           );
-          ctx.resolveStrikeAttack(self, opponent, { isCounter: true });
+          modCtx.afterCancel = () => {
+            if (!ctx.state.finished) {
+              ctx.log('crit', `${self.def.name} 顺势发动【架势】反击！`);
+              ctx.resolveStrikeAttack(self, opponent, { isCounter: true });
+            }
+          };
         } else {
           ctx.log(
             'status',
-            `${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll} < 15】，未能回避本次真实伤害`,
+            `【武道宗师】${triggerReason}，${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll} < 15】，未能回避本次真实伤害（真实伤害不触发减伤）`,
           );
         }
         return;
@@ -459,12 +474,12 @@ export const ryuFighter: FighterDefinition = {
         self.flags._pendingStanceCounter = true;
         ctx.log(
           'status',
-          `${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll} > ${incoming}】，化解伤害并准备立刻反击！`,
+          `【武道宗师】${triggerReason}，${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll} > ${incoming}】，本次伤害 -${roll}（完全化解），准备立刻反击！`,
         );
       } else {
         ctx.log(
           'status',
-          `${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll}】，本次伤害 -${roll}`,
+          `【武道宗师】${triggerReason}，${self.def.name} 发动【架势】！判定【10+2d5(${d1}+${d2})=${roll} ≤ ${incoming}】，本次伤害 -${roll}（未超过本次伤害，不触发反击）`,
         );
       }
     },

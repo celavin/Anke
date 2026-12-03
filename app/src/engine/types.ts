@@ -110,6 +110,7 @@ export interface DamageModifyContext {
   maxDamageCap?: number;
   maxDamageCapSource?: string;
   cancelDamage?: boolean;
+  afterCancel?: () => void;
   addBonus: (amount: number, source: string) => void;
   addReduction: (amount: number, source: string) => void;
   addMultiplier: (factor: number, source: string) => void;
