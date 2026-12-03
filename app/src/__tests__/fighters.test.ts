@@ -1879,4 +1879,42 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     });
     expect(severeDealt).toBe(3);
   });
+
+  it('Mikazuchi Rei: Round 2 skips ATK clash when a grapple is initiated during skill phase', () => {
+    let observedGrappleInRound2 = false;
+    for (let seed = 1; seed <= 80; seed++) {
+      const engine = new BattleEngine(okuboFighter, mikazuchiFighter, seed);
+      engine.runFullBattle(12);
+      for (const snap of engine.state.history) {
+        const round2Idx = snap.events.findIndex((e) => e.text.includes('进入第二轮正常判定环节'));
+        if (round2Idx < 0) continue;
+        const round2Events = snap.events.slice(round2Idx + 1);
+        const grappleStartIdx = round2Events.findIndex(
+          (e) => e.kind === 'grapple' && e.text.includes('发动组技'),
+        );
+        if (grappleStartIdx < 0) continue;
+
+        // If a grapple was initiated in Round 2 and NOT escaped without re-entering another grapple,
+        // there must be no ATK clash after the final grapple start in that turn.
+        let lastGrappleStartIdx = -1;
+        for (let i = round2Events.length - 1; i >= 0; i--) {
+          if (round2Events[i].kind === 'grapple' && round2Events[i].text.includes('发动组技')) {
+            lastGrappleStartIdx = i;
+            break;
+          }
+        }
+        const escapedAfterLastStart = round2Events
+          .slice(lastGrappleStartIdx + 1)
+          .some((e) => e.kind === 'grapple' && e.text.includes('成功挣脱'));
+        if (!escapedAfterLastStart) {
+          observedGrappleInRound2 = true;
+          const clashAfterGrapple = round2Events
+            .slice(lastGrappleStartIdx + 1)
+            .some((e) => e.kind === 'clash');
+          expect(clashAfterGrapple).toBe(false);
+        }
+      }
+    }
+    expect(observedGrappleInRound2).toBe(true);
+  });
 });

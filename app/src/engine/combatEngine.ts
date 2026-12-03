@@ -176,6 +176,8 @@ export class BattleEngine {
         this.resolveStrikeAttack(attacker, defender, opts),
       runSkillPhaseFor: (fighter, opponent, phase) =>
         this.runSkillPhase(fighter, opponent, phase),
+      isTurnInterruptedByGrapple: () =>
+        Boolean(this.state.activeGrapple || this.grappleTriggeredThisTurn),
       runAtkClash: (round1PercDefender) => this.runAtkClash(round1PercDefender),
       forceWin: (winner, reason) => this.forceWin(winner, reason),
       rollPerceptionFor: (fighter, reason = 'normal', bonus = 0, bonusSource = '额外加成') =>

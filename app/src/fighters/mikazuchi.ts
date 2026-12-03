@@ -96,7 +96,11 @@ export const mikazuchiFighter: FighterDefinition = {
       // Status skills fire before Round 1
       ctx.runSkillPhaseFor(self, opponent, 'status');
       ctx.runSkillPhaseFor(opponent, self, 'status');
-      if (ctx.state.finished) return true;
+      if (ctx.state.finished || ctx.isTurnInterruptedByGrapple()) {
+        self.flags.dreamStepThisTurn = false;
+        self.flags.inRound2 = false;
+        return true;
+      }
 
       self.flags.inRound2 = false;
       ctx.log('info', `【雷神】第一轮雷速突袭判定开始（${opponent.def.name} 获得察觉加成）`);
@@ -129,7 +133,7 @@ export const mikazuchiFighter: FighterDefinition = {
         return true;
       }
 
-      // Round 1 failed -> enter normal Round 2 (main + post_buff skills + normal ATK clash)
+      // Round 1 failed -> enter normal Round 2 (main + post_buff skills + post-skill hooks + normal ATK clash)
       self.flags.inRound2 = true;
       ctx.log('info', `【雷神】第一轮未能压制，进入第二轮正常判定环节！`);
       ctx.runSkillPhaseFor(self, opponent, 'main');
@@ -137,7 +141,14 @@ export const mikazuchiFighter: FighterDefinition = {
       ctx.runSkillPhaseFor(self, opponent, 'post_buff');
       ctx.runSkillPhaseFor(opponent, self, 'post_buff');
 
-      if (!ctx.state.finished) {
+      if (!ctx.state.finished && !ctx.isTurnInterruptedByGrapple()) {
+        self.def.hooks?.onPostSkillPhase?.(ctx, self, opponent);
+        if (!ctx.state.finished && !ctx.isTurnInterruptedByGrapple()) {
+          opponent.def.hooks?.onPostSkillPhase?.(ctx, opponent, self);
+        }
+      }
+
+      if (!ctx.state.finished && !ctx.isTurnInterruptedByGrapple()) {
         const r2 = ctx.runAtkClash();
         if (r2) {
           ctx.resolveStrikeAttack(r2.winner, r2.loser);

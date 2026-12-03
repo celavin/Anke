@@ -583,6 +583,7 @@ export interface CombatContext {
     options?: StrikeAttackOptions,
   ) => void;
   runSkillPhaseFor: (fighter: FighterState, opponent: FighterState, phase: SkillPhase) => void;
+  isTurnInterruptedByGrapple: () => boolean;
   runAtkClash: (round1PerceptionBonusForDefender?: FighterState) => ClashOutcome | null;
   forceWin: (winner: Side, reason: string) => void;
   rollPerceptionFor: (
