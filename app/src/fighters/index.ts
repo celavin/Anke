@@ -33,6 +33,7 @@ import { nikoFighter } from './niko';
 import { ohmaFighter } from './ohma';
 import { okuboFighter } from './okubo';
 import { raianFighter } from './raian';
+import { raianKureFighter } from './raian_kure';
 import { rihitoFighter } from './rihito';
 import { rolonFighter } from './rolon';
 import { ryukiFighter } from './ryuki';
@@ -54,6 +55,7 @@ export const STARTER_FIGHTERS: FighterDefinition[] = [
   gaolangFighter,
   hatsumiFighter,
   raianFighter,
+  raianKureFighter,
   mikazuchiFighter,
   akoyaFighter,
   juliusFighter,
@@ -130,6 +132,7 @@ export {
   ohmaFighter,
   okuboFighter,
   raianFighter,
+  raianKureFighter,
   rihitoFighter,
   rolonFighter,
   ryukiFighter,

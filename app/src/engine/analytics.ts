@@ -965,6 +965,7 @@ export interface MultiTournamentOptions {
   runs: number;
   baseSeed: string | number;
   fighterMap: Record<string, FighterDefinition>;
+  battleDamage?: boolean;
 }
 
 export interface FighterTournamentStats {
@@ -993,6 +994,7 @@ export interface MultiTournamentResult {
   totalMatches: number;
   poolSize: number;
   baseSeed: string | number;
+  battleDamage: boolean;
   entries: FighterTournamentStats[];
 }
 
@@ -1006,7 +1008,7 @@ export interface MultiTournamentRunner {
 export function createMultiTournamentRunner(
   options: MultiTournamentOptions,
 ): MultiTournamentRunner {
-  const { poolIds, bracketSize, runs, baseSeed, fighterMap } = options;
+  const { poolIds, bracketSize, runs, baseSeed, fighterMap, battleDamage = false } = options;
   if (poolIds.length < bracketSize) {
     throw new Error(`选手池人数（${poolIds.length}）不足 ${bracketSize} 人淘汰赛要求`);
   }
@@ -1055,6 +1057,7 @@ export function createMultiTournamentRunner(
 
       const initial = createTournamentBracket(entrants, bracketSize, `${baseSeed}-run-${runIdx}`, {
         shuffle: true,
+        battleDamage,
       });
       const done = simulateTournamentAll(initial, fighterMap);
       const totalRounds = done.rounds.length;
@@ -1133,6 +1136,7 @@ export function createMultiTournamentRunner(
       totalMatches,
       poolSize: poolIds.length,
       baseSeed,
+      battleDamage: Boolean(battleDamage),
       entries,
     };
   };

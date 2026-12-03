@@ -9,6 +9,7 @@ const rawDir = resolve(appDir, '..', '角色卡');
 
 // 仅同步由代码作为唯一真相源维护的自创/续作角色卡，不覆盖原帖摘录的旧卡
 const MANAGED_CARDS = [
+  { id: 'raian_kure', filename: '吴雷庵【吴一族传承】.txt' },
   { id: 'koga', filename: '成岛光我.txt' },
   { id: 'ryuki', filename: '卧王龙鬼.txt' },
   { id: 'jurota', filename: '岚山十郎太.txt' },

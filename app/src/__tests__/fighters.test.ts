@@ -36,6 +36,7 @@ import {
   ohmaFighter,
   okuboFighter,
   raianFighter,
+  raianKureFighter,
   rihitoFighter,
   rolonFighter,
   ryukiFighter,
@@ -739,7 +740,7 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
   });
 
   it('runs full 703-pairing round-robin across 3 seeds (2109 battles) with zero errors', () => {
-    expect(STARTER_FIGHTERS).toHaveLength(44);
+    expect(STARTER_FIGHTERS).toHaveLength(45);
     for (let i = 0; i < STARTER_FIGHTERS.length; i++) {
       for (let j = i + 1; j < STARTER_FIGHTERS.length; j++) {
         const res = batchSimulate(
@@ -1480,5 +1481,58 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     expect(pEngine.state.turn).toBe(3);
     expect(pEngine.state.finished).toBe(true);
     expect(pEngine.state.winner).toBe('A');
+  });
+
+  it('Raian Kure Techniques mechanics: Removal normal x2 only, Avidya on dodge, Lionbite on stun & execute, Buddha Killer true dmg, Hard Slam armor strip', () => {
+    const engine = new BattleEngine(raianKureFighter, adamFighter, 101);
+    const ctx = engine.getContext();
+    const rk = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+
+    // 1. 百分百解放: normal_strike x2, skill not x2
+    const removal = raianKureFighter.skills.find((s) => s.id === 'raian_kure_removal')!;
+    removal.execute(ctx, rk, adam);
+    expect(rk.flags.removalActive).toBe(true);
+    expect(rk.baseAtk).toBe(285);
+    expect(rk.basePerception).toBe(30);
+
+    const hpBeforeNormal = adam.hp;
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 3,
+      tier: 'large',
+      source: 'normal_strike',
+      label: '普通打击（大伤害）',
+    });
+    expect(hpBeforeNormal - adam.hp).toBe(6);
+
+    // 2. 对手回避触发【无明】: 2 点真实伤害 + 下回合 ATK +10
+    const hpBeforeAvidya = adam.hp;
+    raianKureFighter.hooks!.onDodge!(ctx, rk, adam, 'attacker');
+    expect(hpBeforeAvidya - adam.hp).toBe(2);
+    expect(rk.nextTurnAtkMod).toBe(10);
+
+    // 3. 对手眩晕触发【狮子咬】: 4 点真伤（HP <= 8 时额外 +2 共 6 点）并解除眩晕
+    const engineStun = new BattleEngine(raianKureFighter, murobuchiFighter, 102);
+    const ctxStun = engineStun.getContext();
+    const muro = engineStun.state.fighters.B;
+    muro.hp = 8;
+    ctxStun.applyStun(muro, 'strike');
+    expect(muro.hp).toBe(2);
+    expect(muro.stunned).toBe(false);
+
+    // 4. 【炼狱】在解放状态下移除对手至多 2 点护甲
+    const engine2 = new BattleEngine(raianKureFighter, adamFighter, 202);
+    const ctx2 = engine2.getContext();
+    const rk2 = engine2.state.fighters.A;
+    const adam2 = engine2.state.fighters.B;
+    rk2.flags.removalActive = true;
+    adam2.armor = 3;
+    adam2.basePerception = -100; // 确保不识破
+    const hardSlam = raianKureFighter.skills.find((s) => s.id === 'raian_kure_hard_slam')!;
+    hardSlam.execute(ctx2, rk2, adam2);
+    expect(adam2.armor).toBe(0); // 先移除 2 点护甲，剩余 1 点被炼狱伤害吸收
+    expect(adam2.nextTurnAtkMod).toBe(-15);
   });
 });

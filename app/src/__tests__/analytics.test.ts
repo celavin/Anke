@@ -129,10 +129,20 @@ describe('Battle Analytics & Recap', () => {
     const sumSemis = syncRes.entries.reduce((s, e) => s + e.semifinalsCount, 0);
     const sumR1Exits = syncRes.entries.reduce((s, e) => s + e.round1ExitCount, 0);
 
+    expect(syncRes.battleDamage).toBe(false);
     expect(sumChamps).toBe(12);
     expect(sumFinals).toBe(24);
     expect(sumSemis).toBe(48);
     expect(sumR1Exits).toBe(48);
+
+    const dmgRes1 = simulateManyTournaments({ ...opts, battleDamage: true });
+    const dmgRes2 = simulateManyTournaments({ ...opts, battleDamage: true });
+    expect(dmgRes1.battleDamage).toBe(true);
+    expect(dmgRes1).toEqual(dmgRes2);
+    expect(dmgRes1.entries.reduce((s, e) => s + e.championships, 0)).toBe(12);
+    expect(dmgRes1.entries.reduce((s, e) => s + e.finalsCount, 0)).toBe(24);
+    expect(dmgRes1.entries.reduce((s, e) => s + e.semifinalsCount, 0)).toBe(48);
+    expect(dmgRes1.entries.reduce((s, e) => s + e.round1ExitCount, 0)).toBe(48);
   });
 
   it('exports battle, tournament, and telemetry reports in Anke, Markdown, CSV, and JSON formats', () => {

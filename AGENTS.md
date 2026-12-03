@@ -69,4 +69,5 @@ Set-Location app; npm.cmd run sync-cards; if ($LASTEXITCODE -ne 0) { exit $LASTE
 - **确定性随机**：战斗、淘汰赛抽签与统计分析中的全部骰点均经由 `SeededRng` 生成，相同阵容与随机种子必然产出完全一致的战报与胜负。
 - **原文检索方式**：`原文/tieba_lz_7038463764.md` 体积约 1.5 MB，核对原作段落时先查 [原文/索引.md](./原文/索引.md) 定位行号，再按行区间分段读取。
 - **角色卡单一真相源（SSOT）**：对战区左右人物卡与人物卡图鉴直接读取 `app/src/fighters/<id>.ts`；托管角色卡通过 `npm.cmd run sync-cards` 同步导出至 `角色卡/*.txt`。详细规范见 [docs/04-角色卡设计规范.md](./docs/04-角色卡设计规范.md)。
+- **查看角色卡**：若用户要求查看选手角色卡，在明确非代码工作的情况下,直接读取项目根目录 角色卡/ 下的对应 .txt 文件即可。
 - **版本管理（Git）**：本项目已接入 Git 版本控制，远程仓库为 `https://github.com/celavin/Anke.git`（主分支 `main`，忽略规则见 [.gitignore](./.gitignore)）。**记得时常提交**：每完成一项独立改动（如引擎修改、新角色接入、前端调整或文档更新）并通过校验后，应及时 `git commit` 并推送至 `origin/main`，保持提交记录清晰、便于回溯。

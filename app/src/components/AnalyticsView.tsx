@@ -43,7 +43,7 @@ type TelemetrySortField =
   | 'skillPerceivedByOpponentRate'
   | 'avgDodgesPerMatch';
 
-const EXCLUDED_NON_CANON_IDS = new Set(['gojo', 'sukuna', 'kanoh_martial', 'kanoh_wu']);
+const EXCLUDED_NON_CANON_IDS = new Set(['gojo', 'sukuna', 'kanoh_martial', 'kanoh_wu', 'raian_kure']);
 const KENGAN_CANON_IDS = STARTER_FIGHTERS.filter((f) => !EXCLUDED_NON_CANON_IDS.has(f.id)).map((f) => f.id);
 const ALL_FIGHTER_IDS = STARTER_FIGHTERS.map((f) => f.id);
 
@@ -567,6 +567,7 @@ export function AnalyticsView({
   const [tourneyBracketSize, setTourneyBracketSize] = useState<TournamentSize>(32);
   const [tourneyRuns, setTourneyRuns] = useState<50 | 100 | 200 | 500>(100);
   const [tourneySeed, setTourneySeed] = useState('monte2026');
+  const [tourneyBattleDamage, setTourneyBattleDamage] = useState(false);
   const [tourneyRunning, setTourneyRunning] = useState(false);
   const [tourneyProgress, setTourneyProgress] = useState({ done: 0, total: 0 });
   const [tourneyResult, setTourneyResult] = useState<MultiTournamentResult | null>(null);
@@ -706,6 +707,7 @@ export function AnalyticsView({
       runs: tourneyRuns,
       baseSeed: nextSeed,
       fighterMap: FIGHTER_MAP,
+      battleDamage: tourneyBattleDamage,
     });
     setTourneyRunning(true);
     setTourneyProgress({ done: 0, total: runner.totalRuns });
@@ -1641,6 +1643,19 @@ export function AnalyticsView({
                 />
               </label>
 
+              <label
+                className="check-label tourney-damage-toggle"
+                title="开启后：赛后按累计受伤次数掷 1d10 医务室恢复表，第 3 次受伤起锁定 HP 上限"
+              >
+                <input
+                  type="checkbox"
+                  checked={tourneyBattleDamage}
+                  disabled={tourneyRunning}
+                  onChange={(e) => setTourneyBattleDamage(e.target.checked)}
+                />
+                开启战损
+              </label>
+
               <div className="btn-group toolbar-cta">
                 <button
                   type="button"
@@ -1680,7 +1695,9 @@ export function AnalyticsView({
           {tourneyRunning && (
             <div className="stage-box progress-card">
               <div className="progress-head">
-                <span>正在连跑 {tourneyBracketSize} 人单败淘汰赛</span>
+                <span>
+                  正在连跑 {tourneyBracketSize} 人单败淘汰赛{tourneyBattleDamage ? '（战损模式）' : ''}
+                </span>
                 <strong>
                   {tourneyProgress.done} / {tourneyProgress.total} 届（{tourneyPct}%）
                 </strong>
@@ -1705,6 +1722,7 @@ export function AnalyticsView({
                   <strong>{tourneyResult.runs} 届</strong>
                   <span className="kpi-sub">
                     {tourneyResult.poolSize}抽{tourneyResult.bracketSize} · {tourneyResult.totalMatches.toLocaleString()} 场
+                    {tourneyResult.battleDamage ? ' · 战损模式' : ''}
                   </span>
                 </div>
                 <div className="kpi-card">
@@ -1731,6 +1749,7 @@ export function AnalyticsView({
                   <h3>淘汰赛战绩总榜</h3>
                   <span className="subtitle">
                     点击表头排序 · 参赛池 {tourneyResult.poolSize} 人 / {tourneyResult.bracketSize} 人单败
+                    {tourneyResult.battleDamage ? ' · 战损模式' : ''}
                   </span>
                 </div>
 

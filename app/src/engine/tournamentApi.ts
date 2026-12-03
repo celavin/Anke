@@ -23,6 +23,7 @@ export const NON_CANON_POOL_EXCLUDED_IDS = new Set([
   'sukuna',
   'kanoh_martial',
   'kanoh_wu',
+  'raian_kure',
 ]);
 
 export interface StatelessBracketParams {
