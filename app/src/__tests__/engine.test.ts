@@ -48,16 +48,14 @@ describe('SeededRng & perception', () => {
 });
 
 describe('Base damage table, inline table displays & core mechanics', () => {
-  it('builds strike vs grapple 1d10 base tables correctly', () => {
-    const strikeTable = createBaseDamageTable('strike');
-    expect(strikeTable[0].kind).toBe('dodge');
-    expect(strikeTable[7].kind).toBe('xlarge');
-    expect(strikeTable[8].kind).toBe('xlarge');
-    expect(strikeTable[9].kind).toBe('crit_or_fumble');
-
-    const grappleTable = createBaseDamageTable('grapple');
-    expect(grappleTable[7].kind).toBe('random_grapple');
-    expect(grappleTable[8].kind).toBe('random_grapple');
+  it('builds unified 1d10 base damage table across all fighter styles', () => {
+    for (const style of ['strike', 'hybrid', 'throw', 'grapple'] as const) {
+      const table = createBaseDamageTable(style);
+      expect(table[0].kind).toBe('dodge');
+      expect(table[7].kind).toBe('xlarge');
+      expect(table[8].kind).toBe('xlarge');
+      expect(table[9].kind).toBe('crit_or_fumble');
+    }
   });
 
   it('emits structured tableDisplay payloads for fumble and limb-break tables', () => {

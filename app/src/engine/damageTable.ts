@@ -32,8 +32,7 @@ const LIMB_LABELS: Record<LimbPart, string> = {
   face: '面部',
 };
 
-export function createBaseDamageTable(attackerStyle: FighterStyle): DamageSlot[] {
-  const isGrappler = attackerStyle === 'grapple';
+export function createBaseDamageTable(_attackerStyle?: FighterStyle): DamageSlot[] {
   return [
     { index: 1, kind: 'dodge', label: '回避' },
     { index: 2, kind: 'small', label: '小伤害' },
@@ -42,16 +41,8 @@ export function createBaseDamageTable(attackerStyle: FighterStyle): DamageSlot[]
     { index: 5, kind: 'medium', label: '中伤害' },
     { index: 6, kind: 'large', label: '大伤害' },
     { index: 7, kind: 'large', label: '大伤害' },
-    {
-      index: 8,
-      kind: isGrappler ? 'random_grapple' : 'xlarge',
-      label: isGrappler ? '随机组技' : '特大伤害',
-    },
-    {
-      index: 9,
-      kind: isGrappler ? 'random_grapple' : 'xlarge',
-      label: isGrappler ? '随机组技' : '特大伤害',
-    },
+    { index: 8, kind: 'xlarge', label: '特大伤害' },
+    { index: 9, kind: 'xlarge', label: '特大伤害' },
     { index: 10, kind: 'crit_or_fumble', label: '大成功/大失败' },
   ];
 }
@@ -61,7 +52,7 @@ export function buildEffectiveDamageTable(
   attacker: FighterState,
   defender: FighterState,
 ): { baseSlots: DamageSlot[]; finalSlots: DamageSlot[] } {
-  const baseSlots = createBaseDamageTable(attacker.def.style);
+  const baseSlots = createBaseDamageTable();
   let finalSlots = baseSlots.map((slot) => ({ ...slot }));
 
   if (!defender.flags.immuneToOpponentTableMod && attacker.def.hooks?.onModifyDamageTable) {
