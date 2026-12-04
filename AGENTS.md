@@ -6,30 +6,30 @@
 
 | 路径 | 职责说明 |
 | :--- | :--- |
-| [AGENTS.md](./AGENTS.md) | 项目入口文档、目录导航、常用命令与工程约定 |
-| [docs/01-基础文档.md](./docs/01-基础文档.md) | 核心玩法、回合骨架、玩法模式与基础状态速览 |
-| [docs/02-详细文档.md](./docs/02-详细文档.md) | 全部判定公式、二级判定表、伤害结算管线、组技状态机与扩展子系统 |
-| [docs/03-代码实现.md](./docs/03-代码实现.md) | 源码模块职责、类型与钩子契约、分析与导出管线、前端结构、新角色接入指南与测试体系 |
-| [docs/04-角色卡设计规范.md](./docs/04-角色卡设计规范.md) | 角色卡唯一真相源（SSOT）维护流程、被动触发技展示规范、强度基准线与验收标准 |
-| [docs/05-风味文本设计指南.md](./docs/05-风味文本设计指南.md) | 风味文本定位与无状态采样 CLI / Skill 入口说明（以原著真实样本自行把握语感） |
-| [docs/06-角色设计模式深度归纳.md](./docs/06-角色设计模式深度归纳.md) | 七大机制杠杆、数值预算语法、特性十大模式、技能节拍与博弈范式、组技光谱、构筑闭环与防同质化自检铁律 |
-| [docs/07-角色卡格式与用词规范.md](./docs/07-角色卡格式与用词规范.md) | 以《拳愿阿修罗》原著 32 强为基准的角色卡格式模板、技能类型行纯净规范、去动作描写、范式化写法与统一术语词典 |
-| [docs/08-战后复盘与统计指南.md](./docs/08-战后复盘与统计指南.md) | 战后复盘与数据统计子系统的模块边界、统计口径与不变式、消费层约定及扩展联动清单 |
-| `app/src/engine/` | 纯 TypeScript 战斗引擎、淘汰赛赛程、统计分析、人物卡格式化与战报导出层（零 React/DOM 依赖） |
-| `app/src/fighters/` | 各角色独立定义与共享子系统（含 `index.ts` 注册表与跨角色辅助模块） |
-| `app/src/components/` | 前端各功能视图与共享渲染组件 |
-| `app/src/App.tsx` | React 主入口：顶部模式导航、自由对决双侧人物卡、中央战报流与悬浮公式提示 |
-| `app/scripts/sync-cards.mjs` | 将代码中托管的续作/联动角色卡一键同步导出至 `角色卡/*.txt` |
-| `app/scripts/flavor-cli.mjs` | 面向 Agent 的无状态风味文本采样 CLI（仅返回角色特性/技能名与风味文本） |
-| `app/scripts/tourney-cli.mjs` | 面向 Agent 的无状态淘汰赛 CLI（抽签 / 模拟 / 查进程 / 查单局） |
-| `.agents/skills/kengan-tournament/SKILL.md` | 项目内淘汰赛 Agent Skill（封装无状态 CLI 调用规范） |
-| `.agents/skills/kengan-bracket-table/SKILL.md` | 项目内首轮抽签对阵表格式化 Agent Skill（分区 Markdown 表格模板 + 强角色自动加粗脚本） |
-| `.agents/skills/kengan-flavor/SKILL.md` | 项目内风味文本采样 Agent Skill（通过 CLI 拉取真实样本把握语感） |
-| `app/src/__tests__/` | Vitest 自动化测试套件（覆盖引擎、角色机制、淘汰赛与统计导出） |
-| `app/RULES_AMBIGUITIES.md` | 规则考据与引擎默认裁定记录 |
-| `原文/` | 原帖全量文本（`tieba_lz_7038463764.md`）与分段索引（`索引.md`） |
-| `角色卡/` | 全部角色纯文本人物卡存档（含原帖历史摘录与代码托管同步的续作卡） |
-| `战斗记录/` | 战斗记录存档（一般不查看这个目录，仅用户保存用） |
+| [AGENTS.md](./AGENTS.md) | 项目入口导航、常用命令与工程约定 |
+| [docs/01-基础文档.md](./docs/01-基础文档.md) | 游戏规则与玩法模式速览 |
+| [docs/02-详细文档.md](./docs/02-详细文档.md) | 判定公式、受击/肢破/大失败表与组技等详细规则 |
+| [docs/03-代码实现.md](./docs/03-代码实现.md) | 代码架构、引擎钩子接口与新角色接入步骤 |
+| [docs/04-角色卡设计规范.md](./docs/04-角色卡设计规范.md) | 角色卡维护流程、强度基准线与验收标准 |
+| [docs/05-风味文本设计指南.md](./docs/05-风味文本设计指南.md) | 角色风味文本的写法定位与原著采样工具用法 |
+| [docs/06-角色设计模式深度归纳.md](./docs/06-角色设计模式深度归纳.md) | 原著角色数值、特性与技能的常见设计套路（设计新角色时参考，避免同质化） |
+| [docs/07-角色卡格式与用词规范.md](./docs/07-角色卡格式与用词规范.md) | 角色卡文本排版模板、规则文案精简写法与统一术语表 |
+| [docs/08-战后复盘与统计指南.md](./docs/08-战后复盘与统计指南.md) | 战后复盘与数据统计的口径约定、模块分工与扩展步骤 |
+| `app/src/engine/` | 纯 TypeScript 核心引擎（战斗、淘汰赛、统计分析与战报导出） |
+| `app/src/fighters/` | 各角色定义文件与注册表（`index.ts`） |
+| `app/src/components/` | 前端页面与共享 UI 组件 |
+| `app/src/App.tsx` | 前端主入口与模式切换 |
+| `app/scripts/sync-cards.mjs` | 将代码中的托管角色卡同步导出至 `角色卡/*.txt` |
+| `app/scripts/flavor-cli.mjs` | 提取角色风味文本样本的无状态 CLI |
+| `app/scripts/tourney-cli.mjs` | 驱动淘汰赛抽签、模拟、查进度与导出战报的无状态 CLI |
+| `.agents/skills/kengan-tournament/SKILL.md` | 淘汰赛 CLI 调用指南 Skill |
+| `.agents/skills/kengan-bracket-table/SKILL.md` | 淘汰赛首轮分区对阵表格式化 Skill |
+| `.agents/skills/kengan-flavor/SKILL.md` | 角色风味文本采样 Skill |
+| `app/src/__tests__/` | Vitest 自动化测试（引擎、角色、淘汰赛与统计） |
+| `app/RULES_AMBIGUITIES.md` | 原作模糊规则的考据与引擎裁定记录 |
+| `原文/` | 原帖全量文本与行号索引（`索引.md`） |
+| `角色卡/` | 全部角色纯文本人物卡存档 |
+| `战斗记录/` | 用户保存的战报存档目录（默认不主动读取） |
 
 ## 文档阅读路径
 
