@@ -400,7 +400,7 @@ export const kanohMartialFighter: FighterDefinition = {
       self.baseAtk += 2;
       ctx.log('info', `【第五代灭堂之牙】在绞技中适应，基础 ATK +2（当前 ${self.baseAtk}）`);
     },
-    onBeforeDamageApply: (_ctx, _self, opponent, modCtx, role) => {
+    onBeforeDamageApply: (ctx, self, opponent, modCtx, role) => {
       if (role === 'attacker') {
         modCtx.addBonus(1, '第五代灭堂之牙·全伤加成');
         const tier = modCtx.request.tier;
@@ -416,8 +416,9 @@ export const kanohMartialFighter: FighterDefinition = {
         }
       }
       if (role === 'defender') {
-        if (_self.hp >= 16) {
-          _self.armor += 1;
+        if (self.hp >= 16) {
+          self.armor += 1;
+          ctx.log('status', `【第五代灭堂之牙】HP(${self.hp}) ≥ 16，受击前获得 +1 护甲（当前 ${self.armor}）`);
         }
         modCtx.addReduction(1, '第五代灭堂之牙·全伤减免');
         if (modCtx.request.source === 'strike_skill' || modCtx.request.source === 'throw_skill') {
@@ -431,6 +432,7 @@ export const kanohMartialFighter: FighterDefinition = {
         (req.source === 'strike_skill' || req.source === 'throw_skill')
       ) {
         self.armor += 1;
+        ctx.log('status', `【第五代灭堂之牙】承受技能攻击后获得 +1 护甲（当前 ${self.armor}）`);
         if (!self.flags.kanohAdaptedPerc) {
           self.flags.kanohAdaptedPerc = true;
           self.scheduledEffects.push({
