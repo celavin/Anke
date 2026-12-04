@@ -1632,12 +1632,27 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
 
     const engLowHp = new BattleEngine(ryuFighter, adamFighter, 310);
     const lRyu = engLowHp.state.fighters.A;
-    lRyu.hp = 8;
+    const backwaterSkill = ryuFighter.skills.find((s) => s.id === 'ryu_backwater')!;
+    expect(backwaterSkill.passiveOnly).toBe(true);
+    expect(backwaterSkill.unblockable).toBe(true);
+    lRyu.hp = 10;
+    lRyu.allSkillsSealedUntilPerception = 70; // 【背水】无法被封锁/破解
+    engLowHp.getContext().dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 2,
+      source: 'normal_strike',
+      label: '测试普攻',
+    });
+    expect(lRyu.hp).toBe(8);
+    expect(lRyu.flags.ryuBackwater).toBe(true);
+    expect(engLowHp.state.events.some((e) => e.text.includes('发动【背水】'))).toBe(true);
     const atkBeforeLow = lRyu.baseAtk;
     const armorBeforeLow = lRyu.armor;
     ryuFighter.hooks!.onTurnStart!(engLowHp.getContext(), lRyu, engLowHp.state.fighters.B);
     expect(lRyu.baseAtk).toBe(atkBeforeLow + 5);
     expect(lRyu.armor).toBe(armorBeforeLow + 1);
+    expect(engLowHp.state.events.some((e) => e.text.includes('【背水】回合初生效'))).toBe(true);
 
     // 5. 回避触发【巴投】：成功造成 4 投技伤害并使自身下回合 ATK +7
     const engTomoe = new BattleEngine(ryuFighter, adamFighter, 307);

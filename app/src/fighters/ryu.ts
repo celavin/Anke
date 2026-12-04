@@ -1,5 +1,14 @@
 import type { CombatContext, FighterDefinition, FighterState } from '../engine/types';
 
+function tryTriggerBackwater(ctx: CombatContext, self: FighterState): void {
+  if (ctx.state.finished || self.flags.ryuBackwater || self.hp <= 0 || self.hp > 8) return;
+  self.flags.ryuBackwater = true;
+  ctx.log(
+    'status',
+    `【武道宗师】HP ${self.hp} ≤ 8，${self.def.name} 发动【背水】，进入【背水】状态！`,
+  );
+}
+
 function triggerDenjinCharge(ctx: CombatContext, self: FighterState, reason?: string): void {
   if (ctx.state.finished) return;
   const alreadyCharged = Boolean(self.flags.denjinCharge);
@@ -185,7 +194,7 @@ export const ryuFighter: FighterDefinition = {
       name: '武道宗师',
       flavor: '武道的顶点,但不是终点',
       description:
-        '每回合结束时进行一次 1d3 判定：1 则获得 2 点护甲，2 则基础 ATK 永久 +5，3 则下回合 ATK +20。\n自身受到攻击时，大失败视为大成功。\n自身进行察觉判定时，同时掷出两次取较高值。\nHp ≤ 8 时，每回合开始时基础 ATK 永久 +5 并获得 1 点护甲。\n自身即将受到 ≥10 点伤害或致命伤害时，发动【架势】（一场比赛只能触发一次）。',
+        '每回合结束时进行一次 1d3 判定：1 则获得 2 点护甲，2 则基础 ATK 永久 +5，3 则下回合 ATK +20。\n自身受到攻击时，大失败视为大成功。\n自身进行察觉判定时，同时掷出两次取较高值。\n自身 Hp ≤ 8 时，发动【背水】。\n自身即将受到 ≥10 点伤害或致命伤害时，发动【架势】（一场比赛只能触发一次）。',
     },
     {
       name: '暗杀拳',
@@ -307,6 +316,18 @@ export const ryuFighter: FighterDefinition = {
       execute: () => {},
     },
     {
+      id: 'ryu_backwater',
+      name: '背水',
+      flavor: '置之死地而后生',
+      category: 'status',
+      passiveOnly: true,
+      unblockable: true,
+      triggerLabel: '被动触发·Hp ≤ 8',
+      description:
+        '无法被封锁/破解。\n自身进入【背水】状态：每回合开始时基础 ATK 永久 +5，并获得 1 点护甲。',
+      execute: () => {},
+    },
+    {
       id: 'ryu_stance',
       name: '架势',
       flavor: '宗师风范',
@@ -325,12 +346,13 @@ export const ryuFighter: FighterDefinition = {
     },
     onTurnStart: (ctx, self) => {
       if (ctx.state.finished) return;
-      if (self.hp <= 8) {
+      tryTriggerBackwater(ctx, self);
+      if (self.flags.ryuBackwater) {
         self.baseAtk += 5;
         self.armor += 1;
         ctx.log(
           'status',
-          `【武道宗师】回合初（HP ${self.hp} ≤ 8）：${self.def.name} 基础 ATK 永久 +5（当前 ${self.baseAtk}），获得 1 点护甲（当前护甲 ${self.armor}）`,
+          `【背水】回合初生效：${self.def.name} 基础 ATK 永久 +5（当前 ${self.baseAtk}），获得 1 点护甲（当前护甲 ${self.armor}）`,
         );
       }
     },
@@ -484,7 +506,9 @@ export const ryuFighter: FighterDefinition = {
       }
     },
     onAfterDamageApply: (ctx, self, opponent, _dealt, _req, role) => {
-      if (role !== 'defender' || !self.flags._pendingStanceCounter) return;
+      if (role !== 'defender') return;
+      tryTriggerBackwater(ctx, self);
+      if (!self.flags._pendingStanceCounter) return;
       self.flags._pendingStanceCounter = false;
       if (!ctx.state.finished) {
         ctx.log('crit', `${self.def.name} 顺势发动【架势】反击！`);
