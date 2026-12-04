@@ -111,13 +111,14 @@
   font-size: var(--fs-xs);
 }
 
+/* 不设 max-height：32 人赛在窄屏下会排到 11 行，限高会把末尾几张卡
+   裁到滚动区外——视觉上仍被绘制，但点击命中不到（elementFromPoint
+   返回父容器），表现为「点最下面几个选手没反应、也移不出去」。 */
 .pool-chip-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: var(--sp-2);
-  max-height: 520px;
   padding-right: var(--sp-1);
-  overflow-y: auto;
 }
 
 /* 选人卡（淘汰赛专用，两行结构） */
