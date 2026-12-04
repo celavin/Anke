@@ -82,6 +82,16 @@
     display: none;
   }
 
+  /* 移动端底部 dock 已提供同样的操作，吸顶条里不再重复 */
+  .turn-actions {
+    display: none;
+  }
+
+  .turn-banner.is-sticky {
+    position: static;
+    box-shadow: none;
+  }
+
   .de-bracket-wrap {
     grid-template-columns: minmax(0, 1fr);
   }

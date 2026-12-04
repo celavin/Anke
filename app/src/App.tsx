@@ -716,6 +716,30 @@ export default function App() {
     setActiveTourneyMatch((prev) => (prev ? { ...prev, committed: true } : null));
   }, [state.finished, activeTourneyMatch]);
 
+  // 切换模式时把滚动位置归位：window 与各视图内部滚动容器都要复位，
+  // 否则从淘汰赛（长页面）跳回自由对决时会停在半截位置，需要手动上滑。
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const resetScroll = () => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+      const shell = document.querySelector('.app-shell');
+      if (!shell) return;
+      shell.querySelectorAll<HTMLElement>('*').forEach((el) => {
+        if (el.scrollTop !== 0) el.scrollTop = 0;
+        if (el.scrollLeft !== 0) el.scrollLeft = 0;
+      });
+      // 战报流例外：它要停在最新一条，而不是回到开头
+      const log = logScrollRef.current;
+      if (log) log.scrollTop = log.scrollHeight;
+    };
+
+    resetScroll();
+    // 视图用 display:none 切换，布局在下一帧才生效，追加一次兜底
+    const raf = window.requestAnimationFrame(resetScroll);
+    return () => window.cancelAnimationFrame(raf);
+  }, [appMode]);
+
   return (
     <div className={`app-shell ${appMode === 'arena' ? 'has-mobile-dock' : ''}`}>
       <header className="top-bar">
@@ -859,26 +883,8 @@ export default function App() {
                 </div>
               </label>
 
+              {/* 逐回合操作已移入中央栏的吸顶操作条，这里只留统计类操作 */}
               <div className="btn-group">
-                <button type="button" className="btn-secondary" onClick={() => resetBattle()}>
-                  重置
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  disabled={state.finished}
-                  onClick={handleStep}
-                >
-                  推进一回合
-                </button>
-                <button
-                  type="button"
-                  className="btn-accent"
-                  disabled={state.finished}
-                  onClick={handleAuto}
-                >
-                  一键完赛
-                </button>
                 <button type="button" className="btn-secondary" onClick={handleBatch}>
                   批量 500 场
                 </button>
@@ -1009,21 +1015,46 @@ export default function App() {
             </div>
           )}
 
-          <div className={`turn-banner ${!state.finished && !state.activeGrapple ? 'mobile-hide-idle' : ''}`}>
-            <span className="turn-pill desktop-only-inline">当前回合：T{state.turn}</span>
-            {state.finished ? (
-              <span className="winner-pill">
-                {state.winner === 'draw'
-                  ? `平局：${state.winReason}`
-                  : `胜者：${state.fighters[state.winner!].def.name}（${state.winReason}）`}
-              </span>
-            ) : (
-              <span className="status-hint">
-                {state.activeGrapple
-                  ? `组技状态：【${state.activeGrapple.spec.name}】(${state.activeGrapple.turnsElapsed}/${state.activeGrapple.totalDuration}T)`
-                  : '等待下一回合判定'}
-              </span>
-            )}
+          <div className={`turn-banner is-sticky ${!state.finished && !state.activeGrapple ? 'mobile-hide-idle' : ''}`}>
+            <div className="turn-banner-info">
+              <span className="turn-pill desktop-only-inline">当前回合：T{state.turn}</span>
+              {state.finished ? (
+                <span className="winner-pill">
+                  {state.winner === 'draw'
+                    ? `平局：${state.winReason}`
+                    : `胜者：${state.fighters[state.winner!].def.name}（${state.winReason}）`}
+                </span>
+              ) : (
+                <span className="status-hint">
+                  {state.activeGrapple
+                    ? `组技状态：【${state.activeGrapple.spec.name}】(${state.activeGrapple.turnsElapsed}/${state.activeGrapple.totalDuration}T)`
+                    : '等待下一回合判定'}
+                </span>
+              )}
+            </div>
+
+            {/* 逐回合操作吸顶跟随，滚动战报时始终可点 */}
+            <div className="turn-actions">
+              <button type="button" className="btn-secondary btn-xs" onClick={() => resetBattle()}>
+                重置
+              </button>
+              <button
+                type="button"
+                className="btn-primary btn-xs"
+                disabled={state.finished}
+                onClick={handleStep}
+              >
+                推进一回合
+              </button>
+              <button
+                type="button"
+                className="btn-accent btn-xs"
+                disabled={state.finished}
+                onClick={handleAuto}
+              >
+                一键完赛
+              </button>
+            </div>
           </div>
 
           {latestSnapshot?.lastClash && (
@@ -1093,8 +1124,6 @@ export default function App() {
               </div>
             </div>
           )}
-
-          {state.finished && !isMobileViewport && <MatchRecapPanel state={state} seed={seedInput} />}
 
           {(() => {
             const effectiveVerbosity: ReportVerbosity = isMobileViewport ? 'debug' : reportVerbosity;
@@ -1173,6 +1202,9 @@ export default function App() {
               </div>
             );
           })()}
+
+          {/* 战后复盘放在战报之后，避免完赛时把战报挤出视野 */}
+          {state.finished && !isMobileViewport && <MatchRecapPanel state={state} seed={seedInput} />}
         </section>
 
         <div className="arena-slot-b">

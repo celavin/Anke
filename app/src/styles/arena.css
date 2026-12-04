@@ -146,8 +146,8 @@
 .arena-slot-a,
 .arena-slot-b {
   position: sticky;
-  top: var(--sp-3);
-  max-height: calc(100vh - var(--sp-6));
+  top: 0;
+  max-height: calc(100vh - var(--sp-3));
   overflow-y: auto;
   overscroll-behavior: contain;
   border-radius: var(--r-lg);
@@ -470,6 +470,30 @@
   justify-content: space-between;
   gap: var(--sp-2) var(--sp-3);
   padding: var(--sp-3) var(--sp-4);
+}
+
+/* 吸顶：滚动战报 / 复盘时操作条始终留在视口顶部 */
+.turn-banner.is-sticky {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-sticky);
+  box-shadow: var(--shadow-md);
+}
+
+.turn-banner-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  min-width: 0;
+}
+
+.turn-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-left: auto;
 }
 
 .turn-pill {
