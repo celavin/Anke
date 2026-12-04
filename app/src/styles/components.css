@@ -740,6 +740,7 @@ input[type='checkbox'] {
 }
 
 .modal-header {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -763,6 +764,7 @@ input[type='checkbox'] {
 }
 
 .modal-summary-bar {
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -784,8 +786,22 @@ input[type='checkbox'] {
   color: var(--brand);
 }
 
-.modal-log-scroll {
-  max-height: 58vh;
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: var(--sp-1);
+}
+
+.modal-body .modal-log-scroll {
+  flex: none;
+  min-height: auto;
+  max-height: none;
+  overflow-y: visible;
+  padding-right: 0;
 }
 
 /* ------------------------------------------------------------

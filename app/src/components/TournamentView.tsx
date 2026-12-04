@@ -154,15 +154,17 @@ function MatchDetailModal({
           </div>
         </div>
 
-        <MatchRecapPanel state={battleState} seed={match.seed} compact />
+        <div className="modal-body">
+          <MatchRecapPanel state={battleState} seed={match.seed} compact />
 
-        <BattleLogList
-          events={battleState.events}
-          expandAllTables={expandAllTables}
-          onHover={onHover}
-          onLeave={onLeave}
-          className="log-scroll modal-log-scroll"
-        />
+          <BattleLogList
+            events={battleState.events}
+            expandAllTables={expandAllTables}
+            onHover={onHover}
+            onLeave={onLeave}
+            className="log-scroll modal-log-scroll"
+          />
+        </div>
       </div>
     </div>
   );
