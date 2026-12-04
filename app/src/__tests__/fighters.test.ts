@@ -575,6 +575,18 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
     const tables = engine.state.events.filter((e) => e.kind === 'damage_table');
     const defSlots = tables[tables.length - 1].tableDisplay!.slots;
     expect(defSlots[1].kind).toBe('dodge'); // small -> dodge while undamaged
+    expect(defSlots[3].kind).toBe('medium'); // slot 4 kept
+    expect(defSlots[4].kind).toBe('medium'); // slot 5 kept
+
+    // When attacker replaces medium slots (4-5) with custom skills (e.g. Kanoh 无形), 浮云 still keeps slots 4-5 hittable
+    const vsKanoh = new BattleEngine(hatsumiFighter, kanohFighter, 42);
+    const vsKanohCtx = vsKanoh.getContext();
+    vsKanohCtx.resolveStrikeAttack(vsKanoh.state.fighters.B, vsKanoh.state.fighters.A);
+    const kanohDefSlots = vsKanoh.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!.slots;
+    expect(kanohDefSlots[1].kind).toBe('dodge'); // slot 2 -> dodge
+    expect(kanohDefSlots[3].label).toBe('综合组技'); // slot 4 preserved
+    expect(kanohDefSlots[4].label).toBe('综合组技'); // slot 5 preserved
+    expect(kanohDefSlots[5].kind).toBe('dodge'); // slot 6 -> dodge
   });
 
   it('Kanoh auto-cleanses first stun, grants +3 pre-lethal armor, and uses 无形 table', () => {

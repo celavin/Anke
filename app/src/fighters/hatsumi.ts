@@ -150,7 +150,7 @@ export const hatsumiFighter: FighterDefinition = {
       if (role === 'defender') {
         if (self.flags.hatsumiDamaged) return slots;
         return slots.map((s) =>
-          s.kind !== 'medium' && s.kind !== 'crit_or_fumble'
+          s.index !== 4 && s.index !== 5 && s.index !== 10 && s.kind !== 'crit_or_fumble'
             ? { ...s, kind: 'dodge', label: '回避（浮云）', modifiedBy: '浮云' }
             : s,
         );
