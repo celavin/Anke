@@ -41,6 +41,7 @@ function createInitialFighterState(side: Side, def: FighterDefinition): FighterS
   return {
     side,
     def,
+    initialHp: def.maxHp,
     hp: def.maxHp,
     maxHp: def.maxHp,
     armor: def.startingArmor ?? 0,
@@ -66,16 +67,28 @@ function createInitialFighterState(side: Side, def: FighterDefinition): FighterS
     turnDamageDealt: 0,
     stats: {
       totalDamageDealt: 0,
+      effectiveDamageDealt: 0,
+      overkillDamage: 0,
       totalDamageTaken: 0,
       selfDamageTaken: 0,
+      hpHealed: 0,
+      overheal: 0,
       damageBySource: { normal: 0, skill: 0, grapple: 0, other: 0 },
+      bleedDamageDealt: 0,
       damageByLabel: {},
+      damageBySkillId: {},
       maxSingleHit: null,
       armorAbsorbed: 0,
       passiveMitigated: 0,
+      damageCancelled: 0,
       lethalSaves: 0,
       clashWins: 0,
       clashTotal: 0,
+      clashDiffSum: 0,
+      clashDiffCount: 0,
+      clashAutoFails: 0,
+      clashPredicts: 0,
+      clashRerolls: 0,
       normalAttacks: 0,
       normalHits: 0,
       counterAttacks: 0,
@@ -84,12 +97,19 @@ function createInitialFighterState(side: Side, def: FighterDefinition): FighterS
       crits: 0,
       fumbles: 0,
       skillsCast: 0,
+      skillsBlocked: 0,
       skillPerceptionChecksAgainst: 0,
       skillsPerceivedByOpponent: 0,
       skillsPerceivedAsDefender: 0,
       grapplesInitiated: 0,
+      grappleTurnsControlled: 0,
+      grappleEscapeAttempts: 0,
+      grappleEscapes: 0,
+      grappleAtkDrained: 0,
+      grapplesBlockedOrCountered: 0,
       stunsInflicted: 0,
       stunsTaken: 0,
+      turnsLostToStun: 0,
       limbBreaksInflicted: 0,
       limbBreaksTaken: 0,
     },
@@ -124,6 +144,7 @@ export class BattleEngine {
   private readonly ctx: CombatContext;
   private grappleTriggeredThisTurn = false;
   private grappleImmediateDepth = 0;
+  private currentExecutingSkillId?: string;
 
   constructor(
     fighterA: FighterDefinition,
@@ -140,12 +161,14 @@ export class BattleEngine {
     if (options?.initialHpA !== undefined) {
       stateA.hp = Math.max(1, Math.min(stateA.maxHp, options.initialHpA));
     }
+    stateA.initialHp = stateA.hp;
     if (options?.initialMaxHpB !== undefined) {
       stateB.maxHp = Math.max(1, Math.min(fighterB.maxHp, options.initialMaxHpB));
     }
     if (options?.initialHpB !== undefined) {
       stateB.hp = Math.max(1, Math.min(stateB.maxHp, options.initialHpB));
     }
+    stateB.initialHp = stateB.hp;
     this.state = {
       turn: 0,
       finished: false,
@@ -166,6 +189,7 @@ export class BattleEngine {
       getStat: (fighter, stat, reason = 'normal') => this.getStat(fighter, stat, reason),
       log: (kind, text, extra) => this.log(kind, text, extra),
       dealDamage: (req) => this.dealDamage(req),
+      heal: (target, amount, source, opts) => this.heal(target, amount, source, opts),
       applyStun: (target, source) => this.applyStun(target, source),
       applySevereInjury: (target) => this.applySevereInjury(target),
       applyBleed: (target, turns, sourceAttacker) => this.applyBleed(target, turns, sourceAttacker),
@@ -437,16 +461,47 @@ export class BattleEngine {
 
     const opp = this.ctx.getOpponent(victim.side);
     if (victim.def.hooks?.onLethal) {
+      const evLenBefore = this.currentTurnEvents.length;
       const prevented = victim.def.hooks.onLethal(this.ctx, victim, opp);
       if (this.state.finished) return true;
       if (prevented && (victim.hp > 0 || victim.flags.damageBurnsAtk)) {
         victim.stats.lethalSaves += 1;
+        for (let i = this.currentTurnEvents.length - 1; i >= evLenBefore; i--) {
+          if (this.currentTurnEvents[i].kind !== 'info') {
+            this.currentTurnEvents[i].highlight = 'clutch';
+            break;
+          }
+        }
         return false;
       }
     }
 
     this.forceWin(opp.side, `${victim.def.name} HP 归零`);
     return true;
+  }
+
+  private heal(
+    target: FighterState,
+    amount: number,
+    source?: string,
+    options?: { silent?: boolean },
+  ): number {
+    if (amount <= 0) return 0;
+    const before = target.hp;
+    const after = Math.min(target.maxHp, before + amount);
+    const healed = Math.max(0, after - before);
+    const overheal = Math.max(0, amount - healed);
+    target.hp = after;
+    target.stats.hpHealed += healed;
+    target.stats.overheal += overheal;
+    if (!options?.silent && healed > 0) {
+      const srcNote = source ? `【${source}】` : '';
+      this.log(
+        'status',
+        `${target.def.name} ${srcNote}回复 ${healed} 点 HP（HP: ${before} → ${after}）`,
+      );
+    }
+    return healed;
   }
 
   private areSkillsSealed(fighter: FighterState): boolean {
@@ -459,6 +514,7 @@ export class BattleEngine {
     req: DamageRequest,
     finalHpLoss: number,
     absorbed: number,
+    effectiveHpLoss: number,
   ): void {
     if (absorbed > 0) {
       defender.stats.armorAbsorbed += absorbed;
@@ -471,6 +527,9 @@ export class BattleEngine {
     }
     if (attacker.side !== defender.side && req.source !== 'self' && finalHpLoss > 0) {
       attacker.stats.totalDamageDealt += finalHpLoss;
+      const eff = Math.min(finalHpLoss, Math.max(0, effectiveHpLoss));
+      attacker.stats.effectiveDamageDealt += eff;
+      attacker.stats.overkillDamage += Math.max(0, finalHpLoss - eff);
       const bucket =
         req.source === 'normal_strike'
           ? 'normal'
@@ -480,9 +539,17 @@ export class BattleEngine {
               ? 'grapple'
               : 'other';
       attacker.stats.damageBySource[bucket] += finalHpLoss;
+      if (req.source === 'bleed') {
+        attacker.stats.bleedDamageDealt += finalHpLoss;
+      }
       const statLabel = req.label.replace(/\([^)]*\d+d\d+[^)]*\)$/, '').trim() || req.label;
       attacker.stats.damageByLabel[statLabel] =
         (attacker.stats.damageByLabel[statLabel] ?? 0) + finalHpLoss;
+      const attributedSkillId = req.skillId ?? this.currentExecutingSkillId;
+      if (attributedSkillId) {
+        attacker.stats.damageBySkillId[attributedSkillId] =
+          (attacker.stats.damageBySkillId[attributedSkillId] ?? 0) + finalHpLoss;
+      }
       if (!attacker.stats.maxSingleHit || finalHpLoss > attacker.stats.maxSingleHit.amount) {
         attacker.stats.maxSingleHit = {
           amount: finalHpLoss,
@@ -505,6 +572,7 @@ export class BattleEngine {
       defender.def.hooks?.onDirectSkillIncoming?.(this.ctx, defender, attacker, req)
     ) {
       defender.stats.dodges += 1;
+      defender.stats.damageCancelled += Math.max(0, req.amount);
       this.log('dodge', `${defender.def.name} 回避了 ${attacker.def.name} 的直接伤害技能【${req.label}】！`);
       return 0;
     }
@@ -594,7 +662,12 @@ export class BattleEngine {
     if (this.state.finished) return 0;
 
     if (modCtx.cancelDamage) {
+      const cancelledAmt = Math.max(0, modCtx.overrideFixedAmount ?? modCtx.request.amount);
       defender.stats.dodges += 1;
+      defender.stats.damageCancelled += cancelledAmt;
+      if (cancelledAmt > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
+        defender.stats.passiveMitigated += cancelledAmt;
+      }
       this.log('dodge', `${defender.def.name} 免疫/回避了本次 ${req.label}`);
       modCtx.afterCancel?.();
       return 0;
@@ -605,10 +678,15 @@ export class BattleEngine {
     let wasCapped = false;
 
     if (modCtx.request.isTrueDamage) {
+      const outgoingTrue = Math.max(0, Math.floor(rawAmount * modCtx.multiplier));
       if (defender.flags.mitigateTrueDamage && defFlatReduction > 0) {
-        computed = Math.max(0, Math.floor(rawAmount * modCtx.multiplier) - defFlatReduction);
+        computed = Math.max(0, outgoingTrue - defFlatReduction);
+        const trueSaved = Math.max(0, outgoingTrue - computed);
+        if (trueSaved > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
+          defender.stats.passiveMitigated += trueSaved;
+        }
       } else {
-        computed = Math.max(0, Math.floor(rawAmount * modCtx.multiplier));
+        computed = outgoingTrue;
       }
     } else {
       const stage1Base = Math.max(0, rawAmount + atkFlatBonus - atkFlatReduction);
@@ -631,9 +709,14 @@ export class BattleEngine {
     let remaining = computed;
     let absorbed = 0;
     if (!modCtx.request.isTrueDamage && !modCtx.request.ignoreArmor && defender.armor > 0 && remaining > 0) {
+      const remainingBeforeArmor = remaining;
       absorbed = Math.min(defender.armor, remaining);
       defender.armor -= absorbed;
       if (defender.flags.noArmorOverflow) {
+        const overflowBlocked = Math.max(0, remainingBeforeArmor - absorbed);
+        if (overflowBlocked > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
+          defender.stats.passiveMitigated += overflowBlocked;
+        }
         remaining = 0;
       } else {
         remaining -= absorbed;
@@ -653,7 +736,7 @@ export class BattleEngine {
       if (attacker.side !== defender.side) {
         attacker.turnDamageDealt += finalHpLoss;
       }
-      this.recordDealtDamage(attacker, defender, req, finalHpLoss, absorbed);
+      this.recordDealtDamage(attacker, defender, req, finalHpLoss, absorbed, finalHpLoss);
       const formula = buildDamageFormula({
         request: modCtx.request,
         rawAmount,
@@ -733,7 +816,10 @@ export class BattleEngine {
     if (attacker.side !== defender.side) {
       attacker.turnDamageDealt += finalHpLoss;
     }
-    this.recordDealtDamage(attacker, defender, req, finalHpLoss, absorbed);
+    const effectiveHpLoss = burnOverflowOnZero
+      ? finalHpLoss
+      : Math.min(finalHpLoss, Math.max(0, hpBefore));
+    this.recordDealtDamage(attacker, defender, req, finalHpLoss, absorbed, effectiveHpLoss);
 
     const formula = buildDamageFormula({
       request: modCtx.request,
@@ -917,9 +1003,11 @@ export class BattleEngine {
     if (victim.def.hooks?.onBeforeGrappleStart) {
       const counterSpec = victim.def.hooks.onBeforeGrappleStart(this.ctx, victim, controller, spec);
       if (counterSpec === 'block') {
+        controller.stats.grapplesBlockedOrCountered += 1;
         return;
       }
       if (counterSpec) {
+        controller.stats.grapplesBlockedOrCountered += 1;
         victim.stats.grapplesInitiated += 1;
         const totalDuration = Number.isFinite(counterSpec.duration)
           ? Math.max(1, counterSpec.duration)
@@ -988,6 +1076,7 @@ export class BattleEngine {
       );
 
       if (vTotal > cTotal) {
+        controller.stats.grapplesBlockedOrCountered += 1;
         const victimSpec = victim.def.defaultGrapple(this.ctx, victim, controller);
         victim.stats.grapplesInitiated += 1;
         const totalDuration = Number.isFinite(victimSpec.duration)
@@ -1075,16 +1164,16 @@ export class BattleEngine {
       attacker.counters._extraAttacksThisTurn = extraCount + 1;
     }
 
-    attacker.stats.normalAttacks += 1;
-    if (options.isCounter) attacker.stats.counterAttacks += 1;
-    if (options.isExtraAttack) attacker.stats.extraAttacks += 1;
-
     if (!options.isCounter && !options.isExtraAttack && attacker.customAttackOverride) {
       const overrideFn = attacker.customAttackOverride;
       attacker.customAttackOverride = undefined;
       overrideFn(this.ctx, attacker, defender);
       return;
     }
+
+    attacker.stats.normalAttacks += 1;
+    if (options.isCounter) attacker.stats.counterAttacks += 1;
+    if (options.isExtraAttack) attacker.stats.extraAttacks += 1;
 
     attacker.def.hooks?.onBeforeStrikeAttack?.(this.ctx, attacker, defender, options);
 
@@ -1350,7 +1439,10 @@ export class BattleEngine {
           fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
           fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
           fighter.stats.skillsCast += 1;
+          fighter.stats.skillsBlocked += 1;
+          fighter.stats.skillPerceptionChecksAgainst += 1;
           fighter.stats.skillsPerceivedByOpponent += 1;
+          opponent.stats.skillsPerceivedAsDefender += 1;
           continue;
         }
       }
@@ -1359,7 +1451,13 @@ export class BattleEngine {
       fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
       fighter.stats.skillsCast += 1;
       fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
-      chosen.execute(this.ctx, fighter, opponent);
+      const prevSkillId = this.currentExecutingSkillId;
+      this.currentExecutingSkillId = chosen.id;
+      try {
+        chosen.execute(this.ctx, fighter, opponent);
+      } finally {
+        this.currentExecutingSkillId = prevSkillId;
+      }
     }
   }
 
@@ -1394,6 +1492,7 @@ export class BattleEngine {
       grapple.unblockableThisTurn = false;
       this.log('grapple', `${victim.def.name} 本回合无法察觉该组技，未能挣脱！`);
     } else {
+      victim.stats.grappleEscapeAttempts += 1;
       const cmp = grapple.spec.escapeCompare ?? '>';
       const cmpSymbol = cmp === '>=' ? '≥' : '>';
       const esc = this.rollPerceptionWithFormula(victim, 'anti_grapple');
@@ -1417,12 +1516,14 @@ export class BattleEngine {
           const broken = customHandler(this.ctx, controller, victim);
           if (this.state.finished) return true;
           if (broken) {
+            victim.stats.grappleEscapes += 1;
             const atkLost = grapple.atkLostByVictim;
             this.state.activeGrapple = null;
             victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
             return false;
           }
         } else {
+          victim.stats.grappleEscapes += 1;
           const atkLost = grapple.atkLostByVictim;
           const escapedSpec = grapple.spec;
           const triggeredBefore = this.grappleTriggeredThisTurn;
@@ -1449,6 +1550,7 @@ export class BattleEngine {
     if (this.state.finished || this.state.activeGrapple !== grapple) return true;
 
     grapple.turnsElapsed += 1;
+    controller.stats.grappleTurnsControlled += 1;
     const durLabel = Number.isFinite(grapple.totalDuration) ? String(grapple.totalDuration) : '∞';
     this.log(
       'grapple',
@@ -1465,6 +1567,7 @@ export class BattleEngine {
         grapple.turnsElapsed,
       );
       if (autoEscaped) {
+        victim.stats.grappleEscapes += 1;
         const atkLost = grapple.atkLostByVictim;
         this.state.activeGrapple = null;
         if (!this.state.finished) {
@@ -1518,6 +1621,9 @@ export class BattleEngine {
         victim.baseAtk = Math.max(1, victim.baseAtk - effAtkPen);
         const reduced = beforeAtk - victim.baseAtk;
         grapple.atkLostByVictim += reduced;
+        if (reduced > 0) {
+          controller.stats.grappleAtkDrained += reduced;
+        }
         this.log(
           'grapple',
           `${victim.def.name} ATK -${reduced}（当前 ${victim.baseAtk}）`,
@@ -1586,10 +1692,12 @@ export class BattleEngine {
       return null;
     }
     if (aCanAct && !bCanAct) {
+      b.stats.clashAutoFails += 1;
       this.log('clash', `${b.def.name} 无法行动，${a.def.name} 直接获得本回合攻击权！`);
       return { winner: a, loser: b };
     }
     if (!aCanAct && bCanAct) {
+      a.stats.clashAutoFails += 1;
       this.log('clash', `${a.def.name} 无法行动，${b.def.name} 直接获得本回合攻击权！`);
       return { winner: b, loser: a };
     }
@@ -1760,6 +1868,7 @@ export class BattleEngine {
         this.state.lastClashDiff = Math.abs(totalA - totalB);
         const winner = winnerSide === 'A' ? a : b;
         const loser = winnerSide === 'A' ? b : a;
+        winner.stats.clashPredicts += 1;
         const winTotal = winnerSide === 'A' ? totalA : totalB;
         const loseTotal = winnerSide === 'A' ? totalB : totalA;
         const winRoll = winnerSide === 'A' ? rollA : rollB;
@@ -1788,12 +1897,14 @@ export class BattleEngine {
       if (totalA < totalB && a.def.hooks?.onRerollClash) {
         const nextRollA = a.def.hooks.onRerollClash(this.ctx, a, b, totalA, totalB);
         if (nextRollA !== undefined) {
+          a.stats.clashRerolls += 1;
           rollA = nextRollA;
           totalA = atkA + rollA;
         }
       } else if (totalB < totalA && b.def.hooks?.onRerollClash) {
         const nextRollB = b.def.hooks.onRerollClash(this.ctx, b, a, totalB, totalA);
         if (nextRollB !== undefined) {
+          b.stats.clashRerolls += 1;
           rollB = nextRollB;
           totalB = atkB + rollB;
         }
@@ -1848,6 +1959,11 @@ export class BattleEngine {
       const loser = winnerSide === 'A' ? b : a;
       const winTotal = winnerSide === 'A' ? totalA : totalB;
       const loseTotal = winnerSide === 'A' ? totalB : totalA;
+      const diff = winTotal - loseTotal;
+      winner.stats.clashDiffSum += diff;
+      winner.stats.clashDiffCount += 1;
+      loser.stats.clashDiffSum -= diff;
+      loser.stats.clashDiffCount += 1;
       const winRoll = winnerSide === 'A' ? rollA : rollB;
       const loseRoll = winnerSide === 'A' ? rollB : rollA;
       winner.def.hooks?.onClashResolved?.(this.ctx, winner, loser, {
@@ -2040,6 +2156,13 @@ export class BattleEngine {
       }
     }
 
+    // Track turns lost to stun / inability to act (after stun recovery check)
+    for (const f of [a, b]) {
+      if (!this.state.finished && (f.stunned || f.cannotActThisTurn)) {
+        f.stats.turnsLostToStun += 1;
+      }
+    }
+
     const grappleConsumedTurn = this.resolveActiveGrapple();
 
     if (!this.state.finished && !grappleConsumedTurn) {
@@ -2085,6 +2208,8 @@ export class BattleEngine {
       lastClash: this.lastClash,
       hpA: a.hp,
       hpB: b.hp,
+      armorA: a.armor,
+      armorB: b.armor,
     });
   }
 

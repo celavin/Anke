@@ -90,8 +90,7 @@ export function runJujutsuTurnStart(ctx: CombatContext, self: FighterState): voi
 
   if (self.hp > 0 && self.hp < self.maxHp && (self.counters.rctCharges ?? 0) > 0) {
     self.counters.rctCharges -= 1;
-    const heal = Math.min(2, self.maxHp - self.hp);
-    self.hp += heal;
+    const heal = ctx.heal(self, 2, '反转术式', { silent: true });
     self.bleedTurns = 0;
     self.severeInjuryCount = Math.max(0, self.severeInjuryCount - 1);
     ctx.log(

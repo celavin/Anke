@@ -73,6 +73,14 @@ function formatEventLine(ev: BattleEvent): string {
   return ev.text;
 }
 
+const LIMB_SHORT_LABELS: Record<string, string> = {
+  left_arm: '左臂',
+  right_arm: '右臂',
+  left_leg: '左腿',
+  right_leg: '右腿',
+  face: '面部',
+};
+
 function formatSideStatsSummary(side: SideRecap): string {
   const s = side.stats;
   const breakdown = side.damageBreakdown
@@ -83,12 +91,34 @@ function formatSideStatsSummary(side: SideRecap): string {
   const maxHit = s.maxSingleHit
     ? `${s.maxSingleHit.amount} (${s.maxSingleHit.label}, T${s.maxSingleHit.turn})`
     : '0';
-  return [
-    `【${side.side} · ${side.name}】HP ${side.finalHp}/${side.maxHp}${side.finalArmor > 0 ? ` · 护甲 ${side.finalArmor}` : ''} · ATK ${side.finalAtk}`,
-    `  总输出 ${s.totalDamageDealt}${breakdown ? `（${breakdown}）` : ''} | 拼点 ${s.clashWins}/${s.clashTotal} (${side.clashWinRate}%)`,
-    `  回避 ${s.dodges} · 大成功 ${s.crits} · 大失败 ${s.fumbles} · 释放技能 ${s.skillsCast} · 护甲承伤 ${s.armorAbsorbed}`,
+  const atkDelta = side.finalAtk - side.baseAtk;
+  const atkNote = atkDelta !== 0 ? ` (${atkDelta > 0 ? `+${atkDelta}` : atkDelta})` : '';
+  const totalMit = s.armorAbsorbed + s.passiveMitigated;
+  const extras: string[] = [];
+  if (s.hpHealed > 0) extras.push(`回复 +${s.hpHealed}`);
+  if (s.selfDamageTaken > 0) extras.push(`自伤 -${s.selfDamageTaken}`);
+  if (s.lethalSaves > 0) extras.push(`濒死续命 ${s.lethalSaves}次`);
+  if (s.skillsPerceivedAsDefender > 0) extras.push(`识破对手 ${s.skillsPerceivedAsDefender}`);
+  if (s.extraAttacks > 0) extras.push(`追击 ${s.extraAttacks}`);
+  if (s.counterAttacks > 0) extras.push(`反击 ${s.counterAttacks}`);
+  if (s.grapplesInitiated > 0) extras.push(`组技 ${s.grapplesInitiated}(压制${s.grappleTurnsControlled}T)`);
+  if (s.stunsInflicted > 0) extras.push(`致晕 ${s.stunsInflicted}`);
+  if (s.limbBreaksInflicted > 0) extras.push(`肢破 ${s.limbBreaksInflicted}`);
+  if (side.brokenLimbs.length > 0) {
+    extras.push(`受损:${side.brokenLimbs.map((l) => LIMB_SHORT_LABELS[l] ?? l).join('/')}`);
+  }
+  if (side.severeInjuryCount > 0) extras.push(`重伤 ${side.severeInjuryCount}`);
+
+  const lines = [
+    `【${side.side} · ${side.name}】HP ${side.finalHp}/${side.maxHp}${side.finalArmor > 0 ? ` · 护甲 ${side.finalArmor}` : ''} · ATK ${side.finalAtk}${atkNote}`,
+    `  总输出 ${s.totalDamageDealt}${s.overkillDamage > 0 ? `(实伤${s.effectiveDamageDealt}/溢伤${s.overkillDamage})` : ''}${breakdown ? `（${breakdown}）` : ''} | 拼点 ${s.clashWins}/${s.clashTotal} (${side.clashWinRate}%)`,
+    `  回避 ${s.dodges} · 大成功 ${s.crits} · 大失败 ${s.fumbles} · 技能 ${s.skillsCast}次${s.skillsPerceivedByOpponent > 0 ? `(被破${s.skillsPerceivedByOpponent})` : ''} · 减免 ${totalMit}(甲${s.armorAbsorbed}+被动${s.passiveMitigated})`,
     `  单次最高 ${maxHit} · MVP 招式：${mvp}`,
-  ].join('\n');
+  ];
+  if (extras.length > 0) {
+    lines.push(`  关键表现：${extras.join(' · ')}`);
+  }
+  return lines.join('\n');
 }
 
 function groupEventsByTurn(events: readonly BattleEvent[]): Array<{ turn: number; items: BattleEvent[] }> {
@@ -154,6 +184,9 @@ export function exportBattleReport(
     lines.push(`> - **随机种子**：\`${seed}\``);
     lines.push(`> - **总回合数**：T${state.turn}`);
     lines.push(`> - **对局结果**：${outcomeLine}`);
+    if (recap.battleTags.length > 0) {
+      lines.push(`> - **战局特征**：${recap.battleTags.join(' · ')}`);
+    }
     lines.push('');
 
     lines.push('## 战后数据复盘');
@@ -164,7 +197,9 @@ export function exportBattleReport(
       `| 剩余 HP / 护甲 | ${recap.sideA.finalHp}/${recap.sideA.maxHp}${recap.sideA.finalArmor > 0 ? ` (甲 ${recap.sideA.finalArmor})` : ''} | ${recap.sideB.finalHp}/${recap.sideB.maxHp}${recap.sideB.finalArmor > 0 ? ` (甲 ${recap.sideB.finalArmor})` : ''} |`,
     );
     lines.push(`| 最终 ATK | ${recap.sideA.finalAtk} (初 ${recap.sideA.baseAtk}) | ${recap.sideB.finalAtk} (初 ${recap.sideB.baseAtk}) |`);
-    lines.push(`| 总有效输出 | ${recap.sideA.stats.totalDamageDealt} | ${recap.sideB.stats.totalDamageDealt} |`);
+    lines.push(
+      `| 总有效输出 | ${recap.sideA.stats.totalDamageDealt}${recap.sideA.stats.overkillDamage > 0 ? ` (溢伤 ${recap.sideA.stats.overkillDamage})` : ''} | ${recap.sideB.stats.totalDamageDealt}${recap.sideB.stats.overkillDamage > 0 ? ` (溢伤 ${recap.sideB.stats.overkillDamage})` : ''} |`,
+    );
     lines.push(
       `| 输出构成 | ${recap.sideA.damageBreakdown.map((b) => `${b.label}:${b.amount}`).join(' / ')} | ${recap.sideB.damageBreakdown.map((b) => `${b.label}:${b.amount}`).join(' / ')} |`,
     );
@@ -175,7 +210,13 @@ export function exportBattleReport(
       `| 回避 / 大成 / 大败 | ${recap.sideA.stats.dodges} / ${recap.sideA.stats.crits} / ${recap.sideA.stats.fumbles} | ${recap.sideB.stats.dodges} / ${recap.sideB.stats.crits} / ${recap.sideB.stats.fumbles} |`,
     );
     lines.push(
-      `| 技能释放 / 护甲承伤 | ${recap.sideA.stats.skillsCast} 次 / ${recap.sideA.stats.armorAbsorbed} | ${recap.sideB.stats.skillsCast} 次 / ${recap.sideB.stats.armorAbsorbed} |`,
+      `| 技能释放 / 被识破 / 识破 | ${recap.sideA.stats.skillsCast} / ${recap.sideA.stats.skillsPerceivedByOpponent} / ${recap.sideA.stats.skillsPerceivedAsDefender} | ${recap.sideB.stats.skillsCast} / ${recap.sideB.stats.skillsPerceivedByOpponent} / ${recap.sideB.stats.skillsPerceivedAsDefender} |`,
+    );
+    lines.push(
+      `| 总减免（甲+被动） / 回复 | ${recap.sideA.stats.armorAbsorbed + recap.sideA.stats.passiveMitigated} (${recap.sideA.stats.armorAbsorbed}+${recap.sideA.stats.passiveMitigated}) / +${recap.sideA.stats.hpHealed} | ${recap.sideB.stats.armorAbsorbed + recap.sideB.stats.passiveMitigated} (${recap.sideB.stats.armorAbsorbed}+${recap.sideB.stats.passiveMitigated}) / +${recap.sideB.stats.hpHealed} |`,
+    );
+    lines.push(
+      `| 组技 / 致晕 / 肢破 / 续命 | ${recap.sideA.stats.grapplesInitiated} / ${recap.sideA.stats.stunsInflicted} / ${recap.sideA.stats.limbBreaksInflicted} / ${recap.sideA.stats.lethalSaves} | ${recap.sideB.stats.grapplesInitiated} / ${recap.sideB.stats.stunsInflicted} / ${recap.sideB.stats.limbBreaksInflicted} / ${recap.sideB.stats.lethalSaves} |`,
     );
     lines.push(
       `| 单次最高伤害 | ${recap.sideA.stats.maxSingleHit ? `${recap.sideA.stats.maxSingleHit.amount} (${recap.sideA.stats.maxSingleHit.label}, T${recap.sideA.stats.maxSingleHit.turn})` : '0'} | ${recap.sideB.stats.maxSingleHit ? `${recap.sideB.stats.maxSingleHit.amount} (${recap.sideB.stats.maxSingleHit.label}, T${recap.sideB.stats.maxSingleHit.turn})` : '0'} |`,
@@ -215,6 +256,9 @@ export function exportBattleReport(
   lines.push('【平行世界的拳愿淘汰赛 · 安科战报】');
   lines.push(`对阵：${nameA}（${STYLE_LABELS[fA.def.style]}） VS ${nameB}（${STYLE_LABELS[fB.def.style]}）`);
   lines.push(`种子：${seed} | 回合数：T${state.turn} | 结果：${outcomeLine}`);
+  if (recap.battleTags.length > 0) {
+    lines.push(`战局标签：${recap.battleTags.map((t) => `[${t}]`).join(' ')}`);
+  }
   lines.push(
     `终局状态：${fA.def.name} HP ${fA.hp}/${fA.maxHp}（ATK ${fA.baseAtk}） ｜ ${fB.def.name} HP ${fB.hp}/${fB.maxHp}（ATK ${fB.baseAtk}）`,
   );

@@ -56,6 +56,30 @@ export interface RosterDiagnostics {
   }>;
   topDmgPerTurn: Array<{ fighterId: string; name: string; dmgPerTurn: number; winRate: number }>;
   highestTakenPerTurn: Array<{ fighterId: string; name: string; takenPerTurn: number; winRate: number }>;
+  lowEfficiencySkills: Array<{
+    fighterId: string;
+    fighterName: string;
+    skillId: string;
+    skillName: string;
+    avgCastsPerMatch: number;
+    avgDamagePerCast: number;
+  }>;
+  highSustainTanks: Array<{
+    fighterId: string;
+    name: string;
+    sustainPerMatch: number;
+    passiveMitigated: number;
+    armorAbsorbed: number;
+    hpHealed: number;
+    lethalSaves: number;
+    winRate: number;
+  }>;
+  grappleEscapeAnomalies: Array<{
+    fighterId: string;
+    name: string;
+    grappleEscapeRate: number;
+    attempts: number;
+  }>;
 }
 
 export function buildRosterDiagnostics(profiles: FighterTelemetryProfile[]): RosterDiagnostics {
@@ -125,6 +149,58 @@ export function buildRosterDiagnostics(profiles: FighterTelemetryProfile[]): Ros
       winRate: p.winRate,
     }));
 
+  const lowEfficiencySkills: RosterDiagnostics['lowEfficiencySkills'] = [];
+  for (const p of profiles) {
+    for (const sk of p.perSkillStats) {
+      if (
+        (sk.category === 'strike' || sk.category === 'throw') &&
+        sk.avgCastsPerMatch >= 1 &&
+        sk.avgDamagePerCast < 1.2
+      ) {
+        lowEfficiencySkills.push({
+          fighterId: p.fighterId,
+          fighterName: p.name,
+          skillId: sk.skillId,
+          skillName: sk.name,
+          avgCastsPerMatch: sk.avgCastsPerMatch,
+          avgDamagePerCast: sk.avgDamagePerCast,
+        });
+      }
+    }
+  }
+  lowEfficiencySkills.sort((a, b) => a.avgDamagePerCast - b.avgDamagePerCast);
+
+  const highSustainTanks = profiles
+    .map((p) => ({
+      fighterId: p.fighterId,
+      name: p.name,
+      sustainPerMatch: Number(
+        (p.avgArmorAbsorbedPerMatch + p.avgPassiveMitigatedPerMatch + p.avgHpHealedPerMatch).toFixed(2),
+      ),
+      passiveMitigated: p.avgPassiveMitigatedPerMatch,
+      armorAbsorbed: p.avgArmorAbsorbedPerMatch,
+      hpHealed: p.avgHpHealedPerMatch,
+      lethalSaves: p.avgLethalSavesPerMatch,
+      winRate: p.winRate,
+    }))
+    .filter((x) => x.sustainPerMatch >= 6 || x.lethalSaves >= 0.4)
+    .sort((a, b) => b.sustainPerMatch - a.sustainPerMatch)
+    .slice(0, 8);
+
+  const grappleEscapeAnomalies = profiles
+    .filter(
+      (p) =>
+        p.grappleEscapeAttemptsTotal >= 10 &&
+        (p.grappleEscapeRate <= 15 || p.grappleEscapeRate >= 75),
+    )
+    .map((p) => ({
+      fighterId: p.fighterId,
+      name: p.name,
+      grappleEscapeRate: p.grappleEscapeRate,
+      attempts: p.grappleEscapeAttemptsTotal,
+    }))
+    .sort((a, b) => a.grappleEscapeRate - b.grappleEscapeRate);
+
   return {
     overpowered,
     underpowered,
@@ -132,6 +208,9 @@ export function buildRosterDiagnostics(profiles: FighterTelemetryProfile[]): Ros
     clashWinDivergence,
     topDmgPerTurn,
     highestTakenPerTurn,
+    lowEfficiencySkills,
+    highSustainTanks,
+    grappleEscapeAnomalies,
   };
 }
 
@@ -214,12 +293,18 @@ export function exportRosterTelemetry(
       'avgLossTurns',
       'avgRemainingHpOnWin',
       'avgDamageDealtPerMatch',
+      'avgEffectiveDamageDealtPerMatch',
+      'avgOverkillDamagePerMatch',
       'avgDamageDealtPerTurn',
       'avgDamageTakenPerMatch',
       'avgDamageTakenPerTurn',
+      'avgHpHealedPerMatch',
       'avgArmorAbsorbedPerMatch',
+      'avgPassiveMitigatedPerMatch',
+      'avgLethalSavesPerMatch',
       'clashWinRate',
       'avgClashesPerMatch',
+      'avgClashDiff',
       'avgNormalAttacksPerMatch',
       'avgNormalAttacksPerTurn',
       'normalHitRate',
@@ -230,7 +315,10 @@ export function exportRosterTelemetry(
       'avgCritsPerMatch',
       'avgFumblesPerMatch',
       'avgGrapplesInitiatedPerMatch',
+      'avgGrappleTurnsControlledPerMatch',
+      'grappleEscapeRate',
       'avgStunsInflictedPerMatch',
+      'avgTurnsLostToStunPerMatch',
       'avgLimbBreaksInflictedPerMatch',
       'normalDmgPct',
       'skillDmgPct',
@@ -257,12 +345,18 @@ export function exportRosterTelemetry(
         p.avgLossTurns,
         p.avgRemainingHpOnWin,
         p.avgDamageDealtPerMatch,
+        p.avgEffectiveDamageDealtPerMatch,
+        p.avgOverkillDamagePerMatch,
         p.avgDamageDealtPerTurn,
         p.avgDamageTakenPerMatch,
         p.avgDamageTakenPerTurn,
+        p.avgHpHealedPerMatch,
         p.avgArmorAbsorbedPerMatch,
+        p.avgPassiveMitigatedPerMatch,
+        p.avgLethalSavesPerMatch,
         p.clashWinRate,
         p.avgClashesPerMatch,
+        p.avgClashDiff,
         p.avgNormalAttacksPerMatch,
         p.avgNormalAttacksPerTurn,
         p.normalHitRate,
@@ -273,7 +367,10 @@ export function exportRosterTelemetry(
         p.avgCritsPerMatch,
         p.avgFumblesPerMatch,
         p.avgGrapplesInitiatedPerMatch,
+        p.avgGrappleTurnsControlledPerMatch,
+        p.grappleEscapeRate,
         p.avgStunsInflictedPerMatch,
+        p.avgTurnsLostToStunPerMatch,
         p.avgLimbBreaksInflictedPerMatch,
         p.damageSharePct.normal,
         p.damageSharePct.skill,
@@ -345,6 +442,28 @@ export function exportRosterTelemetry(
       .map((x) => `${x.name}(${x.takenPerTurn}/T)`)
       .join('、')}`,
   );
+  if (diagnostics.lowEfficiencySkills.length > 0) {
+    lines.push(
+      `- **高频低收益输出技（场均 ≥ 1 次且均伤 < 1.2）**：${diagnostics.lowEfficiencySkills
+        .slice(0, 8)
+        .map((s) => `${s.fighterName}【${s.skillName}】(${s.avgCastsPerMatch}次/场, 均伤${s.avgDamagePerCast})`)
+        .join('；')}`,
+    );
+  }
+  if (diagnostics.highSustainTanks.length > 0) {
+    lines.push(
+      `- **高坦度/续命构成告警**：${diagnostics.highSustainTanks
+        .map((x) => `${x.name}(总减免+回血 ${x.sustainPerMatch}/场, 续命 ${x.lethalSaves}/场, 胜率${x.winRate}%)`)
+        .join('；')}`,
+    );
+  }
+  if (diagnostics.grappleEscapeAnomalies.length > 0) {
+    lines.push(
+      `- **组技挣脱率异常（≤ 15% 或 ≥ 75%）**：${diagnostics.grappleEscapeAnomalies
+        .map((x) => `${x.name}(${x.grappleEscapeRate}%, n=${x.attempts})`)
+        .join('；')}`,
+    );
+  }
   lines.push('');
 
   lines.push('## 全员核心战斗指标总表');
@@ -365,14 +484,15 @@ export function exportRosterTelemetry(
   lines.push('## 输出构成与控制统计表');
   lines.push('');
   lines.push(
-    '| 斗技者 | 打击% | 技能% | 组技% | 其他% | 护甲承伤/场 | 发起组技/场 | 致晕/场 | 肢破/场 | 胜场均残血 | 主要胜因分布 |',
+    '| 斗技者 | 打击% | 技能% | 组技% | 其他% | 减免(甲+被动)/场 | 回复/续命 | 组技(起/压T/挣脱%) | 致晕/失T | 肢破/场 | 胜场均残血 | 主要胜因分布 |',
   );
   lines.push(
-    '| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |',
+    '| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |',
   );
   for (const p of orderedProfiles) {
+    const mitTotal = Number((p.avgArmorAbsorbedPerMatch + p.avgPassiveMitigatedPerMatch).toFixed(2));
     lines.push(
-      `| ${p.name} | ${p.damageSharePct.normal}% | ${p.damageSharePct.skill}% | ${p.damageSharePct.grapple}% | ${p.damageSharePct.other}% | ${p.avgArmorAbsorbedPerMatch} | ${p.avgGrapplesInitiatedPerMatch} | ${p.avgStunsInflictedPerMatch} | ${p.avgLimbBreaksInflictedPerMatch} | ${p.avgRemainingHpOnWin} | ${formatWinReasonSummary(p.winReasons)} |`,
+      `| ${p.name} | ${p.damageSharePct.normal}% | ${p.damageSharePct.skill}% | ${p.damageSharePct.grapple}% | ${p.damageSharePct.other}% | ${mitTotal} (${p.avgArmorAbsorbedPerMatch}+${p.avgPassiveMitigatedPerMatch}) | +${p.avgHpHealedPerMatch} / ${p.avgLethalSavesPerMatch} | ${p.avgGrapplesInitiatedPerMatch}/${p.avgGrappleTurnsControlledPerMatch}T/${p.grappleEscapeRate}% | ${p.avgStunsInflictedPerMatch}/${p.avgTurnsLostToStunPerMatch}T | ${p.avgLimbBreaksInflictedPerMatch} | ${p.avgRemainingHpOnWin} | ${formatWinReasonSummary(p.winReasons)} |`,
     );
   }
   lines.push('');
@@ -470,7 +590,10 @@ export function exportSingleFighterTelemetry(
     `| 平均对局回合 | ${p.avgTurns}T (胜 ${p.avgWinTurns}T / 负 ${p.avgLossTurns}T) | 胜场平均残血 | ${p.avgRemainingHpOnWin} HP |`,
   );
   lines.push(
-    `| 回避 / 大成 / 大败 (场均) | ${p.avgDodgesPerMatch} / ${p.avgCritsPerMatch} / ${p.avgFumblesPerMatch} | 护甲吸收 / 最高单击 | ${p.avgArmorAbsorbedPerMatch}/场 · ${p.peakSingleHit ? `${p.peakSingleHit.amount} (${p.peakSingleHit.label})` : '-'} |`,
+    `| 回避 / 大成 / 大败 (场均) | ${p.avgDodgesPerMatch} / ${p.avgCritsPerMatch} / ${p.avgFumblesPerMatch} | 减免（甲+被动） / 回复 | ${Number((p.avgArmorAbsorbedPerMatch + p.avgPassiveMitigatedPerMatch).toFixed(2))} (${p.avgArmorAbsorbedPerMatch}+${p.avgPassiveMitigatedPerMatch}) · 回复 +${p.avgHpHealedPerMatch} · 续命 ${p.avgLethalSavesPerMatch} |`,
+  );
+  lines.push(
+    `| 组技压制 / 挣脱率 / 扣攻 | ${p.avgGrapplesInitiatedPerMatch}起 (${p.avgGrappleTurnsControlledPerMatch}T/场) · 挣脱 ${p.grappleEscapeRate}% · 扣攻 ${p.avgGrappleAtkDrainedPerMatch} | 拼点均差 / 眩晕失T / 最高单击 | ${p.avgClashDiff >= 0 ? `+${p.avgClashDiff}` : p.avgClashDiff} · 失${p.avgTurnsLostToStunPerMatch}T · ${p.peakSingleHit ? `${p.peakSingleHit.amount} (${p.peakSingleHit.label})` : '-'} |`,
   );
   lines.push(
     `| 伤害来源占比 | 打击 ${p.damageSharePct.normal}% / 技能 ${p.damageSharePct.skill}% / 组技 ${p.damageSharePct.grapple}% / 其他 ${p.damageSharePct.other}% | 胜因 / 败因 | 胜：${formatWinReasonSummary(p.winReasons)} ｜ 负：${formatWinReasonSummary(p.lossReasons)} |`,

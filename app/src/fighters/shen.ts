@@ -24,9 +24,7 @@ function castLightBrush(ctx: CombatContext, self: FighterState, opponent: Fighte
 function checkBreathRecovery(ctx: CombatContext, self: FighterState): void {
   if (ctx.state.finished || self.flags.shenBreathRecovered || self.hp <= 0 || self.hp > 12) return;
   self.flags.shenBreathRecovered = true;
-  const before = self.hp;
-  self.hp = Math.min(self.maxHp, self.hp + 5);
-  const healed = self.hp - before;
+  const healed = ctx.heal(self, 5, '千年一息', { silent: true });
   self.armor += 2;
   self.stunned = false;
   ctx.log(

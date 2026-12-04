@@ -373,17 +373,24 @@ function FighterTelemetryDetailCard({
         <div className="telemetry-kpi">
           <span>每回合输出</span>
           <strong>{p.avgDamageDealtPerTurn} 伤/T</strong>
-          <small>场均 {p.avgDamageDealtPerMatch} · 峰值 {p.peakSingleHit ? `${p.peakSingleHit.amount}` : '-'}</small>
+          <small>
+            场均 {p.avgDamageDealtPerMatch}（溢伤 {p.avgOverkillDamagePerMatch}）· 峰值{' '}
+            {p.peakSingleHit ? `${p.peakSingleHit.amount}` : '-'}
+          </small>
         </div>
         <div className="telemetry-kpi">
-          <span>每回合承伤</span>
+          <span>承伤与减免（场均）</span>
           <strong>{p.avgDamageTakenPerTurn} 伤/T</strong>
-          <small>场均掉 {p.avgDamageTakenPerMatch} · 护甲吸 {p.avgArmorAbsorbedPerMatch}</small>
+          <small>
+            掉 {p.avgDamageTakenPerMatch} · 甲吸 {p.avgArmorAbsorbedPerMatch} · 被动减 {p.avgPassiveMitigatedPerMatch}
+          </small>
         </div>
         <div className="telemetry-kpi">
           <span>ATK 拼点胜率</span>
           <strong>{p.clashWinRate}%</strong>
-          <small>胜场均残血 {p.avgRemainingHpOnWin} HP</small>
+          <small>
+            均差 {p.avgClashDiff >= 0 ? `+${p.avgClashDiff}` : p.avgClashDiff} · 胜场残血 {p.avgRemainingHpOnWin} HP
+          </small>
         </div>
         <div className="telemetry-kpi">
           <span>普攻 & 命中</span>
@@ -407,16 +414,20 @@ function FighterTelemetryDetailCard({
           <small>均回合 {p.avgTurns}T（胜 {p.avgWinTurns} / 负 {p.avgLossTurns}）</small>
         </div>
         <div className="telemetry-kpi">
-          <span>控制与异常（场均）</span>
+          <span>组技与控制（场均）</span>
           <strong>
-            组 {p.avgGrapplesInitiatedPerMatch} · 晕 {p.avgStunsInflictedPerMatch} · 破 {p.avgLimbBreaksInflictedPerMatch}
+            组 {p.avgGrapplesInitiatedPerMatch} ({p.avgGrappleTurnsControlledPerMatch}T) · 晕 {p.avgStunsInflictedPerMatch} · 破 {p.avgLimbBreaksInflictedPerMatch}
           </strong>
-          <small>被晕 {p.avgStunsTakenPerMatch} · 被破 {p.avgLimbBreaksTakenPerMatch} · 重伤 {p.avgSevereInjuriesTakenPerMatch}</small>
+          <small>
+            挣脱率 {p.grappleEscapeRate}% · 失能 {p.avgTurnsLostToStunPerMatch}T · 重伤 {p.avgSevereInjuriesTakenPerMatch}
+          </small>
         </div>
         <div className="telemetry-kpi">
-          <span>自伤消耗</span>
-          <strong>{p.avgSelfDamagePerMatch} HP/场</strong>
-          <small>胜/败分布见下方</small>
+          <span>续航与自伤（场均）</span>
+          <strong>
+            +{p.avgHpHealedPerMatch} / -{p.avgSelfDamagePerMatch} HP
+          </strong>
+          <small>濒死续命 {p.avgLethalSavesPerMatch} 次 · 胜/败分布见下方</small>
         </div>
       </div>
 

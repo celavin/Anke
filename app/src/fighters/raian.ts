@@ -5,7 +5,7 @@ function endRemoval(ctx: CombatContext, self: FighterState, reason: string): voi
   self.flags.removalActive = false;
   self.baseAtk = Math.max(1, self.baseAtk - 20);
   self.basePerception = Math.max(0, self.basePerception - 10);
-  self.hp = Math.min(self.maxHp, self.hp + 6);
+  ctx.heal(self, 6, '百分百解放', { silent: true });
   ctx.log('status', `【百分百解放】因${reason}结束！${self.def.name} 恢复 6 点 HP（当前 ${self.hp}），移除解放增益。`);
 }
 

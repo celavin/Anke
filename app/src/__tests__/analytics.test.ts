@@ -33,19 +33,42 @@ describe('Battle Analytics & Recap', () => {
         s.damageBySource.grapple +
         s.damageBySource.other;
       expect(s.totalDamageDealt).toBe(sumBySource);
+      expect(s.effectiveDamageDealt + s.overkillDamage).toBe(s.totalDamageDealt);
       expect(s.totalDamageTaken).toBeGreaterThanOrEqual(0);
+      expect(s.hpHealed).toBeGreaterThanOrEqual(0);
+      expect(s.overheal).toBeGreaterThanOrEqual(0);
       expect(s.clashWins).toBeLessThanOrEqual(s.clashTotal);
       expect(s.normalHits).toBeLessThanOrEqual(s.normalAttacks);
-      expect(s.skillsPerceivedByOpponent).toBeLessThanOrEqual(
-        s.skillPerceptionChecksAgainst + s.skillsCast,
-      );
+      expect(s.skillsPerceivedByOpponent).toBeLessThanOrEqual(s.skillPerceptionChecksAgainst);
       expect(s.stunsTaken).toBeGreaterThanOrEqual(0);
       expect(s.limbBreaksTaken).toBeGreaterThanOrEqual(0);
       if (side.mvpMove) {
         const maxFromMap = Math.max(...Object.values(s.damageByLabel));
         expect(side.mvpMove.damage).toBe(maxFromMap);
       }
+      expect(Array.isArray(side.moveBreakdown)).toBe(true);
     }
+
+    expect(recap.hpTimeline[0]).toEqual({
+      turn: 0,
+      hpA: fA.maxHp,
+      hpB: fB.maxHp,
+    });
+    expect(recap.hpTimeline.length).toBe(state.history.length + 1);
+    expect(Array.isArray(recap.battleTags)).toBe(true);
+
+    // Verify exact ctx.heal accounting even when starting with battle-damaged initialHp
+    const dmgEngine = new BattleEngine(FIGHTER_MAP.raian, FIGHTER_MAP.adam, 'heal-acc-seed', {
+      initialHpA: 10,
+    });
+    expect(dmgEngine.state.fighters.A.initialHp).toBe(10);
+    const healed = dmgEngine.getContext().heal(dmgEngine.state.fighters.A, 5, '测试治疗', { silent: true });
+    expect(healed).toBe(5);
+    expect(dmgEngine.state.fighters.A.stats.hpHealed).toBe(5);
+    expect(dmgEngine.state.fighters.A.stats.overheal).toBe(0);
+    const overHealed = dmgEngine.getContext().heal(dmgEngine.state.fighters.A, 100, '过量治疗', { silent: true });
+    expect(overHealed).toBe(FIGHTER_MAP.raian.maxHp - 15);
+    expect(dmgEngine.state.fighters.A.stats.overheal).toBe(100 - overHealed);
 
     for (let i = 1; i < recap.highlights.length; i++) {
       expect(recap.highlights[i].turn).toBeGreaterThanOrEqual(recap.highlights[i - 1].turn);

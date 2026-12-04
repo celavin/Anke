@@ -70,6 +70,8 @@ export interface DamageRequest {
   ignoreArmor?: boolean;
   unavoidable?: boolean;
   label: string;
+  /** Optional explicit skill id for exact per-skill damage attribution */
+  skillId?: string;
 }
 
 export interface CalcToken {
@@ -433,21 +435,33 @@ export interface FighterDefinition {
 
 export interface FighterBattleStats {
   totalDamageDealt: number;
+  effectiveDamageDealt: number;
+  overkillDamage: number;
   totalDamageTaken: number;
   selfDamageTaken: number;
+  hpHealed: number;
+  overheal: number;
   damageBySource: {
     normal: number;
     skill: number;
     grapple: number;
     other: number;
   };
+  bleedDamageDealt: number;
   damageByLabel: Record<string, number>;
+  damageBySkillId: Record<string, number>;
   maxSingleHit: { amount: number; label: string; turn: number } | null;
   armorAbsorbed: number;
   passiveMitigated: number;
+  damageCancelled: number;
   lethalSaves: number;
   clashWins: number;
   clashTotal: number;
+  clashDiffSum: number;
+  clashDiffCount: number;
+  clashAutoFails: number;
+  clashPredicts: number;
+  clashRerolls: number;
   normalAttacks: number;
   normalHits: number;
   counterAttacks: number;
@@ -456,12 +470,19 @@ export interface FighterBattleStats {
   crits: number;
   fumbles: number;
   skillsCast: number;
+  skillsBlocked: number;
   skillPerceptionChecksAgainst: number;
   skillsPerceivedByOpponent: number;
   skillsPerceivedAsDefender: number;
   grapplesInitiated: number;
+  grappleTurnsControlled: number;
+  grappleEscapeAttempts: number;
+  grappleEscapes: number;
+  grappleAtkDrained: number;
+  grapplesBlockedOrCountered: number;
   stunsInflicted: number;
   stunsTaken: number;
+  turnsLostToStun: number;
   limbBreaksInflicted: number;
   limbBreaksTaken: number;
 }
@@ -469,6 +490,7 @@ export interface FighterBattleStats {
 export interface FighterState {
   side: Side;
   def: FighterDefinition;
+  initialHp: number;
   hp: number;
   maxHp: number;
   armor: number;
@@ -524,6 +546,8 @@ export interface ClashDisplay {
   sideB: { atk: number; roll?: number; total?: number; note?: string; formula?: CalcFormulaDisplay };
 }
 
+export type BattleHighlightKind = 'crit' | 'fumble' | 'limb_break' | 'ko' | 'clutch';
+
 export interface BattleEvent {
   turn: number;
   kind: BattleEventKind;
@@ -531,6 +555,8 @@ export interface BattleEvent {
   segments?: BattleEventSegment[];
   clash?: ClashDisplay;
   tableDisplay?: RollTableDisplay;
+  /** Optional explicit highlight marker for structured recap extraction */
+  highlight?: BattleHighlightKind;
 }
 
 export interface TurnSnapshot {
@@ -539,6 +565,8 @@ export interface TurnSnapshot {
   lastClash?: ClashDisplay;
   hpA: number;
   hpB: number;
+  armorA?: number;
+  armorB?: number;
 }
 
 export interface BattleState {
@@ -568,6 +596,12 @@ export interface CombatContext {
   getStat: (fighter: FighterState, stat: StatKind, reason?: StatReason) => number;
   log: (kind: BattleEventKind, text: string, extra?: Partial<BattleEvent>) => void;
   dealDamage: (req: DamageRequest) => number;
+  heal: (
+    target: FighterState,
+    amount: number,
+    source?: string,
+    options?: { silent?: boolean },
+  ) => number;
   applyStun: (target: FighterState, source: 'strike' | 'skill' | 'other') => boolean;
   applySevereInjury: (target: FighterState) => void;
   applyBleed: (target: FighterState, turns: number, sourceAttacker?: FighterState) => void;

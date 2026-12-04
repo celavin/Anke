@@ -430,7 +430,7 @@ export const ohmaFighter: FighterDefinition = {
     },
     onDamageTierResolved: (ctx, self, _opp, tier, _dealt, role) => {
       if (role === 'attacker' && tier === 'xlarge' && self.hp < self.maxHp) {
-        self.hp = Math.min(self.maxHp, self.hp + 1);
+        ctx.heal(self, 1, '阿修罗', { silent: true });
         ctx.log('info', `【阿修罗】特大伤害回血 +1（当前 HP ${self.hp}）`);
       }
     },

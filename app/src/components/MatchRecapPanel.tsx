@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { exportBattleReport, summarizeBattle } from '../engine';
-import type { ReportFormat, SideRecap } from '../engine';
-import type { BattleState } from '../engine/types';
+import type { BattleHighlight, MatchRecap, ReportFormat, SideRecap } from '../engine';
+import type { BattleState, LimbPart } from '../engine/types';
 import { STYLE_LABELS, copyTextToClipboard, downloadTextFile } from './BattleShared';
 
 const SOURCE_COLORS: Record<'normal' | 'skill' | 'grapple' | 'other', string> = {
@@ -19,6 +19,136 @@ const HIGHLIGHT_BADGES: Record<string, string> = {
   clutch: '关键转折',
 };
 
+const LIMB_SHORT_LABELS: Record<LimbPart, string> = {
+  left_arm: '左臂',
+  right_arm: '右臂',
+  left_leg: '左腿',
+  right_leg: '右腿',
+  face: '面部',
+};
+
+function HpTimelineChart({
+  recap,
+  highlights,
+}: {
+  recap: MatchRecap;
+  highlights: BattleHighlight[];
+}) {
+  const pts = recap.hpTimeline;
+  if (pts.length < 2) return null;
+
+  const width = 560;
+  const height = 116;
+  const padL = 30;
+  const padR = 14;
+  const padT = 12;
+  const padB = 20;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+  const maxTurn = Math.max(1, pts[pts.length - 1].turn);
+  const maxHpA = Math.max(1, recap.sideA.maxHp);
+  const maxHpB = Math.max(1, recap.sideB.maxHp);
+
+  const xOf = (turn: number) => padL + (turn / maxTurn) * plotW;
+  const yOfPct = (pct: number) => padT + (1 - Math.max(0, Math.min(1, pct))) * plotH;
+
+  const polyA = pts
+    .map((p) => `${xOf(p.turn).toFixed(1)},${yOfPct(p.hpA / maxHpA).toFixed(1)}`)
+    .join(' ');
+  const polyB = pts
+    .map((p) => `${xOf(p.turn).toFixed(1)},${yOfPct(p.hpB / maxHpB).toFixed(1)}`)
+    .join(' ');
+
+  const hlByTurn = new Map<number, BattleHighlight[]>();
+  for (const h of highlights) {
+    if (h.turn <= 0) continue;
+    const arr = hlByTurn.get(h.turn) ?? [];
+    arr.push(h);
+    hlByTurn.set(h.turn, arr);
+  }
+
+  const tickTurns: number[] = [0];
+  if (maxTurn >= 4) tickTurns.push(Math.round(maxTurn / 2));
+  tickTurns.push(maxTurn);
+
+  return (
+    <div className="recap-chart-box">
+      <div className="recap-chart-head">
+        <span>HP 百分比走势曲线</span>
+        <div className="recap-chart-legend">
+          <span className="chart-leg-a">
+            <i />
+            A · {recap.sideA.name}
+          </span>
+          <span className="chart-leg-b">
+            <i />
+            B · {recap.sideB.name}
+          </span>
+        </div>
+      </div>
+      <svg
+        className="recap-hp-svg"
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={`${recap.sideA.name} 与 ${recap.sideB.name} 的 HP 走势图`}
+      >
+        {[0, 0.5, 1].map((g) => {
+          const y = yOfPct(g);
+          return (
+            <g key={g}>
+              <line x1={padL} y1={y} x2={width - padR} y2={y} className="chart-grid-line" />
+              <text x={padL - 5} y={y + 3} textAnchor="end" className="chart-axis-text">
+                {Math.round(g * 100)}%
+              </text>
+            </g>
+          );
+        })}
+
+        {tickTurns.map((t, idx) => (
+          <text
+            key={`${t}-${idx}`}
+            x={xOf(t)}
+            y={height - 4}
+            textAnchor="middle"
+            className="chart-axis-text"
+          >
+            T{t}
+          </text>
+        ))}
+
+        {Array.from(hlByTurn.entries()).map(([turn, items]) => {
+          const x = xOf(turn);
+          const titleText = items
+            .map((i) => `[${HIGHLIGHT_BADGES[i.kind] ?? i.kind}] ${i.text}`)
+            .join('\n');
+          return (
+            <g key={`hl-${turn}`}>
+              <line x1={x} y1={padT} x2={x} y2={padT + plotH} className="chart-hl-line" />
+              <circle cx={x} cy={padT + 3} r={2.8} className="chart-hl-dot">
+                <title>{`T${turn}\n${titleText}`}</title>
+              </circle>
+            </g>
+          );
+        })}
+
+        <polyline fill="none" points={polyA} className="chart-line-a" />
+        <polyline fill="none" points={polyB} className="chart-line-b" />
+
+        {pts.map((p) => (
+          <g key={`pt-${p.turn}`}>
+            <circle cx={xOf(p.turn)} cy={yOfPct(p.hpA / maxHpA)} r={2.6} className="chart-dot-a">
+              <title>{`T${p.turn} ${recap.sideA.name}: HP ${p.hpA}/${recap.sideA.maxHp}`}</title>
+            </circle>
+            <circle cx={xOf(p.turn)} cy={yOfPct(p.hpB / maxHpB)} r={2.6} className="chart-dot-b">
+              <title>{`T${p.turn} ${recap.sideB.name}: HP ${p.hpB}/${recap.sideB.maxHp}`}</title>
+            </circle>
+          </g>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 function SideRecapCard({
   recap,
   isWinner,
@@ -32,19 +162,39 @@ function SideRecapCard({
   const safeTurns = Math.max(1, turns);
   const activeBreakdown = recap.damageBreakdown.filter((seg) => seg.amount > 0);
   const totalMitigated = s.armorAbsorbed + s.passiveMitigated;
-  const hpHealed = Math.max(0, recap.finalHp + s.totalDamageTaken - recap.maxHp);
+  const atkDelta = recap.finalAtk - recap.baseAtk;
 
   const dynamicTags: Array<{ label: string; tone: string }> = [];
-  if (hpHealed > 0) dynamicTags.push({ label: `回复 +${hpHealed}`, tone: 'tone-heal' });
+  if (s.hpHealed > 0) dynamicTags.push({ label: `回复 +${s.hpHealed}`, tone: 'tone-heal' });
   if (s.selfDamageTaken > 0) dynamicTags.push({ label: `自伤 -${s.selfDamageTaken}`, tone: 'tone-self' });
   if (s.lethalSaves > 0) dynamicTags.push({ label: `濒死续命 ${s.lethalSaves}次`, tone: 'tone-gold' });
   if (s.dodges > 0) dynamicTags.push({ label: `回避 ${s.dodges}`, tone: 'tone-heal' });
   if (s.crits > 0) dynamicTags.push({ label: `大成 ${s.crits}`, tone: 'tone-gold' });
   if (s.fumbles > 0) dynamicTags.push({ label: `大败 ${s.fumbles}`, tone: 'tone-self' });
   if (s.counterAttacks > 0) dynamicTags.push({ label: `反击 ${s.counterAttacks}`, tone: 'tone-info' });
+  if (s.extraAttacks > 0) dynamicTags.push({ label: `追击 ${s.extraAttacks}`, tone: 'tone-info' });
+  if (s.skillsPerceivedAsDefender > 0) {
+    dynamicTags.push({ label: `识破对手 ${s.skillsPerceivedAsDefender}`, tone: 'tone-info' });
+  }
+  if (s.grapplesInitiated > 0) {
+    dynamicTags.push({
+      label: `组技 ${s.grapplesInitiated}${s.grappleTurnsControlled > 0 ? `(${s.grappleTurnsControlled}T)` : ''}`,
+      tone: 'tone-purple',
+    });
+  }
+  if (s.grappleEscapes > 0) dynamicTags.push({ label: `挣脱 ${s.grappleEscapes}`, tone: 'tone-heal' });
   if (s.stunsInflicted > 0) dynamicTags.push({ label: `致晕 ${s.stunsInflicted}`, tone: 'tone-info' });
+  if (s.turnsLostToStun > 0) dynamicTags.push({ label: `失能 ${s.turnsLostToStun}T`, tone: 'tone-self' });
   if (s.limbBreaksInflicted > 0) dynamicTags.push({ label: `肢破 ${s.limbBreaksInflicted}`, tone: 'tone-warn' });
-  if (s.grapplesInitiated > 0) dynamicTags.push({ label: `组技 ${s.grapplesInitiated}`, tone: 'tone-purple' });
+  if (recap.brokenLimbs.length > 0) {
+    dynamicTags.push({
+      label: `受损:${recap.brokenLimbs.map((l) => LIMB_SHORT_LABELS[l] ?? l).join('/')}`,
+      tone: 'tone-self',
+    });
+  }
+  if (recap.severeInjuryCount > 0) {
+    dynamicTags.push({ label: `重伤 ${recap.severeInjuryCount}`, tone: 'tone-self' });
+  }
 
   return (
     <div className={`recap-side-card ${isWinner ? 'win' : ''}`}>
@@ -56,12 +206,19 @@ function SideRecapCard({
         </div>
         <span className="recap-hp-note">
           HP {recap.finalHp}/{recap.maxHp}
+          {recap.initialHp < recap.maxHp ? ` (入${recap.initialHp})` : ''}
           {recap.finalArmor > 0 ? ` · 甲${recap.finalArmor}` : ''}
+          {atkDelta !== 0 ? ` · ATK${atkDelta > 0 ? `+${atkDelta}` : atkDelta}` : ''}
         </span>
       </div>
 
       <div className="recap-total-row">
-        <span>有效总输出</span>
+        <span>
+          有效总输出
+          {s.overkillDamage > 0 ? (
+            <small className="recap-sub-note">（实伤 {s.effectiveDamageDealt} · 溢伤 {s.overkillDamage}）</small>
+          ) : null}
+        </span>
         <strong>{s.totalDamageDealt}</strong>
       </div>
 
@@ -101,9 +258,12 @@ function SideRecapCard({
           </strong>
         </div>
         <div className="recap-metric">
-          <span>拼点胜率</span>
+          <span>拼点胜率{s.clashDiffCount > 0 ? ' / 均差' : ''}</span>
           <strong>
             {s.clashWins}/{s.clashTotal} ({recap.clashWinRate}%)
+            {s.clashDiffCount > 0
+              ? ` · ${s.clashDiffSum / s.clashDiffCount >= 0 ? '+' : ''}${(s.clashDiffSum / s.clashDiffCount).toFixed(0)}`
+              : ''}
           </strong>
         </div>
         <div className="recap-metric">
@@ -115,7 +275,8 @@ function SideRecapCard({
         <div className="recap-metric">
           <span>技能释放 / 被识破</span>
           <strong>
-            {s.skillsCast} 次{s.skillsPerceivedByOpponent > 0 ? ` · 识破 ${s.skillsPerceivedByOpponent} 次` : ''}
+            {s.skillsCast} 次
+            {s.skillsPerceivedByOpponent > 0 ? ` · 被破 ${s.skillsPerceivedByOpponent}` : ''}
           </strong>
         </div>
         <div className="recap-metric">
@@ -142,12 +303,52 @@ function SideRecapCard({
         </div>
       )}
 
-      <div className="recap-mvp-row">
-        <span>MVP 招式：</span>
-        <strong>
-          {recap.mvpMove ? `${recap.mvpMove.label}（共 ${recap.mvpMove.damage} 伤）` : '暂无'}
-        </strong>
-      </div>
+      {recap.moveBreakdown.length > 1 || recap.topSkills.length > 0 ? (
+        <details className="recap-move-details">
+          <summary className="recap-mvp-row">
+            <span>MVP 招式：</span>
+            <strong>
+              {recap.mvpMove ? `${recap.mvpMove.label}（共 ${recap.mvpMove.damage} 伤）` : '暂无'}
+            </strong>
+            <span className="recap-expand-hint">明细</span>
+          </summary>
+          <div className="recap-move-body">
+            {recap.moveBreakdown.length > 0 && (
+              <div className="recap-sub-list">
+                <div className="recap-sub-title">招式伤害排行</div>
+                {recap.moveBreakdown.slice(0, 6).map((m) => (
+                  <div key={m.label} className="recap-move-item">
+                    <span className="recap-move-name">{m.label}</span>
+                    <span className="recap-move-val">
+                      {m.damage} 伤 ({m.pct}%)
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {recap.topSkills.length > 0 && (
+              <div className="recap-sub-list">
+                <div className="recap-sub-title">主动技能释放</div>
+                {recap.topSkills.map((sk) => (
+                  <div key={sk.id} className="recap-move-item">
+                    <span className="recap-move-name">{sk.name}</span>
+                    <span className="recap-move-val">
+                      {sk.uses} 次{sk.damage > 0 ? ` · ${sk.damage} 伤` : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </details>
+      ) : (
+        <div className="recap-mvp-row">
+          <span>MVP 招式：</span>
+          <strong>
+            {recap.mvpMove ? `${recap.mvpMove.label}（共 ${recap.mvpMove.damage} 伤）` : '暂无'}
+          </strong>
+        </div>
+      )}
     </div>
   );
 }
@@ -189,7 +390,18 @@ export function MatchRecapPanel({
     <div className={`stage-box recap-panel ${compact ? 'is-compact' : ''}`}>
       <div className="recap-header">
         <div>
-          <h3>战后复盘与战报导出</h3>
+          <div className="recap-title-line">
+            <h3>战后复盘与战报导出</h3>
+            {recap.battleTags.length > 0 && (
+              <div className="recap-battle-tags">
+                {recap.battleTags.map((tag) => (
+                  <span key={tag} className="recap-battle-tag">
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
           <span className="subtitle">
             共 {recap.turn} 回合 ·{' '}
             {recap.finished
@@ -219,6 +431,8 @@ export function MatchRecapPanel({
           </button>
         </div>
       </div>
+
+      <HpTimelineChart recap={recap} highlights={recap.highlights} />
 
       <div className="recap-grid">
         <SideRecapCard recap={recap.sideA} isWinner={recap.winner === 'A'} turns={recap.turn} />

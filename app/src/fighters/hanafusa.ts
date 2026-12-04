@@ -184,7 +184,7 @@ export const hanafusaFighter: FighterDefinition = {
         self.hp > 0 &&
         self.hp < self.maxHp
       ) {
-        self.hp = Math.min(self.maxHp, self.hp + 1);
+        ctx.heal(self, 1, '死亡医师', { silent: true });
         ctx.log('info', `【死亡医师】手术自愈 +1 HP（当前 ${self.hp}/${self.maxHp}）`);
       }
     },

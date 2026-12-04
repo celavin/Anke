@@ -262,7 +262,7 @@ export const gojoFighter: FighterDefinition = {
       if (tier === 'xlarge' || ctx.rng.d(5) === 5) {
         self.counters.blackFlashCount = (self.counters.blackFlashCount ?? 0) + 1;
         self.baseAtk += 3;
-        self.hp = Math.min(self.maxHp, self.hp + 1);
+        ctx.heal(self, 1, '黑闪', { silent: true });
         ctx.log(
           'crit',
           `【黑闪】空间扭曲！${self.def.name} 基础 ATK +3（当前 ${self.baseAtk}），回复 1 HP（当前 ${self.hp}/${self.maxHp}）！`,

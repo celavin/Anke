@@ -6,6 +6,7 @@ import {
 } from './tournament';
 import type { TournamentSize } from './tournament';
 import type {
+  BattleHighlightKind,
   BattleState,
   FighterBattleStats,
   FighterDefinition,
@@ -17,7 +18,7 @@ import type {
 
 export interface BattleHighlight {
   turn: number;
-  kind: 'crit' | 'fumble' | 'limb_break' | 'ko' | 'clutch';
+  kind: BattleHighlightKind;
   text: string;
 }
 
@@ -27,6 +28,7 @@ export interface SideRecap {
   name: string;
   title?: string;
   style: FighterStyle;
+  initialHp: number;
   finalHp: number;
   maxHp: number;
   finalArmor: number;
@@ -41,7 +43,8 @@ export interface SideRecap {
     pct: number;
   }>;
   mvpMove: { label: string; damage: number } | null;
-  topSkills: Array<{ id: string; name: string; uses: number }>;
+  moveBreakdown: Array<{ label: string; damage: number; pct: number }>;
+  topSkills: Array<{ id: string; name: string; uses: number; damage: number }>;
   brokenLimbs: LimbPart[];
   severeInjuryCount: number;
 }
@@ -53,6 +56,8 @@ export interface MatchRecap {
   winReason?: string;
   sideA: SideRecap;
   sideB: SideRecap;
+  battleTags: string[];
+  hpTimeline: Array<{ turn: number; hpA: number; hpB: number }>;
   highlights: BattleHighlight[];
 }
 
@@ -95,11 +100,21 @@ function buildSideRecap(state: BattleState, side: Side): SideRecap {
     mvpMove = fallbackMvp;
   }
 
+  const moveBreakdown = Object.entries(stats.damageByLabel)
+    .filter(([, dmg]) => dmg > 0)
+    .map(([label, damage]) => ({ label, damage, pct: pct(damage) }))
+    .sort((a, b) => b.damage - a.damage);
+
   const skillNameMap = new Map(f.def.skills.map((s) => [s.id, s.name]));
   const topSkills = Object.entries(f.skillUseCounts)
     .filter(([, uses]) => uses > 0)
-    .map(([id, uses]) => ({ id, name: skillNameMap.get(id) ?? id, uses }))
-    .sort((a, b) => b.uses - a.uses);
+    .map(([id, uses]) => {
+      const name = skillNameMap.get(id) ?? id;
+      const exactDmg = stats.damageBySkillId[id] ?? 0;
+      const fallbackDmg = exactDmg > 0 ? exactDmg : (stats.damageByLabel[name] ?? 0);
+      return { id, name, uses, damage: fallbackDmg };
+    })
+    .sort((a, b) => b.uses - a.uses || b.damage - a.damage);
 
   const clashWinRate =
     stats.clashTotal > 0 ? Number(((stats.clashWins / stats.clashTotal) * 100).toFixed(1)) : 0;
@@ -110,6 +125,7 @@ function buildSideRecap(state: BattleState, side: Side): SideRecap {
     name: f.def.name,
     title: f.def.title,
     style: f.def.style,
+    initialHp: f.initialHp,
     finalHp: f.hp,
     maxHp: f.maxHp,
     finalArmor: f.armor,
@@ -119,10 +135,86 @@ function buildSideRecap(state: BattleState, side: Side): SideRecap {
     clashWinRate,
     damageBreakdown,
     mvpMove,
+    moveBreakdown,
     topSkills,
     brokenLimbs: [...f.brokenLimbs],
     severeInjuryCount: f.severeInjuryCount,
   };
+}
+
+function buildHpTimeline(state: BattleState): Array<{ turn: number; hpA: number; hpB: number }> {
+  const timeline: Array<{ turn: number; hpA: number; hpB: number }> = [
+    {
+      turn: 0,
+      hpA: state.fighters.A.initialHp,
+      hpB: state.fighters.B.initialHp,
+    },
+  ];
+  for (const snap of state.history) {
+    timeline.push({ turn: snap.turn, hpA: snap.hpA, hpB: snap.hpB });
+  }
+  return timeline;
+}
+
+function buildBattleTags(
+  state: BattleState,
+  sideA: SideRecap,
+  sideB: SideRecap,
+  hpTimeline: Array<{ turn: number; hpA: number; hpB: number }>,
+): string[] {
+  if (!state.finished) return [];
+  const tags: string[] = [];
+  if (state.winner === 'draw') {
+    tags.push('势均力敌');
+    return tags;
+  }
+  const winSide = state.winner === 'A' ? sideA : sideB;
+  const loseSide = state.winner === 'A' ? sideB : sideA;
+  const reason = state.winReason ?? '';
+
+  if (winSide.stats.totalDamageTaken === 0) {
+    tags.push('无伤完胜');
+  } else if (winSide.finalHp <= Math.max(2, Math.ceil(winSide.maxHp * 0.12))) {
+    tags.push('险胜毫厘');
+  }
+
+  // Detect comeback: winner was ever significantly behind in HP% during the fight
+  let maxDeficitPct = 0;
+  for (const pt of hpTimeline) {
+    const winHp = state.winner === 'A' ? pt.hpA : pt.hpB;
+    const loseHp = state.winner === 'A' ? pt.hpB : pt.hpA;
+    const winPct = winSide.maxHp > 0 ? winHp / winSide.maxHp : 0;
+    const losePct = loseSide.maxHp > 0 ? loseHp / loseSide.maxHp : 0;
+    const deficit = losePct - winPct;
+    if (deficit > maxDeficitPct) maxDeficitPct = deficit;
+  }
+  if (maxDeficitPct >= 0.3 || (winSide.stats.lethalSaves > 0 && winSide.finalHp > 0)) {
+    tags.push('绝地翻盘');
+  }
+
+  if (reason.includes('组技')) {
+    tags.push('窒息绞杀');
+  } else if (state.turn <= 4) {
+    tags.push('速战速决');
+  } else if (state.turn >= 14) {
+    tags.push('惨烈鏖战');
+  }
+
+  if (winSide.stats.lethalSaves + loseSide.stats.lethalSaves >= 2) {
+    tags.push('续命死斗');
+  }
+  if (loseSide.baseAtk - winSide.baseAtk >= 15) {
+    tags.push('以下克上');
+  }
+  if (
+    winSide.stats.clashTotal >= 4 &&
+    winSide.clashWinRate < 40 &&
+    winSide.stats.totalDamageDealt > 0
+  ) {
+    tags.push('以弱胜强');
+  }
+
+  return tags.slice(0, 3);
 }
 
 export function summarizeBattle(state: BattleState): MatchRecap {
@@ -131,27 +223,28 @@ export function summarizeBattle(state: BattleState): MatchRecap {
   const seenClutchTagsByTurn = new Map<string, number>();
 
   for (const ev of state.events) {
-    let kind: BattleHighlight['kind'] | null = null;
-    if (ev.kind === 'crit') kind = 'crit';
-    else if (ev.kind === 'fumble' && ev.tableDisplay) kind = 'fumble';
-    else if (ev.kind === 'limb_break' && ev.tableDisplay) kind = 'limb_break';
-    else if (ev.kind === 'ko') kind = 'ko';
-    else if (CLUTCH_RE.test(ev.text)) {
-      if (ev.kind === 'damage') {
-        const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
-        const dmgVal = dmgMatch ? Number(dmgMatch[1]) : 0;
-        if (LOW_DMG_DOT_RE.test(ev.text) && dmgVal < 4) continue;
-        // Avoid duplicate damage-echo line when the same move already logged a clutch turn event
-        const alreadyLogged = Array.from(seenClutchTagsByTurn.keys()).some(
-          (k) => k.startsWith(`${ev.turn}:`) && ev.text.includes(k.slice(`${ev.turn}:`.length)),
-        );
-        if (alreadyLogged) continue;
-      }
-      kind = 'clutch';
-    } else if (ev.kind === 'damage') {
-      const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
-      if (dmgMatch && Number(dmgMatch[1]) >= 7) {
+    let kind: BattleHighlight['kind'] | null = ev.highlight ?? null;
+    if (!kind) {
+      if (ev.kind === 'crit') kind = 'crit';
+      else if (ev.kind === 'fumble' && ev.tableDisplay) kind = 'fumble';
+      else if (ev.kind === 'limb_break' && ev.tableDisplay) kind = 'limb_break';
+      else if (ev.kind === 'ko') kind = 'ko';
+      else if (CLUTCH_RE.test(ev.text)) {
+        if (ev.kind === 'damage') {
+          const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
+          const dmgVal = dmgMatch ? Number(dmgMatch[1]) : 0;
+          if (LOW_DMG_DOT_RE.test(ev.text) && dmgVal < 4) continue;
+          const alreadyLogged = Array.from(seenClutchTagsByTurn.keys()).some(
+            (k) => k.startsWith(`${ev.turn}:`) && ev.text.includes(k.slice(`${ev.turn}:`.length)),
+          );
+          if (alreadyLogged) continue;
+        }
         kind = 'clutch';
+      } else if (ev.kind === 'damage') {
+        const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
+        if (dmgMatch && Number(dmgMatch[1]) >= 7) {
+          kind = 'clutch';
+        }
       }
     }
 
@@ -166,7 +259,6 @@ export function summarizeBattle(state: BattleState): MatchRecap {
         const tagKey = `${ev.turn}:${tag}`;
         const prevIdx = seenClutchTagsByTurn.get(tagKey);
         if (prevIdx !== undefined && ev.kind !== 'damage') {
-          // Prefer the more informative description over a generic "发动技能【X】！" line
           if (highlights[prevIdx].text.includes('发动技能【') && !ev.text.includes('发动技能【')) {
             highlights[prevIdx] = { turn: ev.turn, kind, text: ev.text };
           }
@@ -185,13 +277,20 @@ export function summarizeBattle(state: BattleState): MatchRecap {
     highlights.push({ turn: ev.turn, kind, text: ev.text });
   }
 
+  const sideA = buildSideRecap(state, 'A');
+  const sideB = buildSideRecap(state, 'B');
+  const hpTimeline = buildHpTimeline(state);
+  const battleTags = buildBattleTags(state, sideA, sideB, hpTimeline);
+
   return {
     turn: state.turn,
     finished: state.finished,
     winner: state.winner,
     winReason: state.winReason,
-    sideA: buildSideRecap(state, 'A'),
-    sideB: buildSideRecap(state, 'B'),
+    sideA,
+    sideB,
+    battleTags,
+    hpTimeline,
     highlights,
   };
 }
@@ -272,6 +371,8 @@ export interface FighterTelemetryProfile {
   avgRemainingHpOnWin: number;
 
   avgDamageDealtPerMatch: number;
+  avgEffectiveDamageDealtPerMatch: number;
+  avgOverkillDamagePerMatch: number;
   avgDamageDealtPerTurn: number;
   avgDamageBySource: {
     normal: number;
@@ -279,6 +380,7 @@ export interface FighterTelemetryProfile {
     grapple: number;
     other: number;
   };
+  avgBleedDamagePerMatch: number;
   damageSharePct: {
     normal: number;
     skill: number;
@@ -291,13 +393,22 @@ export interface FighterTelemetryProfile {
   avgDamageTakenPerMatch: number;
   avgDamageTakenPerTurn: number;
   avgSelfDamagePerMatch: number;
+  avgHpHealedPerMatch: number;
+  avgOverhealPerMatch: number;
   avgArmorAbsorbedPerMatch: number;
+  avgPassiveMitigatedPerMatch: number;
+  avgDamageCancelledPerMatch: number;
+  avgLethalSavesPerMatch: number;
   avgDodgesPerMatch: number;
   avgDodgesPerTurn: number;
 
   clashWinRate: number;
   avgClashesPerMatch: number;
   avgClashWinsPerMatch: number;
+  avgClashDiff: number;
+  avgClashAutoFailsPerMatch: number;
+  avgClashPredictsPerMatch: number;
+  avgClashRerollsPerMatch: number;
   avgNormalAttacksPerMatch: number;
   avgNormalAttacksPerTurn: number;
   normalHitRate: number;
@@ -308,11 +419,18 @@ export interface FighterTelemetryProfile {
 
   avgSkillsCastPerMatch: number;
   skillsCastPerTurn: number;
+  avgSkillsBlockedPerMatch: number;
   skillPerceivedByOpponentRate: number;
   avgSkillsPerceivedAsDefenderPerMatch: number;
   avgGrapplesInitiatedPerMatch: number;
+  avgGrappleTurnsControlledPerMatch: number;
+  grappleEscapeRate: number;
+  grappleEscapeAttemptsTotal: number;
+  avgGrappleAtkDrainedPerMatch: number;
+  avgGrapplesBlockedPerMatch: number;
   avgStunsInflictedPerMatch: number;
   avgStunsTakenPerMatch: number;
+  avgTurnsLostToStunPerMatch: number;
   avgLimbBreaksInflictedPerMatch: number;
   avgLimbBreaksTakenPerMatch: number;
   avgSevereInjuriesTakenPerMatch: number;
@@ -383,15 +501,29 @@ interface TelemetryAccumulator {
   lossTurns: number;
   remainingHpOnWin: number;
   damageDealt: number;
+  effectiveDamageDealt: number;
+  overkillDamage: number;
   damageTaken: number;
   selfDamageTaken: number;
+  hpHealed: number;
+  overheal: number;
   damageBySource: { normal: number; skill: number; grapple: number; other: number };
+  bleedDamageDealt: number;
   damageByLabel: Record<string, number>;
+  damageBySkillId: Record<string, number>;
   sumMaxSingleHit: number;
   peakSingleHit: { amount: number; label: string } | null;
   armorAbsorbed: number;
+  passiveMitigated: number;
+  damageCancelled: number;
+  lethalSaves: number;
   clashWins: number;
   clashTotal: number;
+  clashDiffSum: number;
+  clashDiffCount: number;
+  clashAutoFails: number;
+  clashPredicts: number;
+  clashRerolls: number;
   normalAttacks: number;
   normalHits: number;
   counterAttacks: number;
@@ -400,12 +532,19 @@ interface TelemetryAccumulator {
   crits: number;
   fumbles: number;
   skillsCast: number;
+  skillsBlocked: number;
   skillPerceptionChecksAgainst: number;
   skillsPerceivedByOpponent: number;
   skillsPerceivedAsDefender: number;
   grapplesInitiated: number;
+  grappleTurnsControlled: number;
+  grappleEscapeAttempts: number;
+  grappleEscapes: number;
+  grappleAtkDrained: number;
+  grapplesBlockedOrCountered: number;
   stunsInflicted: number;
   stunsTaken: number;
+  turnsLostToStun: number;
   limbBreaksInflicted: number;
   limbBreaksTaken: number;
   severeInjuriesTaken: number;
@@ -426,15 +565,29 @@ function createAccumulator(def: FighterDefinition): TelemetryAccumulator {
     lossTurns: 0,
     remainingHpOnWin: 0,
     damageDealt: 0,
+    effectiveDamageDealt: 0,
+    overkillDamage: 0,
     damageTaken: 0,
     selfDamageTaken: 0,
+    hpHealed: 0,
+    overheal: 0,
     damageBySource: { normal: 0, skill: 0, grapple: 0, other: 0 },
+    bleedDamageDealt: 0,
     damageByLabel: {},
+    damageBySkillId: {},
     sumMaxSingleHit: 0,
     peakSingleHit: null,
     armorAbsorbed: 0,
+    passiveMitigated: 0,
+    damageCancelled: 0,
+    lethalSaves: 0,
     clashWins: 0,
     clashTotal: 0,
+    clashDiffSum: 0,
+    clashDiffCount: 0,
+    clashAutoFails: 0,
+    clashPredicts: 0,
+    clashRerolls: 0,
     normalAttacks: 0,
     normalHits: 0,
     counterAttacks: 0,
@@ -443,12 +596,19 @@ function createAccumulator(def: FighterDefinition): TelemetryAccumulator {
     crits: 0,
     fumbles: 0,
     skillsCast: 0,
+    skillsBlocked: 0,
     skillPerceptionChecksAgainst: 0,
     skillsPerceivedByOpponent: 0,
     skillsPerceivedAsDefender: 0,
     grapplesInitiated: 0,
+    grappleTurnsControlled: 0,
+    grappleEscapeAttempts: 0,
+    grappleEscapes: 0,
+    grappleAtkDrained: 0,
+    grapplesBlockedOrCountered: 0,
     stunsInflicted: 0,
     stunsTaken: 0,
+    turnsLostToStun: 0,
     limbBreaksInflicted: 0,
     limbBreaksTaken: 0,
     severeInjuriesTaken: 0,
@@ -479,15 +639,23 @@ function recordBattleForSide(acc: TelemetryAccumulator, state: BattleState, side
   }
 
   acc.damageDealt += s.totalDamageDealt;
+  acc.effectiveDamageDealt += s.effectiveDamageDealt;
+  acc.overkillDamage += s.overkillDamage;
   acc.damageTaken += s.totalDamageTaken;
   acc.selfDamageTaken += s.selfDamageTaken;
+  acc.hpHealed += s.hpHealed;
+  acc.overheal += s.overheal;
   acc.damageBySource.normal += s.damageBySource.normal;
   acc.damageBySource.skill += s.damageBySource.skill;
   acc.damageBySource.grapple += s.damageBySource.grapple;
   acc.damageBySource.other += s.damageBySource.other;
+  acc.bleedDamageDealt += s.bleedDamageDealt;
 
   for (const [label, amt] of Object.entries(s.damageByLabel)) {
     acc.damageByLabel[label] = (acc.damageByLabel[label] ?? 0) + amt;
+  }
+  for (const [skId, amt] of Object.entries(s.damageBySkillId)) {
+    acc.damageBySkillId[skId] = (acc.damageBySkillId[skId] ?? 0) + amt;
   }
   if (s.maxSingleHit) {
     acc.sumMaxSingleHit += s.maxSingleHit.amount;
@@ -497,8 +665,16 @@ function recordBattleForSide(acc: TelemetryAccumulator, state: BattleState, side
   }
 
   acc.armorAbsorbed += s.armorAbsorbed;
+  acc.passiveMitigated += s.passiveMitigated;
+  acc.damageCancelled += s.damageCancelled;
+  acc.lethalSaves += s.lethalSaves;
   acc.clashWins += s.clashWins;
   acc.clashTotal += s.clashTotal;
+  acc.clashDiffSum += s.clashDiffSum;
+  acc.clashDiffCount += s.clashDiffCount;
+  acc.clashAutoFails += s.clashAutoFails;
+  acc.clashPredicts += s.clashPredicts;
+  acc.clashRerolls += s.clashRerolls;
   acc.normalAttacks += s.normalAttacks;
   acc.normalHits += s.normalHits;
   acc.counterAttacks += s.counterAttacks;
@@ -507,12 +683,19 @@ function recordBattleForSide(acc: TelemetryAccumulator, state: BattleState, side
   acc.crits += s.crits;
   acc.fumbles += s.fumbles;
   acc.skillsCast += s.skillsCast;
+  acc.skillsBlocked += s.skillsBlocked;
   acc.skillPerceptionChecksAgainst += s.skillPerceptionChecksAgainst;
   acc.skillsPerceivedByOpponent += s.skillsPerceivedByOpponent;
   acc.skillsPerceivedAsDefender += s.skillsPerceivedAsDefender;
   acc.grapplesInitiated += s.grapplesInitiated;
+  acc.grappleTurnsControlled += s.grappleTurnsControlled;
+  acc.grappleEscapeAttempts += s.grappleEscapeAttempts;
+  acc.grappleEscapes += s.grappleEscapes;
+  acc.grappleAtkDrained += s.grappleAtkDrained;
+  acc.grapplesBlockedOrCountered += s.grapplesBlockedOrCountered;
   acc.stunsInflicted += s.stunsInflicted;
   acc.stunsTaken += s.stunsTaken;
+  acc.turnsLostToStun += s.turnsLostToStun;
   acc.limbBreaksInflicted += s.limbBreaksInflicted;
   acc.limbBreaksTaken += s.limbBreaksTaken;
   acc.severeInjuriesTaken += f.severeInjuryCount;
@@ -541,12 +724,8 @@ function finalizeAccumulator(
     .filter((sk) => !sk.passiveOnly)
     .map((sk) => {
       const totalCasts = acc.skillCasts[sk.id] ?? 0;
-      let totalDamage = 0;
-      for (const [label, amt] of Object.entries(acc.damageByLabel)) {
-        if (label === sk.name || label.includes(sk.name)) {
-          totalDamage += amt;
-        }
-      }
+      const exactSkillDmg = acc.damageBySkillId[sk.id] ?? 0;
+      const totalDamage = exactSkillDmg > 0 ? exactSkillDmg : (acc.damageByLabel[sk.name] ?? 0);
       return {
         skillId: sk.id,
         name: sk.name,
@@ -593,6 +772,8 @@ function finalizeAccumulator(
     avgRemainingHpOnWin: acc.wins > 0 ? r2(acc.remainingHpOnWin / acc.wins) : 0,
 
     avgDamageDealtPerMatch: r2(acc.damageDealt / m),
+    avgEffectiveDamageDealtPerMatch: r2(acc.effectiveDamageDealt / m),
+    avgOverkillDamagePerMatch: r2(acc.overkillDamage / m),
     avgDamageDealtPerTurn: r2(acc.damageDealt / t),
     avgDamageBySource: {
       normal: r2(acc.damageBySource.normal / m),
@@ -600,6 +781,7 @@ function finalizeAccumulator(
       grapple: r2(acc.damageBySource.grapple / m),
       other: r2(acc.damageBySource.other / m),
     },
+    avgBleedDamagePerMatch: r2(acc.bleedDamageDealt / m),
     damageSharePct: {
       normal: acc.damageDealt > 0 ? r1((acc.damageBySource.normal / dmgTotal) * 100) : 0,
       skill: acc.damageDealt > 0 ? r1((acc.damageBySource.skill / dmgTotal) * 100) : 0,
@@ -612,13 +794,22 @@ function finalizeAccumulator(
     avgDamageTakenPerMatch: r2(acc.damageTaken / m),
     avgDamageTakenPerTurn: r2(acc.damageTaken / t),
     avgSelfDamagePerMatch: r2(acc.selfDamageTaken / m),
+    avgHpHealedPerMatch: r2(acc.hpHealed / m),
+    avgOverhealPerMatch: r2(acc.overheal / m),
     avgArmorAbsorbedPerMatch: r2(acc.armorAbsorbed / m),
+    avgPassiveMitigatedPerMatch: r2(acc.passiveMitigated / m),
+    avgDamageCancelledPerMatch: r2(acc.damageCancelled / m),
+    avgLethalSavesPerMatch: r2(acc.lethalSaves / m),
     avgDodgesPerMatch: r2(acc.dodges / m),
     avgDodgesPerTurn: r2(acc.dodges / t),
 
     clashWinRate: acc.clashTotal > 0 ? r1((acc.clashWins / acc.clashTotal) * 100) : 0,
     avgClashesPerMatch: r2(acc.clashTotal / m),
     avgClashWinsPerMatch: r2(acc.clashWins / m),
+    avgClashDiff: acc.clashDiffCount > 0 ? r1(acc.clashDiffSum / acc.clashDiffCount) : 0,
+    avgClashAutoFailsPerMatch: r2(acc.clashAutoFails / m),
+    avgClashPredictsPerMatch: r2(acc.clashPredicts / m),
+    avgClashRerollsPerMatch: r2(acc.clashRerolls / m),
     avgNormalAttacksPerMatch: r2(acc.normalAttacks / m),
     avgNormalAttacksPerTurn: r2(acc.normalAttacks / t),
     normalHitRate: acc.normalAttacks > 0 ? r1((acc.normalHits / acc.normalAttacks) * 100) : 0,
@@ -629,14 +820,24 @@ function finalizeAccumulator(
 
     avgSkillsCastPerMatch: r2(acc.skillsCast / m),
     skillsCastPerTurn: r2(acc.skillsCast / t),
+    avgSkillsBlockedPerMatch: r2(acc.skillsBlocked / m),
     skillPerceivedByOpponentRate:
       acc.skillPerceptionChecksAgainst > 0
         ? r1((acc.skillsPerceivedByOpponent / acc.skillPerceptionChecksAgainst) * 100)
         : 0,
     avgSkillsPerceivedAsDefenderPerMatch: r2(acc.skillsPerceivedAsDefender / m),
     avgGrapplesInitiatedPerMatch: r2(acc.grapplesInitiated / m),
+    avgGrappleTurnsControlledPerMatch: r2(acc.grappleTurnsControlled / m),
+    grappleEscapeRate:
+      acc.grappleEscapeAttempts > 0
+        ? r1((acc.grappleEscapes / acc.grappleEscapeAttempts) * 100)
+        : 0,
+    grappleEscapeAttemptsTotal: acc.grappleEscapeAttempts,
+    avgGrappleAtkDrainedPerMatch: r2(acc.grappleAtkDrained / m),
+    avgGrapplesBlockedPerMatch: r2(acc.grapplesBlockedOrCountered / m),
     avgStunsInflictedPerMatch: r2(acc.stunsInflicted / m),
     avgStunsTakenPerMatch: r2(acc.stunsTaken / m),
+    avgTurnsLostToStunPerMatch: r2(acc.turnsLostToStun / m),
     avgLimbBreaksInflictedPerMatch: r2(acc.limbBreaksInflicted / m),
     avgLimbBreaksTakenPerMatch: r2(acc.limbBreaksTaken / m),
     avgSevereInjuriesTakenPerMatch: r2(acc.severeInjuriesTaken / m),
