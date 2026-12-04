@@ -6,7 +6,6 @@ import {
   SKILL_CAT_LABELS,
   STYLE_LABELS,
   copyTextToClipboard,
-  downloadTextFile,
 } from './components/BattleShared';
 import { AnalyticsView } from './components/AnalyticsView';
 import { FighterCodexView } from './components/FighterCodexView';
@@ -21,9 +20,8 @@ import {
   batchSimulate,
   buildEffectiveDamageTable,
   exportBattleReport,
-  filterEventsForVerbosity,
 } from './engine';
-import type { BatchSimulationResult, BattleInitOptions, ReportVerbosity } from './engine';
+import type { BatchSimulationResult, BattleInitOptions } from './engine';
 import type { FighterState } from './engine/types';
 import { FIGHTER_MAP, STARTER_FIGHTERS } from './fighters';
 
@@ -581,7 +579,6 @@ export default function App() {
   const [batchResult, setBatchResult] = useState<BatchSimulationResult | null>(null);
   const [expandAllTables, setExpandAllTables] = useState(false);
   const [centerTab, setCenterTab] = useState<'log' | 'recap'>('log');
-  const [reportVerbosity, setReportVerbosity] = useState<ReportVerbosity>('standard');
   const [quickCopied, setQuickCopied] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
   const [activeTourneyMatch, setActiveTourneyMatch] = useState<ActiveTournamentMatch | null>(null);
@@ -697,22 +694,12 @@ export default function App() {
 
   const handleQuickCopyReport = async () => {
     const ok = await copyTextToClipboard(
-      exportBattleReport(
-        engine.state,
-        seedInput,
-        'anke',
-        isMobileViewport ? 'debug' : reportVerbosity,
-      ),
+      exportBattleReport(engine.state, seedInput, 'anke', 'debug'),
     );
     if (ok) {
       setQuickCopied(true);
       window.setTimeout(() => setQuickCopied(false), 1800);
     }
-  };
-
-  const handleQuickDownloadReport = () => {
-    const text = exportBattleReport(engine.state, seedInput, 'anke', reportVerbosity);
-    downloadTextFile(`${fA.name}_VS_${fB.name}_${seedInput}_${reportVerbosity}.txt`, text);
   };
 
   const handleStep = () => {
@@ -1148,8 +1135,7 @@ export default function App() {
           )}
 
           {(() => {
-            const effectiveVerbosity: ReportVerbosity = isMobileViewport ? 'debug' : reportVerbosity;
-            const visibleEvents = filterEventsForVerbosity(state.events, effectiveVerbosity);
+            const visibleEvents = state.events;
             const showRecapTab = state.finished && !isMobileViewport;
             const activeTab = showRecapTab ? centerTab : 'log';
             return (
@@ -1187,47 +1173,22 @@ export default function App() {
 
                   {activeTab === 'log' && (
                     <div className="btn-group">
-                      {!isMobileViewport && (
-                        <select
-                          className="compact-select"
-                          value={reportVerbosity}
-                          onChange={(e) => setReportVerbosity(e.target.value as ReportVerbosity)}
-                          aria-label="战报详细程度"
-                        >
-                          <option value="digest">精简视角</option>
-                          <option value="standard">标准视角</option>
-                          <option value="debug">全量调试</option>
-                        </select>
-                      )}
                       {state.turn > 0 && (
-                        <>
-                          <button
-                            type="button"
-                            className="btn-secondary btn-xs"
-                            onClick={handleQuickCopyReport}
-                          >
-                            {quickCopied ? '已复制 ✓' : '复制'}
-                          </button>
-                          {!isMobileViewport && (
-                            <button
-                              type="button"
-                              className="btn-secondary btn-xs"
-                              onClick={handleQuickDownloadReport}
-                            >
-                              下载战报
-                            </button>
-                          )}
-                        </>
-                      )}
-                      {effectiveVerbosity !== 'digest' && (
                         <button
                           type="button"
                           className="btn-secondary btn-xs"
-                          onClick={() => setExpandAllTables((v) => !v)}
+                          onClick={handleQuickCopyReport}
                         >
-                          {expandAllTables ? '折叠表格' : '展开表格'}
+                          {quickCopied ? '已复制 ✓' : '复制'}
                         </button>
                       )}
+                      <button
+                        type="button"
+                        className="btn-secondary btn-xs"
+                        onClick={() => setExpandAllTables((v) => !v)}
+                      >
+                        {expandAllTables ? '折叠表格' : '展开表格'}
+                      </button>
                     </div>
                   )}
                 </div>
