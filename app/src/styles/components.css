@@ -283,7 +283,6 @@ button:disabled {
 .inline-table-badge,
 .codex-flag-badge,
 .side-badge,
-.style-mini,
 .match-status {
   --t-fg: var(--neutral-fg);
   --t-bg: var(--neutral-bg);

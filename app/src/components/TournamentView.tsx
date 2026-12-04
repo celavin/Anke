@@ -271,12 +271,9 @@ function BracketMatchCard({
       <div className={`bracket-slot ${isWinA ? 'win' : match.status === 'finished' ? 'lose' : ''}`}>
         <div className="slot-main">
           {fA ? (
-            <>
-              <span className="slot-name" title={fA.name}>
-                {fA.name}
-              </span>
-              <span className={`style-mini style-${fA.style}`}>{STYLE_LABELS[fA.style][0]}</span>
-            </>
+            <span className="slot-name" title={fA.name}>
+              {fA.name}
+            </span>
           ) : (
             <span className="slot-tbd">待上轮决出</span>
           )}
@@ -298,12 +295,9 @@ function BracketMatchCard({
       <div className={`bracket-slot ${isWinB ? 'win' : match.status === 'finished' ? 'lose' : ''}`}>
         <div className="slot-main">
           {fB ? (
-            <>
-              <span className="slot-name" title={fB.name}>
-                {fB.name}
-              </span>
-              <span className={`style-mini style-${fB.style}`}>{STYLE_LABELS[fB.style][0]}</span>
-            </>
+            <span className="slot-name" title={fB.name}>
+              {fB.name}
+            </span>
           ) : (
             <span className="slot-tbd">待上轮决出</span>
           )}
@@ -399,10 +393,7 @@ function DoubleElimMatchCard({
       <div className={`bracket-slot ${isWinA ? 'win' : match.status === 'finished' ? 'lose' : ''}`}>
         <div className="slot-main">
           {fA ? (
-            <>
-              <span className="slot-name" title={fA.name}>{fA.name}</span>
-              <span className={`style-mini style-${fA.style}`}>{STYLE_LABELS[fA.style][0]}</span>
-            </>
+            <span className="slot-name" title={fA.name}>{fA.name}</span>
           ) : (
             <span className="slot-tbd">{match.slotAHint ?? '待定'}</span>
           )}
@@ -426,10 +417,7 @@ function DoubleElimMatchCard({
       <div className={`bracket-slot ${isWinB ? 'win' : match.status === 'finished' ? 'lose' : ''}`}>
         <div className="slot-main">
           {fB ? (
-            <>
-              <span className="slot-name" title={fB.name}>{fB.name}</span>
-              <span className={`style-mini style-${fB.style}`}>{STYLE_LABELS[fB.style][0]}</span>
-            </>
+            <span className="slot-name" title={fB.name}>{fB.name}</span>
           ) : (
             <span className="slot-tbd">{match.slotBHint ?? '待定'}</span>
           )}
