@@ -1,0 +1,303 @@
+/* ============================================================
+   人物卡图鉴
+   ============================================================ */
+
+.codex-layout {
+  display: grid;
+  grid-template-columns: 296px minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+.codex-sidebar {
+  position: sticky;
+  top: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-height: calc(100vh - var(--sp-6));
+  padding: var(--sp-3);
+  background: var(--surface-1);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-lg);
+}
+
+.codex-sidebar-controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.codex-search {
+  width: 100%;
+}
+
+.codex-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.codex-sort {
+  min-height: 28px;
+  font-size: var(--fs-xs);
+}
+
+.codex-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-height: 0;
+  padding-right: 2px;
+  overflow-y: auto;
+}
+
+.codex-item {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  min-height: 0;
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
+  text-align: left;
+  white-space: normal;
+}
+
+.codex-item:hover:not(:disabled) {
+  border-color: var(--border-3);
+  background: var(--surface-3);
+}
+
+.codex-item.active {
+  background: var(--brand-bg);
+  border-color: var(--brand-border);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.codex-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
+.codex-item-name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.codex-item-meta {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+
+.codex-item-title {
+  padding-left: 14px;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+
+.codex-mobile-bar {
+  display: none;
+}
+
+/* ---------- 详情 ---------- */
+.codex-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.codex-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding-bottom: var(--sp-3);
+  border-bottom: 1px solid var(--border-1);
+}
+
+.codex-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.codex-title-line h2 {
+  font-size: var(--fs-2xl);
+  font-weight: 800;
+}
+
+.codex-meta-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--sp-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-full);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.codex-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+
+.codex-stats-row {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.codex-stat-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-2) var(--sp-3);
+  background: var(--surface-2);
+  border: 1px solid var(--border-1);
+  border-radius: var(--r-md);
+}
+
+.codex-stat-tile span {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  letter-spacing: 0.04em;
+}
+
+.codex-stat-tile strong {
+  color: var(--text-1);
+  font-size: var(--fs-xl);
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.codex-stat-tile small {
+  color: var(--info-fg);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+.codex-section h3 {
+  margin-bottom: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.codex-passive-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.codex-passive-card {
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.codex-passive-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin-bottom: var(--sp-1);
+}
+
+.codex-passive-name {
+  color: var(--brand);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.codex-flavor {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-style: italic;
+  line-height: var(--lh-normal);
+}
+
+.codex-passive-card p,
+.codex-skill-card p {
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-relaxed);
+}
+
+.codex-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-2);
+}
+
+.codex-skill-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3);
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.codex-skill-card.is-passive {
+  border-style: dashed;
+}
+
+.codex-skill-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.codex-skill-head strong {
+  color: var(--info-fg);
+  font-size: var(--fs-sm);
+}
+
+.codex-skill-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.codex-cat-badge {
+  --t-bg: var(--neutral-bg);
+  --t-fg: var(--text-1);
+}
+
+.codex-ct-badge {
+  --t-bg: var(--info-bg);
+  --t-fg: var(--info-fg);
+}
+
+.codex-flag-badge {
+  --t-bg: var(--grapple-bg);
+  --t-fg: var(--grapple-fg);
+}
+
+.codex-flag-badge.is-gold {
+  --t-bg: var(--brand-bg);
+  --t-fg: var(--brand-fg);
+}

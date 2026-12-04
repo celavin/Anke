@@ -1,0 +1,662 @@
+/* ============================================================
+   淘汰赛视图（32 人 / 自定义）
+   ============================================================ */
+
+.tournament-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+/* ---------- 工具栏 ---------- */
+.tourney-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3) var(--sp-5);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.tourney-toolbar-left h2 {
+  font-size: var(--fs-lg);
+  font-weight: 800;
+}
+
+.tourney-toolbar-left .pool-hint {
+  margin-top: 2px;
+}
+
+.tourney-toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3);
+}
+
+.size-selector {
+  gap: var(--sp-1);
+}
+
+/* ---------- 冠军横幅 ---------- */
+.champion-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: linear-gradient(100deg, var(--brand-bg), transparent 70%);
+  border: 1px solid var(--brand-border);
+  border-radius: var(--r-lg);
+}
+
+.champion-stats {
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.champion-seed {
+  margin-left: auto;
+  padding: 2px var(--sp-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  white-space: nowrap;
+}
+
+/* ---------- 选人池 ---------- */
+.pool-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+.pool-panel {
+  padding: var(--sp-4);
+}
+
+.pool-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin-bottom: var(--sp-3);
+}
+
+.pool-header h3 {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+.pool-hint {
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.pool-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.pool-search {
+  width: 168px;
+  min-height: 28px;
+  font-size: var(--fs-xs);
+}
+
+.pool-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--sp-2);
+  max-height: 520px;
+  padding-right: var(--sp-1);
+  overflow-y: auto;
+}
+
+/* 选人卡（淘汰赛专用，两行结构） */
+.pool-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-height: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--r-md);
+  text-align: left;
+  white-space: normal;
+}
+
+.pool-card:hover:not(:disabled) {
+  border-color: var(--border-3);
+  background: var(--surface-3);
+}
+
+.pool-card.selected:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-bg);
+}
+
+.pool-card.unselected:hover:not(:disabled) {
+  border-color: var(--success);
+  background: var(--success-bg);
+}
+
+.pool-card.unselected.full {
+  opacity: 0.45;
+}
+
+.pool-chip-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
+.pool-idx {
+  color: var(--brand);
+  font-size: var(--fs-2xs);
+  font-weight: 800;
+}
+
+.pool-name {
+  flex: 1;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pool-chip-meta {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 统计页用的单行 chip */
+.pool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 0;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--r-sm);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  text-align: left;
+}
+
+.pool-chip:hover:not(:disabled) {
+  border-color: var(--info-border);
+  color: var(--text-1);
+}
+
+.pool-chip.active {
+  background: var(--info-bg);
+  border-color: var(--info-border);
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.pool-chip-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   单败对称对阵图
+   纯 CSS Grid：列宽自适应，卡片高度由内容决定，
+   不再依赖 JS 计算 --bracket-body-height。
+   ============================================================ */
+.bracket-sym-scroll {
+  padding: var(--sp-4);
+  overflow-x: auto;
+}
+
+.bracket-sym {
+  display: grid;
+  grid-auto-flow: column;
+  /* 轨道宽度：空间够就摊到 216px，不够就压到 164px 并触发横向滚动 */
+  grid-auto-columns: minmax(var(--bracket-col), 216px);
+  align-items: stretch;
+  justify-content: safe center;
+  gap: 0;
+  width: 100%;
+}
+
+.bracket-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.bracket-col-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 0 14px var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  overflow: hidden;
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.bracket-col-header.is-final {
+  border-color: var(--brand-border);
+  color: var(--brand);
+  background: var(--brand-bg);
+}
+
+.bracket-progress {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+}
+
+/* 列主体等高：最高的一列（R1）决定总高，其余列自动拉伸 */
+.bracket-col-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.bracket-cell {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 126px;
+  padding: 3px 14px;
+}
+
+/* 比赛卡 */
+.bracket-match {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: var(--sp-2);
+  border-radius: var(--r-md);
+  transition: border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.bracket-match:hover {
+  border-color: var(--border-3);
+}
+
+.bracket-match.status-ready {
+  border-color: var(--info-border);
+  box-shadow: 0 0 0 1px var(--info-bg);
+}
+
+.bracket-match.status-finished {
+  border-color: var(--success-border);
+}
+
+.bracket-match.status-skipped {
+  opacity: 0.55;
+}
+
+.match-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+
+.match-id {
+  font-weight: 700;
+}
+
+.match-status {
+  padding: 0;
+  background: none;
+}
+
+.match-status.status-ready {
+  color: var(--info-fg);
+}
+
+.match-status.status-finished {
+  color: var(--success-fg);
+}
+
+.match-status.status-skipped {
+  color: var(--text-3);
+}
+
+.bracket-slot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: 3px var(--sp-2);
+  background: var(--surface-1);
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  font-size: var(--fs-xs);
+}
+
+.bracket-slot.win {
+  border-color: var(--brand-border);
+  background: var(--brand-bg);
+  font-weight: 700;
+}
+
+.bracket-slot.lose {
+  color: var(--text-3);
+}
+
+.bracket-slot.lose .slot-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--border-3);
+}
+
+.slot-main {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.slot-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.slot-tbd {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+
+.slot-hp {
+  flex-shrink: 0;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+
+.slot-hp.is-damaged {
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.slot-hp.is-capped {
+  color: var(--danger-fg);
+  font-weight: 700;
+}
+
+.match-footer {
+  display: flex;
+  gap: var(--sp-1);
+  margin-top: 2px;
+}
+
+.match-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0 var(--sp-1);
+  font-size: var(--fs-2xs);
+}
+
+.match-btn-result {
+  background: transparent;
+  border-color: var(--border-2);
+  color: var(--text-2);
+}
+
+.match-btn-result:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+/* 流派文字徽章（对阵图专用，与图鉴的圆点 .style-dot 区分） */
+.style-mini {
+  padding: 0 4px;
+  font-size: var(--fs-2xs);
+}
+
+/* ---------- 连接线 ---------- */
+.bracket-col.is-left .bracket-cell.has-in::before,
+.bracket-col.is-right .bracket-cell.has-in::after,
+.bracket-col.is-left .bracket-cell.has-out-single::after,
+.bracket-col.is-right .bracket-cell.has-out-single::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  background: var(--border-3);
+}
+
+.bracket-col.is-left .bracket-cell.has-in::before {
+  left: 0;
+}
+
+.bracket-col.is-right .bracket-cell.has-in::after {
+  right: 0;
+}
+
+.bracket-col.is-left .bracket-cell.has-out-single::after {
+  right: 0;
+}
+
+.bracket-col.is-right .bracket-cell.has-out-single::before {
+  left: 0;
+}
+
+.bracket-col.is-left .bracket-cell.pair-top::after,
+.bracket-col.is-left .bracket-cell.pair-bottom::after,
+.bracket-col.is-right .bracket-cell.pair-top::before,
+.bracket-col.is-right .bracket-cell.pair-bottom::before {
+  content: '';
+  position: absolute;
+  width: 14px;
+  border: 0 solid var(--border-3);
+}
+
+.bracket-col.is-left .bracket-cell.pair-top::after {
+  right: 0;
+  top: 50%;
+  bottom: 0;
+  border-top-width: 2px;
+  border-right-width: 2px;
+  border-top-right-radius: 4px;
+}
+
+.bracket-col.is-left .bracket-cell.pair-bottom::after {
+  right: 0;
+  top: 0;
+  bottom: 50%;
+  border-bottom-width: 2px;
+  border-right-width: 2px;
+  border-bottom-right-radius: 4px;
+}
+
+.bracket-col.is-right .bracket-cell.pair-top::before {
+  left: 0;
+  top: 50%;
+  bottom: 0;
+  border-top-width: 2px;
+  border-left-width: 2px;
+  border-top-left-radius: 4px;
+}
+
+.bracket-col.is-right .bracket-cell.pair-bottom::before {
+  left: 0;
+  top: 0;
+  bottom: 50%;
+  border-bottom-width: 2px;
+  border-left-width: 2px;
+  border-bottom-left-radius: 4px;
+}
+
+/* 决赛两侧入场线 */
+.bracket-col.is-center .bracket-cell::before,
+.bracket-col.is-center .bracket-cell::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  background: var(--brand-border);
+}
+
+.bracket-col.is-center .bracket-cell::before {
+  left: 0;
+}
+
+.bracket-col.is-center .bracket-cell::after {
+  right: 0;
+}
+
+.final-cell-wrap {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  width: 100%;
+}
+
+.final-trophy-tag {
+  justify-content: center;
+  padding: 3px var(--sp-2);
+  border-radius: var(--r-sm);
+}
+
+/* ============================================================
+   8 人双败对阵图
+   ============================================================ */
+.de-bracket-wrap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 264px;
+  gap: var(--sp-3);
+  align-items: start;
+}
+
+.de-main-tracks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.de-section {
+  padding: var(--sp-3) var(--sp-4);
+  overflow-x: auto;
+}
+
+.de-section-title {
+  margin-bottom: var(--sp-3);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.de-cols {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 640px;
+}
+
+.de-cols-3 {
+  grid-template-columns: repeat(3, minmax(190px, 1fr));
+}
+
+.de-cols-4 {
+  grid-template-columns: repeat(4, minmax(180px, 1fr));
+}
+
+.de-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.de-col-head {
+  padding: var(--sp-1) var(--sp-2);
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.de-col-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.de-wb,
+.de-lb,
+.de-gf {
+  min-width: 0;
+}
+
+.de-gf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.de-gf-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.de-podium {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-4);
+  background: linear-gradient(160deg, var(--brand-bg), transparent 70%);
+  border: 1px solid var(--brand-border);
+  border-radius: var(--r-lg);
+}
+
+/* ---------- 导出抽屉 ---------- */
+.tourney-export-drawer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-2);
+}
+
+.tourney-export-left,
+.tourney-export-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}

@@ -18,6 +18,7 @@ import type {
   TournamentSize,
   WinReasonCategory,
 } from '../engine';
+import { EmptyIcons, EmptyState } from './EmptyState';
 import { FIGHTER_MAP, STARTER_FIGHTERS } from '../fighters';
 import { SKILL_CAT_LABELS, STYLE_LABELS, copyTextToClipboard, downloadTextFile } from './BattleShared';
 
@@ -64,18 +65,32 @@ function resolvePoolIds(scope: PoolScope, customIds: string[]): string[] {
   return customIds.filter((id) => Boolean(FIGHTER_MAP[id]));
 }
 
+/**
+ * 热力图单元格只输出「强度」和「方向」，具体色相与透明度上限
+ * 交给 CSS（--heat-win / --heat-loss / --heat-neutral），这样才能跟随主题切换。
+ */
 function getHeatmapCellStyle(winRate: number): React.CSSProperties {
   const clamped = Math.max(0, Math.min(100, winRate));
   const diff = (clamped - 50) / 50;
   if (Math.abs(diff) < 0.08) {
-    return { backgroundColor: 'rgba(148, 163, 184, 0.14)', color: '#e2e8f0' };
+    return {
+      '--heat': 'var(--heat-neutral)',
+      '--heat-a': '0.14',
+      '--heat-text': 'var(--heat-neutral-text)',
+    } as React.CSSProperties;
   }
   if (diff > 0) {
-    const alpha = (0.14 + diff * 0.42).toFixed(2);
-    return { backgroundColor: `rgba(16, 185, 129, ${alpha})`, color: '#d1fae5' };
+    return {
+      '--heat': 'var(--heat-win)',
+      '--heat-a': (0.14 + diff * 0.4).toFixed(2),
+      '--heat-text': 'var(--heat-win-text)',
+    } as React.CSSProperties;
   }
-  const alpha = (0.14 + Math.abs(diff) * 0.44).toFixed(2);
-  return { backgroundColor: `rgba(239, 68, 68, ${alpha})`, color: '#fee2e2' };
+  return {
+    '--heat': 'var(--heat-loss)',
+    '--heat-a': (0.14 + Math.abs(diff) * 0.42).toFixed(2),
+    '--heat-text': 'var(--heat-loss-text)',
+  } as React.CSSProperties;
 }
 
 function getShortName(name: string): string {
@@ -983,9 +998,11 @@ export function AnalyticsView({
           )}
 
           {!matrixResult && !matrixRunning && (
-            <div className="stage-box analytics-empty">
-              选择参与循环的斗技者池后点击「开始循环」，将生成 T0~T4 胜率天梯、N×N 克制热力图及全员深度指标。
-            </div>
+            <EmptyState
+              icon={EmptyIcons.matrix}
+              title="还没有循环赛数据"
+              hint="选择参与循环的斗技者池后点击「开始循环」，将生成 T0~T4 胜率天梯、N×N 克制热力图及全员深度指标。"
+            />
           )}
 
           {matrixResult && (
@@ -1360,9 +1377,11 @@ export function AnalyticsView({
               )}
 
               {!matrixResult && !matrixRunning && (
-                <div className="stage-box analytics-empty">
-                  点击上方「采集样本」或在「天梯与热力图」中运行一次循环赛，即可查看并导出全员多维数据。
-                </div>
+                <EmptyState
+                  icon={EmptyIcons.telemetry}
+                  title="还没有采集到样本"
+                  hint="点击上方「采集样本」，或在「天梯与热力图」中运行一次循环赛，即可查看并导出全员多维数据。"
+                />
               )}
 
               {matrixResult && rosterDiagnostics && (
@@ -1567,9 +1586,11 @@ export function AnalyticsView({
               )}
 
               {!singleResult && !singleRunning && (
-                <div className="stage-box analytics-empty">
-                  选择目标角色与对手池后点击「开始体检」，生成逐技能统计与全对手对位明细。
-                </div>
+                <EmptyState
+                  icon={EmptyIcons.single}
+                  title="还没有单选手体检数据"
+                  hint="选择目标角色与对手池后点击「开始体检」，生成逐技能统计与全对手对位明细。"
+                />
               )}
 
               {singleResult && (
@@ -1709,9 +1730,11 @@ export function AnalyticsView({
           )}
 
           {!tourneyResult && !tourneyRunning && (
-            <div className="stage-box analytics-empty">
-              选择参赛池与赛制规模（4/8/16/32人）后点击模拟，统计真实淘汰赛下的夺冠率、四强率与一轮游风险。
-            </div>
+            <EmptyState
+              icon={EmptyIcons.tourney}
+              title="还没有批量淘汰赛统计"
+              hint="选择参赛池与赛制规模（4/8/16/32 人）后点击模拟，统计真实淘汰赛下的夺冠率、四强率与一轮游风险。"
+            />
           )}
 
           {tourneyResult && tourneyKpis && (

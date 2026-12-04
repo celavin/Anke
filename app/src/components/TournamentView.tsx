@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
 import {
   BattleEngine,
   CANONICAL_KAT_32_IDS,
@@ -274,7 +273,7 @@ function BracketMatchCard({
               <span className="slot-name" title={fA.name}>
                 {fA.name}
               </span>
-              <span className={`style-dot style-${fA.style}`}>{STYLE_LABELS[fA.style][0]}</span>
+              <span className={`style-mini style-${fA.style}`}>{STYLE_LABELS[fA.style][0]}</span>
             </>
           ) : (
             <span className="slot-tbd">待上轮决出</span>
@@ -301,7 +300,7 @@ function BracketMatchCard({
               <span className="slot-name" title={fB.name}>
                 {fB.name}
               </span>
-              <span className={`style-dot style-${fB.style}`}>{STYLE_LABELS[fB.style][0]}</span>
+              <span className={`style-mini style-${fB.style}`}>{STYLE_LABELS[fB.style][0]}</span>
             </>
           ) : (
             <span className="slot-tbd">待上轮决出</span>
@@ -400,7 +399,7 @@ function DoubleElimMatchCard({
           {fA ? (
             <>
               <span className="slot-name" title={fA.name}>{fA.name}</span>
-              <span className={`style-dot style-${fA.style}`}>{STYLE_LABELS[fA.style][0]}</span>
+              <span className={`style-mini style-${fA.style}`}>{STYLE_LABELS[fA.style][0]}</span>
             </>
           ) : (
             <span className="slot-tbd">{match.slotAHint ?? '待定'}</span>
@@ -427,7 +426,7 @@ function DoubleElimMatchCard({
           {fB ? (
             <>
               <span className="slot-name" title={fB.name}>{fB.name}</span>
-              <span className={`style-dot style-${fB.style}`}>{STYLE_LABELS[fB.style][0]}</span>
+              <span className={`style-mini style-${fB.style}`}>{STYLE_LABELS[fB.style][0]}</span>
             </>
           ) : (
             <span className="slot-tbd">{match.slotBHint ?? '待定'}</span>
@@ -795,9 +794,7 @@ export function TournamentView({
       };
     });
     const finalMatch = bracket.rounds[totalRounds - 1][0];
-    const halfR1Count = bracket.size / 4;
-    const bodyHeight = Math.max(200, halfR1Count * 116);
-    return { leftCols, rightCols, finalMatch, finalName: bracket.roundNames[totalRounds - 1], bodyHeight };
+    return { leftCols, rightCols, finalMatch, finalName: bracket.roundNames[totalRounds - 1] };
   }, [bracket]);
 
   return (
@@ -941,7 +938,7 @@ export function TournamentView({
                       <button
                         key={id}
                         type="button"
-                        className="pool-chip selected"
+                        className="pool-card selected"
                         onClick={() => handleRemoveFighter(id)}
                         title="点击移回落选池"
                       >
@@ -1016,7 +1013,7 @@ export function TournamentView({
                       <button
                         key={f.id}
                         type="button"
-                        className={`pool-chip unselected ${isFull ? 'full' : ''}`}
+                        className={`pool-card unselected ${isFull ? 'full' : ''}`}
                         disabled={isFull}
                         onClick={() => handleAddFighter(f.id)}
                         title={isFull ? '入选池已满' : '点击加入入选池'}
@@ -1307,10 +1304,7 @@ export function TournamentView({
           )}
 
           <div className="bracket-sym-scroll">
-            <div
-              className="bracket-sym"
-              style={{ '--bracket-body-height': `${symData.bodyHeight}px` } as CSSProperties}
-            >
+            <div className="bracket-sym">
               {/* Left Half */}
               {symData.leftCols.map((col) => {
                 const done = col.matches.filter((m) => m.status === 'finished').length;

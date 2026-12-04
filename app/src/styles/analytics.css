@@ -1,0 +1,361 @@
+/* ============================================================
+   战力天梯 / 热力图 / 深度统计 / 批量淘汰赛
+   ============================================================ */
+
+.analytics-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.analytics-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.analytics-subtabs {
+  align-self: flex-start;
+}
+
+.submode-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+/* ---------- 工具栏 ---------- */
+.compact-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.compact-toolbar-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-3) var(--sp-4);
+}
+
+.toolbar-cta {
+  margin-left: auto;
+}
+
+/* ---------- 自定义池抽屉 ---------- */
+.custom-pool-drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--border-1);
+}
+
+.custom-pool-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.custom-pool-summary-left,
+.custom-pool-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.custom-pool-count {
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+}
+
+.custom-pool-count.ok strong {
+  color: var(--success-fg);
+}
+
+.custom-pool-count.warn,
+.custom-pool-count.warn strong {
+  color: var(--danger-fg);
+}
+
+.custom-pool-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.custom-pool-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.custom-pool-chips {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: var(--sp-1);
+  max-height: 232px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+/* ---------- 进度 ---------- */
+.progress-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.progress-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+.progress-head strong {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+
+/* ---------- 天梯 / 指标表 ---------- */
+.rate-cell {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.mini-bar-track {
+  width: 72px;
+  flex-shrink: 0;
+}
+
+.analytics-table tbody tr {
+  cursor: pointer;
+}
+
+.analytics-table tbody tr.row-selected {
+  background: var(--brand-bg);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.analytics-table .pos,
+.matchup-split .pos {
+  color: var(--success-fg);
+  font-weight: 700;
+}
+
+.analytics-table .neg,
+.matchup-split .neg {
+  color: var(--danger-fg);
+  font-weight: 700;
+}
+
+.matchup-split {
+  display: inline-flex;
+  gap: var(--sp-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 热力图 ---------- */
+.heatmap-scroll {
+  max-height: 640px;
+}
+
+.heatmap-table {
+  border-collapse: separate;
+  border-spacing: 2px;
+  font-size: var(--fs-2xs);
+}
+
+.hm-corner {
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 4;
+  min-width: 116px;
+  padding: var(--sp-2);
+  background: var(--surface-1);
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  text-align: left;
+}
+
+.hm-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  min-width: 40px;
+  padding: var(--sp-2) 4px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.hm-col-head:hover {
+  background: var(--surface-3);
+  color: var(--text-1);
+}
+
+.hm-row-head {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  padding: 4px var(--sp-2);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out),
+    color var(--dur-fast) var(--ease-out);
+}
+
+.hm-row-head:hover {
+  background: var(--surface-3);
+}
+
+/* 单元格底色由 TS 通过 --heat / --heat-a 注入，主题色留在 CSS */
+.hm-cell {
+  padding: 4px 3px;
+  border-radius: var(--r-xs);
+  background: rgba(var(--heat, var(--heat-neutral)), var(--heat-a, 0.14));
+  color: var(--heat-text, var(--heat-neutral-text));
+  font-size: var(--fs-2xs);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  user-select: none;
+  cursor: pointer;
+  transition: transform var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+
+.hm-cell:hover {
+  z-index: 1;
+  box-shadow: 0 0 0 2px var(--text-1);
+}
+
+.hm-cell.hm-diag {
+  background: var(--surface-inset);
+  color: var(--text-3);
+  cursor: default;
+}
+
+.hm-cell.hm-diag:hover {
+  box-shadow: none;
+}
+
+.hm-row-active .hm-row-head,
+.hm-col-head.hm-col-active {
+  background: var(--brand-bg);
+  color: var(--brand);
+}
+
+.hm-row-active .hm-cell,
+.hm-cell.hm-col-active {
+  box-shadow: inset 0 0 0 1px var(--brand-border);
+}
+
+/* ---------- 深度数据 ---------- */
+.telemetry-export-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--surface-1);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-lg);
+}
+
+.telemetry-detail-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.telemetry-kpi {
+  background: var(--surface-2);
+  border-radius: var(--r-md);
+}
+
+.telemetry-kpi strong {
+  font-size: var(--fs-lg);
+}
+
+.telemetry-kpi small {
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+}
+
+.telemetry-detail-tables {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-3);
+}
+
+.detail-subhead {
+  margin-bottom: var(--sp-2);
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+}
+
+.diag-strip,
+.reason-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.diag-pill {
+  --t-fg: var(--brand-fg);
+  --t-bg: var(--brand-bg);
+  --t-bd: var(--brand-border);
+}
+
+.diag-pill.warn {
+  --t-fg: var(--danger-fg);
+  --t-bg: var(--danger-bg);
+  --t-bd: var(--danger-border);
+}
+
+.reason-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px var(--sp-2);
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  border-radius: var(--r-full);
+  color: var(--text-1);
+  font-size: var(--fs-xs);
+}
+
+.dead-skill-badge {
+  display: inline-block;
+  margin-left: var(--sp-2);
+  padding: 1px 5px;
+  background: var(--danger-bg);
+  border-radius: var(--r-xs);
+  color: var(--danger-fg);
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+}

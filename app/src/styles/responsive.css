@@ -1,0 +1,259 @@
+/* ============================================================
+   响应式层
+   统一 4 档断点（唯一来源，JS 侧见 src/styles/breakpoints.ts）：
+     --bp-sm  640px   手机
+     --bp-md  960px   平板竖屏
+     --bp-lg  1280px  平板横屏 / 小笔记本
+   ============================================================ */
+
+/* ------------------------------------------------------------
+   ≤ 1280px：自由对决三栏 → 单栏 + 移动端 HUD / Dock
+   ------------------------------------------------------------ */
+@media (max-width: 1280px) {
+  .arena-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .arena-slot-a,
+  .arena-slot-b {
+    position: static;
+    max-height: none;
+    overflow: visible;
+  }
+
+  /* 移动端面板切换 */
+  .arena-grid[data-mobile-tab='battle'] .arena-slot-a,
+  .arena-grid[data-mobile-tab='battle'] .arena-slot-b {
+    display: none;
+  }
+
+  .arena-grid[data-mobile-tab='A'] .arena-slot-center,
+  .arena-grid[data-mobile-tab='A'] .arena-slot-b,
+  .arena-grid[data-mobile-tab='B'] .arena-slot-center,
+  .arena-grid[data-mobile-tab='B'] .arena-slot-a {
+    display: none;
+  }
+
+  .mobile-arena-nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    margin-bottom: var(--sp-3);
+  }
+
+  .mobile-arena-tabs {
+    display: inline-flex;
+    align-self: stretch;
+  }
+
+  .mobile-arena-tab {
+    flex: 1;
+  }
+
+  /* 顶栏控制条换成紧凑选人器 */
+  .desktop-controls,
+  .desktop-only-inline {
+    display: none;
+  }
+
+  .mobile-inline-picker {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+  }
+
+  .mobile-inline-picker select {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+
+  .mobile-action-dock {
+    display: flex;
+  }
+
+  .log-scroll {
+    max-height: none;
+    overflow-y: visible;
+  }
+
+  .turn-banner.mobile-hide-idle {
+    display: none;
+  }
+
+  .de-bracket-wrap {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .title-brand .subtitle {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------
+   ≤ 960px：双栏布局全部收成单栏
+   ------------------------------------------------------------ */
+@media (max-width: 960px) {
+  .pool-grid,
+  .codex-layout,
+  .telemetry-detail-tables {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kpi-grid,
+  .telemetry-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .codex-sidebar {
+    position: static;
+    max-height: none;
+  }
+
+  .codex-sidebar.mobile-closed .codex-sidebar-body {
+    display: none;
+  }
+
+  .codex-sidebar-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-2);
+    min-height: 0;
+  }
+
+  .codex-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    max-height: 240px;
+  }
+
+  .codex-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--sp-2);
+  }
+
+  .codex-mobile-current {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    min-width: 0;
+    color: var(--text-1);
+    font-size: var(--fs-sm);
+    font-weight: 700;
+  }
+
+  .codex-mobile-meta {
+    color: var(--text-3);
+    font-size: var(--fs-2xs);
+  }
+
+  .app-shell {
+    padding: var(--sp-3);
+  }
+
+  .top-bar {
+    padding: var(--sp-3);
+  }
+}
+
+/* ------------------------------------------------------------
+   ≤ 640px：手机
+   ------------------------------------------------------------ */
+@media (max-width: 640px) {
+  button,
+  select,
+  input {
+    min-height: 40px;
+  }
+
+  .btn-xs,
+  .compact-select,
+  .mode-tab,
+  .btn-pill,
+  .mobile-arena-tab,
+  .match-btn {
+    min-height: 34px;
+  }
+
+  .recap-grid,
+  .codex-skill-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .codex-stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .damage-table-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats-grid {
+    gap: var(--sp-1);
+  }
+
+  .clash-box {
+    flex-direction: column;
+  }
+
+  .vs-label {
+    align-self: center;
+  }
+
+  .mode-tabs {
+    width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .mode-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .mode-tab {
+    flex: 1 0 auto;
+  }
+
+  .title-brand h1 {
+    font-size: var(--fs-md);
+  }
+
+  .codex-detail,
+  .pool-panel,
+  .fighter-card,
+  .stage-box,
+  .turn-banner,
+  .bracket-sym-scroll {
+    padding: var(--sp-3);
+  }
+
+  .pwa-toast {
+    left: var(--sp-3);
+    right: var(--sp-3);
+    max-width: none;
+  }
+}
+
+/* ------------------------------------------------------------
+   超宽屏：让内容居中，不无限拉伸
+   ------------------------------------------------------------ */
+@media (min-width: 1920px) {
+  :root {
+    --side-col: 372px;
+  }
+}
+
+/* ------------------------------------------------------------
+   打印
+   ------------------------------------------------------------ */
+@media print {
+  .top-bar,
+  .mobile-action-dock,
+  .mobile-arena-nav,
+  .pwa-toast {
+    display: none !important;
+  }
+}

@@ -12,8 +12,10 @@ import { AnalyticsView } from './components/AnalyticsView';
 import { FighterCodexView } from './components/FighterCodexView';
 import { MatchRecapPanel } from './components/MatchRecapPanel';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
+import { ThemeToggle } from './components/ThemeToggle';
 import { TournamentView } from './components/TournamentView';
 import type { ActiveTournamentMatch } from './components/TournamentView';
+import { MOBILE_ARENA_QUERY } from './styles/breakpoints';
 import {
   BattleEngine,
   batchSimulate,
@@ -183,7 +185,10 @@ function FighterPanel({
           )}
         </div>
         <div className="hp-bar-track">
-          <div className="hp-bar-fill" style={{ width: `${hpPct}%` }} />
+          <div
+            className={`hp-bar-fill ${hpPct <= 30 ? 'low' : hpPct <= 60 ? 'mid' : ''}`}
+            style={{ width: `${hpPct}%` }}
+          />
         </div>
       </div>
 
@@ -550,13 +555,13 @@ export default function App() {
   const [battleInitOptions, setBattleInitOptions] = useState<BattleInitOptions | undefined>(undefined);
   const [mobileArenaTab, setMobileArenaTab] = useState<'battle' | 'A' | 'B'>('battle');
   const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(max-width: 1200px)').matches : false,
+    typeof window !== 'undefined' ? window.matchMedia(MOBILE_ARENA_QUERY).matches : false,
   );
   const logScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(max-width: 1200px)');
+    const mq = window.matchMedia(MOBILE_ARENA_QUERY);
     const onChange = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
     setIsMobileViewport(mq.matches);
     mq.addEventListener('change', onChange);
@@ -757,6 +762,7 @@ export default function App() {
                 人物卡图鉴
               </button>
             </nav>
+            <ThemeToggle />
           </div>
         </div>
 
