@@ -1294,7 +1294,14 @@ export function TournamentView({
           )}
 
           <div className="bracket-sym-scroll">
-            <div className="bracket-sym">
+            <div
+              className="bracket-sym"
+              style={
+                {
+                  '--bracket-cols': symData.leftCols.length + 1 + symData.rightCols.length,
+                } as React.CSSProperties
+              }
+            >
               {/* Left Half */}
               {symData.leftCols.map((col) => {
                 const done = col.matches.filter((m) => m.status === 'finished').length;
