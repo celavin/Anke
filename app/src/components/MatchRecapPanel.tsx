@@ -34,12 +34,13 @@ function HpTimelineChart({
   recap: MatchRecap;
   highlights: BattleHighlight[];
 }) {
+  const [mode, setMode] = useState<'abs' | 'pct'>('abs');
   const pts = recap.hpTimeline;
   if (pts.length < 2) return null;
 
   const width = 560;
   const height = 116;
-  const padL = 30;
+  const padL = 32;
   const padR = 14;
   const padT = 12;
   const padB = 20;
@@ -48,15 +49,23 @@ function HpTimelineChart({
   const maxTurn = Math.max(1, pts[pts.length - 1].turn);
   const maxHpA = Math.max(1, recap.sideA.maxHp);
   const maxHpB = Math.max(1, recap.sideB.maxHp);
+  const absMaxHp = Math.max(
+    1,
+    maxHpA,
+    maxHpB,
+    ...pts.map((p) => Math.max(p.hpA, p.hpB)),
+  );
 
   const xOf = (turn: number) => padL + (turn / maxTurn) * plotW;
-  const yOfPct = (pct: number) => padT + (1 - Math.max(0, Math.min(1, pct))) * plotH;
+  const yOfRatio = (ratio: number) => padT + (1 - Math.max(0, Math.min(1, ratio))) * plotH;
+  const ratioOf = (hp: number, fighterMaxHp: number) =>
+    mode === 'abs' ? hp / absMaxHp : hp / fighterMaxHp;
 
   const polyA = pts
-    .map((p) => `${xOf(p.turn).toFixed(1)},${yOfPct(p.hpA / maxHpA).toFixed(1)}`)
+    .map((p) => `${xOf(p.turn).toFixed(1)},${yOfRatio(ratioOf(p.hpA, maxHpA)).toFixed(1)}`)
     .join(' ');
   const polyB = pts
-    .map((p) => `${xOf(p.turn).toFixed(1)},${yOfPct(p.hpB / maxHpB).toFixed(1)}`)
+    .map((p) => `${xOf(p.turn).toFixed(1)},${yOfRatio(ratioOf(p.hpB, maxHpB)).toFixed(1)}`)
     .join(' ');
 
   const hlByTurn = new Map<number, BattleHighlight[]>();
@@ -71,10 +80,41 @@ function HpTimelineChart({
   if (maxTurn >= 4) tickTurns.push(Math.round(maxTurn / 2));
   tickTurns.push(maxTurn);
 
+  const yTicks =
+    mode === 'abs'
+      ? [
+          { ratio: 0, label: '0' },
+          { ratio: 0.5, label: String(Math.round(absMaxHp / 2)) },
+          { ratio: 1, label: String(absMaxHp) },
+        ]
+      : [
+          { ratio: 0, label: '0%' },
+          { ratio: 0.5, label: '50%' },
+          { ratio: 1, label: '100%' },
+        ];
+
   return (
     <div className="recap-chart-box">
       <div className="recap-chart-head">
-        <span>HP 百分比走势曲线</span>
+        <div className="recap-chart-title-group">
+          <span>HP 走势曲线</span>
+          <div className="recap-chart-mode" role="group" aria-label="HP走势纵轴模式">
+            <button
+              type="button"
+              className={`chart-mode-btn ${mode === 'abs' ? 'active' : ''}`}
+              onClick={() => setMode('abs')}
+            >
+              绝对值
+            </button>
+            <button
+              type="button"
+              className={`chart-mode-btn ${mode === 'pct' ? 'active' : ''}`}
+              onClick={() => setMode('pct')}
+            >
+              百分比
+            </button>
+          </div>
+        </div>
         <div className="recap-chart-legend">
           <span className="chart-leg-a">
             <i />
@@ -92,13 +132,13 @@ function HpTimelineChart({
         role="img"
         aria-label={`${recap.sideA.name} 与 ${recap.sideB.name} 的 HP 走势图`}
       >
-        {[0, 0.5, 1].map((g) => {
-          const y = yOfPct(g);
+        {yTicks.map((tk) => {
+          const y = yOfRatio(tk.ratio);
           return (
-            <g key={g}>
+            <g key={tk.label}>
               <line x1={padL} y1={y} x2={width - padR} y2={y} className="chart-grid-line" />
               <text x={padL - 5} y={y + 3} textAnchor="end" className="chart-axis-text">
-                {Math.round(g * 100)}%
+                {tk.label}
               </text>
             </g>
           );
@@ -134,16 +174,30 @@ function HpTimelineChart({
         <polyline fill="none" points={polyA} className="chart-line-a" />
         <polyline fill="none" points={polyB} className="chart-line-b" />
 
-        {pts.map((p) => (
-          <g key={`pt-${p.turn}`}>
-            <circle cx={xOf(p.turn)} cy={yOfPct(p.hpA / maxHpA)} r={2.6} className="chart-dot-a">
-              <title>{`T${p.turn} ${recap.sideA.name}: HP ${p.hpA}/${recap.sideA.maxHp}`}</title>
-            </circle>
-            <circle cx={xOf(p.turn)} cy={yOfPct(p.hpB / maxHpB)} r={2.6} className="chart-dot-b">
-              <title>{`T${p.turn} ${recap.sideB.name}: HP ${p.hpB}/${recap.sideB.maxHp}`}</title>
-            </circle>
-          </g>
-        ))}
+        {pts.map((p) => {
+          const pctA = Math.round((Math.max(0, p.hpA) / maxHpA) * 100);
+          const pctB = Math.round((Math.max(0, p.hpB) / maxHpB) * 100);
+          return (
+            <g key={`pt-${p.turn}`}>
+              <circle
+                cx={xOf(p.turn)}
+                cy={yOfRatio(ratioOf(p.hpA, maxHpA))}
+                r={2.6}
+                className="chart-dot-a"
+              >
+                <title>{`T${p.turn} ${recap.sideA.name}: HP ${p.hpA}/${recap.sideA.maxHp} (${pctA}%)`}</title>
+              </circle>
+              <circle
+                cx={xOf(p.turn)}
+                cy={yOfRatio(ratioOf(p.hpB, maxHpB))}
+                r={2.6}
+                className="chart-dot-b"
+              >
+                <title>{`T${p.turn} ${recap.sideB.name}: HP ${p.hpB}/${recap.sideB.maxHp} (${pctB}%)`}</title>
+              </circle>
+            </g>
+          );
+        })}
       </svg>
     </div>
   );

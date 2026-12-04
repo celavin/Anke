@@ -1198,12 +1198,46 @@
 
 .recap-chart-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
   margin-bottom: 4px;
   font-size: var(--fs-2xs);
   color: var(--text-3);
+}
+
+.recap-chart-title-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.recap-chart-mode {
+  display: inline-flex;
+  border-radius: var(--r-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
+}
+
+.chart-mode-btn {
+  padding: 1px 7px;
+  border: 0;
+  background: transparent;
+  color: var(--text-3);
+  font-size: var(--fs-2xs);
+  cursor: pointer;
+  line-height: 1.4;
+}
+
+.chart-mode-btn + .chart-mode-btn {
+  border-left: 1px solid var(--border-subtle, rgba(128, 128, 128, 0.24));
+}
+
+.chart-mode-btn.active {
+  background: color-mix(in srgb, var(--brand) 18%, transparent);
+  color: var(--brand);
+  font-weight: 600;
 }
 
 .recap-chart-legend {
