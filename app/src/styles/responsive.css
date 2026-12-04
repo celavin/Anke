@@ -10,13 +10,33 @@
    ≤ 1280px：自由对决三栏 → 单栏 + 移动端 HUD / Dock
    ------------------------------------------------------------ */
 @media (max-width: 1280px) {
+  .app-shell.is-arena-mode {
+    display: block;
+    height: auto;
+    padding: var(--shell-pad);
+    overflow: visible;
+  }
+
+  .app-shell.has-mobile-dock {
+    padding-bottom: 88px;
+  }
+
+  .mobile-only-controls {
+    display: flex;
+  }
+
   .arena-grid {
     grid-template-columns: minmax(0, 1fr);
+    align-items: start;
   }
 
   .arena-slot-a,
-  .arena-slot-b {
+  .arena-slot-b,
+  .arena-slot-center,
+  .center-stage,
+  .arena-stage-panel {
     position: static;
+    height: auto;
     max-height: none;
     overflow: visible;
   }

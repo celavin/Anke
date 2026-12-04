@@ -104,6 +104,8 @@ function FighterPanel({
   engine,
   fighter,
   opponent,
+  selectedFighterId,
+  onSelectFighter,
   isWinner,
   isInGrappleControl,
   isGrappleVictim,
@@ -113,12 +115,15 @@ function FighterPanel({
   engine: BattleEngine;
   fighter: FighterState;
   opponent: FighterState;
+  selectedFighterId: string;
+  onSelectFighter: (id: string) => void;
   isWinner: boolean;
   isInGrappleControl: boolean;
   isGrappleVictim: boolean;
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
 }) {
+  const [detailsExpanded, setDetailsExpanded] = useState(true);
   const ctx = engine.getContext();
   const hpPct = Math.max(0, Math.min(100, (fighter.hp / fighter.maxHp) * 100));
   const atkDelta = fighter.baseAtk - fighter.def.baseAtk;
@@ -157,16 +162,40 @@ function FighterPanel({
     fighter.scheduledEffects.length > 0;
 
   return (
-    <section className={`fighter-card ${isWinner ? 'fighter-winner' : ''}`}>
+    <section className={`fighter-card ${isWinner ? 'fighter-winner' : ''} ${detailsExpanded ? '' : 'is-folded'}`}>
       <div className="fighter-header">
-        <div>
-          <span className="side-badge">{fighter.side}</span>
-          <h2>{fighter.def.name}</h2>
+        <div className="fighter-identity">
+          <div className="fighter-picker-row">
+            <span className="side-badge">{fighter.side}</span>
+            <select
+              className="fighter-name-select"
+              aria-label={`选择选手 ${fighter.side}`}
+              value={selectedFighterId}
+              onChange={(e) => onSelectFighter(e.target.value)}
+            >
+              {STARTER_FIGHTERS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}（{STYLE_LABELS[f.style]}）
+                </option>
+              ))}
+            </select>
+          </div>
           {fighter.def.title && <span className="fighter-title">「{fighter.def.title}」</span>}
         </div>
-        <span className={`style-tag style-${fighter.def.style}`}>
-          {STYLE_LABELS[fighter.def.style]}
-        </span>
+        <div className="fighter-header-actions">
+          <span className={`style-tag style-${fighter.def.style}`}>
+            {STYLE_LABELS[fighter.def.style]}
+          </span>
+          <button
+            type="button"
+            className="btn-ghost btn-xs fighter-fold-btn"
+            onClick={() => setDetailsExpanded((v) => !v)}
+            aria-expanded={detailsExpanded}
+            title={detailsExpanded ? '收起受击表、被动特质与技能列表' : '展开受击表、被动特质与技能列表'}
+          >
+            {detailsExpanded ? '收起详情' : '展开详情'}
+          </button>
+        </div>
       </div>
 
       <div className="hp-block">
@@ -444,89 +473,93 @@ function FighterPanel({
         </div>
       )}
 
-      <details className="card-section-details">
-        <summary>实时受击表预览（被 {opponent.def.name} 攻击）</summary>
-        <div className="mini-table-grid">
-          {previewTable.map((slot) => {
-            const tip = slot.modifiedBy ? `由【${slot.modifiedBy}】修改` : undefined;
-            return (
-              <div
-                key={slot.index}
-                className={`mini-slot ${slot.modifiedBy ? 'dt-mod has-tip' : ''}`}
-                onMouseEnter={tip ? (e) => onHover(tip, e) : undefined}
-                onMouseMove={tip ? (e) => onHover(tip, e) : undefined}
-                onMouseLeave={tip ? onLeave : undefined}
-                title={tip}
-              >
-                <span className="mini-num">{slot.index}</span>
-                <span className="mini-label">{slot.label}</span>
-              </div>
-            );
-          })}
-        </div>
-      </details>
-
-      <details className="card-section-details" open>
-        <summary>被动特质（{fighter.def.passives.length}）</summary>
-        {fighter.def.passives.map((p) => (
-          <div key={p.name} className="passive-item">
-            <strong>【{p.name}】</strong>
-            <span>{p.description}</span>
-          </div>
-        ))}
-      </details>
-
-      <div className="skills-section">
-        <h3>技能列表（{fighter.def.skills.length}）</h3>
-        <ul>
-          {fighter.def.skills.map((skill) => {
-            const cd = fighter.skillCooldowns[skill.id] ?? 0;
-            const uses = fighter.skillUseCounts[skill.id] ?? 0;
-            const sealed = fighter.sealedSkillIds.includes(skill.id);
-            const exhausted = Boolean(skill.oncePerMatch && uses > 0);
-            const condOk = skill.canUse ? skill.canUse(ctx, fighter, opponent) : true;
-
-            let badge = skill.passiveOnly ? '被动触发' : '就绪';
-            let badgeCls = skill.passiveOnly ? 'passive' : 'ready';
-            if (sealed) {
-              badge = '已封印';
-              badgeCls = 'sealed';
-            } else if (exhausted) {
-              badge = '已用完';
-              badgeCls = 'used';
-            } else if (!skill.passiveOnly && cd > 0) {
-              badge = `CD ${cd}`;
-              badgeCls = 'cd';
-            } else if (!skill.passiveOnly && !condOk) {
-              badge = '条件未满';
-              badgeCls = 'locked';
-            }
-
-            return (
-              <li key={skill.id} className="skill-item" title={skill.description}>
-                <div className="skill-top">
-                  <div className="skill-title-wrap">
-                    <span className={`skill-cat skill-cat-${skill.category}`}>
-                      {SKILL_CAT_LABELS[skill.category]}
-                    </span>
-                    <span className="skill-name">【{skill.name}】</span>
+      {detailsExpanded && (
+        <>
+          <details className="card-section-details">
+            <summary>实时受击表预览（被 {opponent.def.name} 攻击）</summary>
+            <div className="mini-table-grid">
+              {previewTable.map((slot) => {
+                const tip = slot.modifiedBy ? `由【${slot.modifiedBy}】修改` : undefined;
+                return (
+                  <div
+                    key={slot.index}
+                    className={`mini-slot ${slot.modifiedBy ? 'dt-mod has-tip' : ''}`}
+                    onMouseEnter={tip ? (e) => onHover(tip, e) : undefined}
+                    onMouseMove={tip ? (e) => onHover(tip, e) : undefined}
+                    onMouseLeave={tip ? onLeave : undefined}
+                    title={tip}
+                  >
+                    <span className="mini-num">{slot.index}</span>
+                    <span className="mini-label">{slot.label}</span>
                   </div>
-                  <span className={`cd-badge ${badgeCls}`}>{badge}</span>
-                </div>
-                <div className="skill-tags">
-                  {skill.triggerLabel && <span className="skill-tag warn">{skill.triggerLabel}</span>}
-                  {skill.ct && <span className="skill-tag">CT{skill.ct}</span>}
-                  {skill.oncePerMatch && <span className="skill-tag">限一次</span>}
-                  {skill.unblockable && <span className="skill-tag warn">免封/破</span>}
-                  {skill.phase === 'post_buff' && <span className="skill-tag">后置阶段</span>}
-                  {uses > 0 && <span className="skill-tag">已用 {uses} 次</span>}
-                </div>
-                <p className="skill-desc">{skill.description}</p>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+                );
+              })}
+            </div>
+          </details>
+
+          <details className="card-section-details" open>
+            <summary>被动特质（{fighter.def.passives.length}）</summary>
+            {fighter.def.passives.map((p) => (
+              <div key={p.name} className="passive-item">
+                <strong>【{p.name}】</strong>
+                <span>{p.description}</span>
+              </div>
+            ))}
+          </details>
+
+          <div className="skills-section">
+            <h3>技能列表（{fighter.def.skills.length}）</h3>
+            <ul>
+              {fighter.def.skills.map((skill) => {
+                const cd = fighter.skillCooldowns[skill.id] ?? 0;
+                const uses = fighter.skillUseCounts[skill.id] ?? 0;
+                const sealed = fighter.sealedSkillIds.includes(skill.id);
+                const exhausted = Boolean(skill.oncePerMatch && uses > 0);
+                const condOk = skill.canUse ? skill.canUse(ctx, fighter, opponent) : true;
+
+                let badge = skill.passiveOnly ? '被动触发' : '就绪';
+                let badgeCls = skill.passiveOnly ? 'passive' : 'ready';
+                if (sealed) {
+                  badge = '已封印';
+                  badgeCls = 'sealed';
+                } else if (exhausted) {
+                  badge = '已用完';
+                  badgeCls = 'used';
+                } else if (!skill.passiveOnly && cd > 0) {
+                  badge = `CD ${cd}`;
+                  badgeCls = 'cd';
+                } else if (!skill.passiveOnly && !condOk) {
+                  badge = '条件未满';
+                  badgeCls = 'locked';
+                }
+
+                return (
+                  <li key={skill.id} className="skill-item" title={skill.description}>
+                    <div className="skill-top">
+                      <div className="skill-title-wrap">
+                        <span className={`skill-cat skill-cat-${skill.category}`}>
+                          {SKILL_CAT_LABELS[skill.category]}
+                        </span>
+                        <span className="skill-name">【{skill.name}】</span>
+                      </div>
+                      <span className={`cd-badge ${badgeCls}`}>{badge}</span>
+                    </div>
+                    <div className="skill-tags">
+                      {skill.triggerLabel && <span className="skill-tag warn">{skill.triggerLabel}</span>}
+                      {skill.ct && <span className="skill-tag">CT{skill.ct}</span>}
+                      {skill.oncePerMatch && <span className="skill-tag">限一次</span>}
+                      {skill.unblockable && <span className="skill-tag warn">免封/破</span>}
+                      {skill.phase === 'post_buff' && <span className="skill-tag">后置阶段</span>}
+                      {uses > 0 && <span className="skill-tag">已用 {uses} 次</span>}
+                    </div>
+                    <p className="skill-desc">{skill.description}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </>
+      )}
     </section>
   );
 }
@@ -547,7 +580,7 @@ export default function App() {
   const [, setTick] = useState(0);
   const [batchResult, setBatchResult] = useState<BatchSimulationResult | null>(null);
   const [expandAllTables, setExpandAllTables] = useState(false);
-  const [logCollapsed, setLogCollapsed] = useState(false);
+  const [centerTab, setCenterTab] = useState<'log' | 'recap'>('log');
   const [reportVerbosity, setReportVerbosity] = useState<ReportVerbosity>('standard');
   const [quickCopied, setQuickCopied] = useState(false);
   const [tooltip, setTooltip] = useState<{ text: string; x: number; y: number } | null>(null);
@@ -602,6 +635,7 @@ export default function App() {
     }
     setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, nextInit));
     setBatchResult(null);
+    setCenterTab('log');
     setActiveTourneyMatch((prev) =>
       prev &&
       prev.fighterAId === nextA &&
@@ -626,6 +660,7 @@ export default function App() {
     setSeedInput(nextSeed);
     setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, initOptions));
     setBatchResult(null);
+    setCenterTab('log');
     setTick((t) => t + 1);
     setMobileArenaTab('battle');
     setAppMode('arena');
@@ -641,6 +676,7 @@ export default function App() {
       new BattleEngine(FIGHTER_MAP[req.fighterAId], FIGHTER_MAP[req.fighterBId], req.seed, req.initOptions),
     );
     setBatchResult(null);
+    setCenterTab('log');
     setTick((t) => t + 1);
     setMobileArenaTab('battle');
     setAppMode('arena');
@@ -653,6 +689,7 @@ export default function App() {
     setFighterBId(nextB);
     setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], seedInput));
     setBatchResult(null);
+    setCenterTab('log');
     setTick((t) => t + 1);
     setMobileArenaTab('battle');
     setAppMode('arena');
@@ -708,7 +745,7 @@ export default function App() {
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [state.events.length, state.turn, state.finished]);
+  }, [state.events.length, state.turn, state.finished, centerTab]);
 
   useEffect(() => {
     if (!state.finished || !activeTourneyMatch || activeTourneyMatch.committed) return;
@@ -741,7 +778,7 @@ export default function App() {
   }, [appMode]);
 
   return (
-    <div className={`app-shell ${appMode === 'arena' ? 'has-mobile-dock' : ''}`}>
+    <div className={`app-shell ${appMode === 'arena' ? 'has-mobile-dock is-arena-mode' : ''}`}>
       <header className="top-bar">
         <div className="title-area">
           <div className="title-top-row">
@@ -786,12 +823,34 @@ export default function App() {
                 人物卡图鉴
               </button>
             </nav>
-            <ThemeToggle />
           </div>
         </div>
 
+        <div className="top-bar-right">
+          {appMode === 'arena' && (
+            <div className="top-seed-bar desktop-only-inline">
+              <span className="top-seed-label">种子</span>
+              <input
+                aria-label="随机种子"
+                value={seedInput}
+                onChange={(e) => setSeedInput(e.target.value)}
+                onBlur={() => resetBattle()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    (e.currentTarget as HTMLInputElement).blur();
+                  }
+                }}
+              />
+              <button type="button" className="btn-secondary btn-xs" onClick={handleRandomSeed}>
+                换种子
+              </button>
+            </div>
+          )}
+          <ThemeToggle />
+        </div>
+
         {appMode === 'arena' && (
-          <div className="arena-controls-wrap">
+          <div className="arena-controls-wrap mobile-only-controls">
             <div className="mobile-inline-picker">
               <select
                 aria-label="选手 A"
@@ -832,63 +891,6 @@ export default function App() {
               >
                 500场
               </button>
-            </div>
-
-            <div className="controls desktop-controls">
-              <label>
-                选手 A
-                <select
-                  value={fighterAId}
-                  onChange={(e) => {
-                    setFighterAId(e.target.value);
-                    resetBattle(e.target.value, fighterBId, seedInput);
-                  }}
-                >
-                  {STARTER_FIGHTERS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}（{STYLE_LABELS[f.style]}）
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                选手 B
-                <select
-                  value={fighterBId}
-                  onChange={(e) => {
-                    setFighterBId(e.target.value);
-                    resetBattle(fighterAId, e.target.value, seedInput);
-                  }}
-                >
-                  {STARTER_FIGHTERS.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.name}（{STYLE_LABELS[f.style]}）
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label>
-                随机种子
-                <div className="seed-group">
-                  <input
-                    value={seedInput}
-                    onChange={(e) => setSeedInput(e.target.value)}
-                    onBlur={() => resetBattle()}
-                  />
-                  <button type="button" className="btn-secondary" onClick={handleRandomSeed}>
-                    换种子
-                  </button>
-                </div>
-              </label>
-
-              {/* 逐回合操作已移入中央栏的吸顶操作条，这里只留统计类操作 */}
-              <div className="btn-group">
-                <button type="button" className="btn-secondary" onClick={handleBatch}>
-                  批量 500 场
-                </button>
-              </div>
             </div>
           </div>
         )}
@@ -984,6 +986,11 @@ export default function App() {
             engine={engine}
             fighter={state.fighters.A}
             opponent={state.fighters.B}
+            selectedFighterId={fighterAId}
+            onSelectFighter={(nextId) => {
+              setFighterAId(nextId);
+              resetBattle(nextId, fighterBId, seedInput);
+            }}
             isWinner={state.winner === 'A'}
             isInGrappleControl={state.activeGrapple?.controller === 'A'}
             isGrappleVictim={state.activeGrapple?.controller === 'B'}
@@ -1033,7 +1040,7 @@ export default function App() {
               )}
             </div>
 
-            {/* 逐回合操作吸顶跟随，滚动战报时始终可点 */}
+            {/* 模拟执行操作统一收口：单局推演 | 批量采样 */}
             <div className="turn-actions">
               <button type="button" className="btn-secondary btn-xs" onClick={() => resetBattle()}>
                 重置
@@ -1054,12 +1061,15 @@ export default function App() {
               >
                 一键完赛
               </button>
+              <span className="turn-actions-divider" aria-hidden="true" />
+              <button type="button" className="btn-secondary btn-xs" onClick={handleBatch}>
+                批量 500 场
+              </button>
             </div>
           </div>
 
           {latestSnapshot?.lastClash && (
-            <div className="stage-box">
-              <h3>最近拼点（T{latestSnapshot.turn}）</h3>
+            <div className="stage-box clash-stage-box">
               <div className="clash-box">
                 <div className={`clash-side ${latestSnapshot.lastClash.winner === 'A' ? 'win' : ''}`}>
                   <strong>{state.fighters.A.def.name}</strong>
@@ -1083,7 +1093,9 @@ export default function App() {
                       : ''}
                   </span>
                 </div>
-                <span className="vs-label">VS</span>
+                <span className="vs-label" title={`T${latestSnapshot.turn} 最近拼点`}>
+                  T{latestSnapshot.turn} VS
+                </span>
                 <div className={`clash-side ${latestSnapshot.lastClash.winner === 'B' ? 'win' : ''}`}>
                   <strong>{state.fighters.B.def.name}</strong>
                   <span>
@@ -1112,7 +1124,17 @@ export default function App() {
 
           {batchResult && (
             <div className="stage-box batch-box">
-              <h3>批量模拟统计（共 {batchResult.total} 场 · 平均 {batchResult.avgTurns} 回合）</h3>
+              <div className="batch-box-head">
+                <h3>批量模拟统计（共 {batchResult.total} 场 · 平均 {batchResult.avgTurns} 回合）</h3>
+                <button
+                  type="button"
+                  className="btn-ghost btn-xs"
+                  onClick={() => setBatchResult(null)}
+                  aria-label="关闭批量统计"
+                >
+                  关闭
+                </button>
+              </div>
               <div className="batch-bars">
                 <div>
                   <strong>{fA.name}</strong>：{batchResult.winsA} 胜（{batchResult.winRateA}%）
@@ -1128,69 +1150,89 @@ export default function App() {
           {(() => {
             const effectiveVerbosity: ReportVerbosity = isMobileViewport ? 'debug' : reportVerbosity;
             const visibleEvents = filterEventsForVerbosity(state.events, effectiveVerbosity);
-            const isCollapsed = !isMobileViewport && logCollapsed;
+            const showRecapTab = state.finished && !isMobileViewport;
+            const activeTab = showRecapTab ? centerTab : 'log';
             return (
-              <div className={`stage-box log-box ${isCollapsed ? 'is-collapsed' : ''}`}>
+              <div className="stage-box log-box arena-stage-panel">
                 <div className="log-header">
-                  <h3>
-                    {isMobileViewport
-                      ? `战报 · ${visibleEvents.length} 条`
-                      : `战斗战报（T${state.turn} · ${visibleEvents.length} 条）`}
-                  </h3>
-                  <div className="btn-group">
-                    {!isMobileViewport && (
-                      <select
-                        className="compact-select"
-                        value={reportVerbosity}
-                        onChange={(e) => setReportVerbosity(e.target.value as ReportVerbosity)}
-                        aria-label="战报详细程度"
+                  {showRecapTab ? (
+                    <div className="stage-tabs" role="tablist" aria-label="战报与复盘切换">
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'log'}
+                        className={`stage-tab ${activeTab === 'log' ? 'active' : ''}`}
+                        onClick={() => setCenterTab('log')}
                       >
-                        <option value="digest">精简视角</option>
-                        <option value="standard">标准视角</option>
-                        <option value="debug">全量调试</option>
-                      </select>
-                    )}
-                    {state.turn > 0 && (
-                      <>
-                        <button
-                          type="button"
-                          className="btn-secondary btn-xs"
-                          onClick={handleQuickCopyReport}
+                        战斗战报（T{state.turn} · {visibleEvents.length} 条）
+                      </button>
+                      <button
+                        type="button"
+                        role="tab"
+                        aria-selected={activeTab === 'recap'}
+                        className={`stage-tab ${activeTab === 'recap' ? 'active' : ''}`}
+                        onClick={() => setCenterTab('recap')}
+                      >
+                        战后复盘
+                        {activeTab !== 'recap' && <span className="stage-tab-dot" aria-hidden="true" />}
+                      </button>
+                    </div>
+                  ) : (
+                    <h3>
+                      {isMobileViewport
+                        ? `战报 · ${visibleEvents.length} 条`
+                        : `战斗战报（T${state.turn} · ${visibleEvents.length} 条）`}
+                    </h3>
+                  )}
+
+                  {activeTab === 'log' && (
+                    <div className="btn-group">
+                      {!isMobileViewport && (
+                        <select
+                          className="compact-select"
+                          value={reportVerbosity}
+                          onChange={(e) => setReportVerbosity(e.target.value as ReportVerbosity)}
+                          aria-label="战报详细程度"
                         >
-                          {quickCopied ? '已复制 ✓' : '复制'}
-                        </button>
-                        {!isMobileViewport && (
+                          <option value="digest">精简视角</option>
+                          <option value="standard">标准视角</option>
+                          <option value="debug">全量调试</option>
+                        </select>
+                      )}
+                      {state.turn > 0 && (
+                        <>
                           <button
                             type="button"
                             className="btn-secondary btn-xs"
-                            onClick={handleQuickDownloadReport}
+                            onClick={handleQuickCopyReport}
                           >
-                            下载战报
+                            {quickCopied ? '已复制 ✓' : '复制'}
                           </button>
-                        )}
-                      </>
-                    )}
-                    {!isCollapsed && effectiveVerbosity !== 'digest' && (
-                      <button
-                        type="button"
-                        className="btn-secondary btn-xs"
-                        onClick={() => setExpandAllTables((v) => !v)}
-                      >
-                        {expandAllTables ? '折叠表格' : '展开表格'}
-                      </button>
-                    )}
-                    {!isMobileViewport && (
-                      <button
-                        type="button"
-                        className="btn-primary btn-xs"
-                        onClick={() => setLogCollapsed((v) => !v)}
-                      >
-                        {logCollapsed ? '展开战报' : '收起战报'}
-                      </button>
-                    )}
-                  </div>
+                          {!isMobileViewport && (
+                            <button
+                              type="button"
+                              className="btn-secondary btn-xs"
+                              onClick={handleQuickDownloadReport}
+                            >
+                              下载战报
+                            </button>
+                          )}
+                        </>
+                      )}
+                      {effectiveVerbosity !== 'digest' && (
+                        <button
+                          type="button"
+                          className="btn-secondary btn-xs"
+                          onClick={() => setExpandAllTables((v) => !v)}
+                        >
+                          {expandAllTables ? '折叠表格' : '展开表格'}
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
-                {!isCollapsed && (
+
+                {activeTab === 'log' ? (
                   <BattleLogList
                     events={visibleEvents}
                     expandAllTables={expandAllTables}
@@ -1198,13 +1240,14 @@ export default function App() {
                     onLeave={handleFormulaLeave}
                     scrollRef={logScrollRef}
                   />
+                ) : (
+                  <div className="stage-recap-scroll">
+                    <MatchRecapPanel state={state} seed={seedInput} compact />
+                  </div>
                 )}
               </div>
             );
           })()}
-
-          {/* 战后复盘放在战报之后，避免完赛时把战报挤出视野 */}
-          {state.finished && !isMobileViewport && <MatchRecapPanel state={state} seed={seedInput} />}
         </section>
 
         <div className="arena-slot-b">
@@ -1212,6 +1255,11 @@ export default function App() {
             engine={engine}
             fighter={state.fighters.B}
             opponent={state.fighters.A}
+            selectedFighterId={fighterBId}
+            onSelectFighter={(nextId) => {
+              setFighterBId(nextId);
+              resetBattle(fighterAId, nextId, seedInput);
+            }}
             isWinner={state.winner === 'B'}
             isInGrappleControl={state.activeGrapple?.controller === 'B'}
             isGrappleVictim={state.activeGrapple?.controller === 'A'}
