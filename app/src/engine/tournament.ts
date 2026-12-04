@@ -108,6 +108,25 @@ export function shuffleWithSeed<T>(items: readonly T[], seed: string): T[] {
   return copy;
 }
 
+const CANONICAL_KAT_32_INDEX = new Map<string, number>(
+  CANONICAL_KAT_32_IDS.map((id, idx) => [id, idx]),
+);
+
+/**
+ * 在随机洗牌前将选手 ID 列表规范化为与输入顺序无关的固定全序：
+ * 原著 32 强保持 CANONICAL_KAT_32_IDS 原序（兼容全部历史 kat32 种子），其余角色按 ID 字典序排列。
+ */
+export function canonicalizeFighterIdsForShuffle(fighterIds: readonly string[]): string[] {
+  return [...fighterIds].sort((a, b) => {
+    const idxA = CANONICAL_KAT_32_INDEX.get(a);
+    const idxB = CANONICAL_KAT_32_INDEX.get(b);
+    if (idxA !== undefined && idxB !== undefined) return idxA - idxB;
+    if (idxA !== undefined) return -1;
+    if (idxB !== undefined) return 1;
+    return a < b ? -1 : a > b ? 1 : 0;
+  });
+}
+
 export function createTournamentBracket(
   fighterIds: readonly string[],
   size: TournamentSize,
@@ -118,7 +137,10 @@ export function createTournamentBracket(
     throw new Error(`需要恰好 ${size} 名选手才能创建淘汰赛，当前只有 ${fighterIds.length} 名`);
   }
 
-  const ordered = options.shuffle === false ? [...fighterIds] : shuffleWithSeed(fighterIds, seed);
+  const ordered =
+    options.shuffle === false
+      ? [...fighterIds]
+      : shuffleWithSeed(canonicalizeFighterIdsForShuffle(fighterIds), seed);
   const roundNames = getRoundNames(size);
   const rounds: TournamentMatch[][] = [];
 

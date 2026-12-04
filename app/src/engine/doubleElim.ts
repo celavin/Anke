@@ -1,5 +1,6 @@
 import { BattleEngine } from './combatEngine';
 import {
+  canonicalizeFighterIdsForShuffle,
   getMatchInitOptions,
   resolvePostMatchRecovery,
   shuffleWithSeed,
@@ -90,7 +91,10 @@ export function createDoubleElim8(
   if (fighterIds.length !== 8) {
     throw new Error(`8 人双败赛制需要恰好 8 名选手，当前只有 ${fighterIds.length} 名`);
   }
-  const ordered = options.shuffle === false ? [...fighterIds] : shuffleWithSeed(fighterIds, seed);
+  const ordered =
+    options.shuffle === false
+      ? [...fighterIds]
+      : shuffleWithSeed(canonicalizeFighterIdsForShuffle(fighterIds), seed);
 
   const list: DoubleElimMatch[] = [
     // Winners Bracket

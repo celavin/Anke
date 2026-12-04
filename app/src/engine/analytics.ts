@@ -1,5 +1,6 @@
 import { BattleEngine } from './combatEngine';
 import {
+  canonicalizeFighterIdsForShuffle,
   createTournamentBracket,
   shuffleWithSeed,
   simulateTournamentAll,
@@ -1240,6 +1241,7 @@ export function createMultiTournamentRunner(
     });
   }
 
+  const canonicalPoolIds = canonicalizeFighterIdsForShuffle(poolIds);
   let runIdx = 0;
   let totalMatches = 0;
 
@@ -1247,9 +1249,9 @@ export function createMultiTournamentRunner(
     const end = Math.min(safeRuns, runIdx + Math.max(1, batchSize));
     for (; runIdx < end; runIdx++) {
       const entrants =
-        poolIds.length > bracketSize
-          ? shuffleWithSeed(poolIds, `${baseSeed}-pool-${runIdx}`).slice(0, bracketSize)
-          : [...poolIds];
+        canonicalPoolIds.length > bracketSize
+          ? shuffleWithSeed(canonicalPoolIds, `${baseSeed}-pool-${runIdx}`).slice(0, bracketSize)
+          : [...canonicalPoolIds];
 
       for (const id of entrants) {
         const acc = accMap.get(id);

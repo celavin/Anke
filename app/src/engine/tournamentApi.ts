@@ -5,6 +5,7 @@ import { exportBattleReport } from './reportExport';
 import type { ReportFormat } from './reportExport';
 import {
   CANONICAL_KAT_32_IDS,
+  canonicalizeFighterIdsForShuffle,
   createTournamentBracket,
   getMatchInitOptions,
   shuffleWithSeed,
@@ -155,7 +156,10 @@ function buildInitialBracket(
   let selectedIds: string[];
   let shouldShuffleBracket = params.shuffle !== false;
   if (poolIds.length > size) {
-    selectedIds = shuffleWithSeed(poolIds, `${seed}-pool`).slice(0, size);
+    selectedIds = shuffleWithSeed(
+      canonicalizeFighterIdsForShuffle(poolIds),
+      `${seed}-pool`,
+    ).slice(0, size);
     shouldShuffleBracket = false; // already deterministically shuffled by seed-pool
   } else {
     selectedIds = poolIds;

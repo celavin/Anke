@@ -358,4 +358,82 @@ describe('Tournament engine & bracket simulation', () => {
     expect(freeHighInj.injuryCount).toBe(3);
     expect(freeHighInj.afterMaxHp).toBe(21);
   });
+
+  it('produces identical shuffled brackets regardless of include/exclude or UI selection order', () => {
+    // 1. CLI --include order invariance on exact-size kat32 pool
+    const katDrawA = drawTournamentStateless(
+      {
+        preset: 'kat32',
+        seed: 'order-inv-1',
+        exclude: ['adam', 'nezu'],
+        include: ['gojo', 'shen'],
+      },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    const katDrawB = drawTournamentStateless(
+      {
+        preset: 'kat32',
+        seed: 'order-inv-1',
+        exclude: ['nezu', 'adam'],
+        include: ['shen', 'gojo'],
+      },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect(katDrawA).toEqual(katDrawB);
+
+    // 2. Manual UI pool selection in arbitrary order matches CLI stateless draw with same seed
+    const customUiIds = [
+      'shen',
+      ...CANONICAL_KAT_32_IDS.filter((id) => id !== 'adam' && id !== 'nezu').reverse(),
+      'gojo',
+    ];
+    const uiBracket = createTournamentBracket(customUiIds, 32, 'order-inv-1', { shuffle: true });
+    const uiR1Pairs = uiBracket.rounds[0].map((m) => [
+      FIGHTER_MAP[m.fighterAId!].name,
+      FIGHTER_MAP[m.fighterBId!].name,
+    ]);
+    const cliR1Pairs = katDrawA.r1.map((m) => [m.a, m.b]);
+    expect(uiR1Pairs).toEqual(cliR1Pairs);
+
+    // 3. Oversized kengan pool draw is also invariant to --include order
+    const kenganDrawA = drawTournamentStateless(
+      {
+        preset: 'kengan',
+        seed: 'order-inv-2',
+        exclude: ['koga'],
+        include: ['gojo', 'sukuna', 'ryu'],
+      },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    const kenganDrawB = drawTournamentStateless(
+      {
+        preset: 'kengan',
+        seed: 'order-inv-2',
+        exclude: ['koga'],
+        include: ['ryu', 'gojo', 'sukuna'],
+      },
+      STARTER_FIGHTERS,
+      FIGHTER_MAP,
+    );
+    expect(kenganDrawA).toEqual(kenganDrawB);
+
+    // 4. Double elimination shuffle is also invariant to input order
+    const deIds = ['kuroki', 'ohma', 'kanoh', 'gaolang', 'jurota', 'rolon', 'fei', 'shen'];
+    const de1 = createDoubleElim8(deIds, 'de-order-inv');
+    const de2 = createDoubleElim8([...deIds].reverse(), 'de-order-inv');
+    expect(
+      ['WB-R1-M1', 'WB-R1-M2', 'WB-R1-M3', 'WB-R1-M4'].map((id) => [
+        de1.matches[id].fighterAId,
+        de1.matches[id].fighterBId,
+      ]),
+    ).toEqual(
+      ['WB-R1-M1', 'WB-R1-M2', 'WB-R1-M3', 'WB-R1-M4'].map((id) => [
+        de2.matches[id].fighterAId,
+        de2.matches[id].fighterBId,
+      ]),
+    );
+  });
 });
