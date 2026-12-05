@@ -505,4 +505,67 @@ describe('Base damage table, inline table displays & core mechanics', () => {
     expect(engine.state.activeGrapple?.totalDuration).toBe(4);
     expect(engine.state.activeGrapple?.unblockableThisTurn).toBeUndefined();
   });
+
+  it('applies dynamic fumble table multiplier only to the first hit of multi-hit custom slots', () => {
+    const multiHitAttacker = makeDummyFighter('A', {
+      hooks: {
+        onModifyDamageTable: (_ctx, _self, _opp, slots, role) => {
+          if (role !== 'attacker') return slots;
+          return slots.map((s) =>
+            s.index === 4
+              ? { ...s, kind: 'custom_skill', customId: 'combo_3', label: '三连击', modifiedBy: '测试' }
+              : s,
+          );
+        },
+        onCustomSlotTriggered: (ctx, self, opp, customId) => {
+          if (customId !== 'combo_3') return;
+          for (let i = 0; i < 3; i++) {
+            ctx.dealDamage({
+              attackerId: self.side,
+              defenderId: opp.side,
+              amount: 3,
+              source: 'strike_skill',
+              label: `三连击第${i + 1}击`,
+            });
+          }
+        },
+      },
+    });
+    const defender = makeDummyFighter('B', { maxHp: 50 });
+    const engine = new BattleEngine(multiHitAttacker, defender, 1);
+    const ctx = engine.getContext();
+    const rolls = [4];
+    ctx.rng.d = () => rolls.shift() ?? 1;
+
+    resolveFumbleTable(ctx, engine.state.fighters.B, engine.state.fighters.A);
+    // 第1击 3×2=6，第2/3击各 3×1=3，合计 12 伤
+    expect(engine.state.fighters.B.hp).toBe(50 - 12);
+  });
+
+  it('increments fumble multiplier by +1 on consecutive fumbles and always allows crit counter', () => {
+    const a = makeDummyFighter('A', { maxHp: 50 });
+    const b = makeDummyFighter('B', { maxHp: 50 });
+
+    // 连续大失败：10 -> 2 (×3) -> 10 -> 2 (×4) -> 4 (中伤害2 × 4 = 8)
+    const engine1 = new BattleEngine(a, b, 1);
+    const ctx1 = engine1.getContext();
+    const seq1 = [10, 2, 10, 2, 4];
+    ctx1.rng.d = () => seq1.shift() ?? 1;
+    resolveFumbleTable(ctx1, engine1.state.fighters.B, engine1.state.fighters.A);
+    expect(engine1.state.fighters.B.hp).toBe(50 - 8);
+    const multTableEv = [...engine1.state.events]
+      .reverse()
+      .find((e) => e.kind === 'fumble' && e.tableDisplay);
+    expect(multTableEv?.tableDisplay?.title).toContain('×4');
+
+    // 极端深度下投出大成功仍稳定反攻：depth=4 时 10 -> 1 (绝处逢生) -> 6 (大伤害3)
+    const engine2 = new BattleEngine(a, b, 2);
+    const ctx2 = engine2.getContext();
+    const seq2 = [10, 1, 6];
+    ctx2.rng.d = () => seq2.shift() ?? 1;
+    resolveFumbleTable(ctx2, engine2.state.fighters.B, engine2.state.fighters.A, 4);
+    expect(engine2.state.fighters.B.stats.crits).toBe(1);
+    expect(engine2.state.fighters.B.stats.counterAttacks).toBe(1);
+    expect(engine2.state.fighters.A.hp).toBe(50 - 3);
+  });
 });

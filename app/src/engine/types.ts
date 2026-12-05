@@ -639,4 +639,10 @@ export interface CombatContext {
   addNextTurnAtkMod: (fighter: FighterState, amount: number, source: string) => void;
   addTurnDamageMultiplier: (fighter: FighterState, factor: number, source: string) => void;
   clearTurnBonusAtk: (fighter: FighterState) => void;
+  withFumbleMultiplier: <T>(
+    attacker: FighterState,
+    defender: FighterState,
+    factor: number,
+    fn: () => T,
+  ) => T;
 }

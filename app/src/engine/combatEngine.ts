@@ -145,6 +145,7 @@ export class BattleEngine {
   private grappleTriggeredThisTurn = false;
   private grappleImmediateDepth = 0;
   private currentExecutingSkillId?: string;
+  private activeFumbleMultiplier?: { attackerSide: Side; defenderSide: Side; factor: number };
 
   constructor(
     fighterA: FighterDefinition,
@@ -227,6 +228,19 @@ export class BattleEngine {
       clearTurnBonusAtk: (fighter) => {
         fighter.turnBonusAtk = 0;
         fighter.turnBonusAtkItems = [];
+      },
+      withFumbleMultiplier: (attacker, defender, factor, fn) => {
+        const prev = this.activeFumbleMultiplier;
+        this.activeFumbleMultiplier = {
+          attackerSide: attacker.side,
+          defenderSide: defender.side,
+          factor,
+        };
+        try {
+          return fn();
+        } finally {
+          this.activeFumbleMultiplier = prev;
+        }
       },
     };
 
@@ -578,17 +592,33 @@ export class BattleEngine {
     }
 
     const isStrikeSource = req.source === 'normal_strike' || req.source === 'strike_skill';
+    const consumeFumbleMult =
+      this.activeFumbleMultiplier &&
+      req.attackerId === this.activeFumbleMultiplier.attackerSide &&
+      req.defenderId === this.activeFumbleMultiplier.defenderSide &&
+      req.source !== 'self' &&
+      req.source !== 'bleed';
+    const fumbleMult = consumeFumbleMult ? this.activeFumbleMultiplier!.factor : 1;
+    if (consumeFumbleMult) {
+      // 仅作用于大失败命中的第一击，后续连击、追击或联动被动不重复享受倍率
+      this.activeFumbleMultiplier = undefined;
+    }
+    const baseMultiplier = (isStrikeSource ? attacker.turnDamageMultiplier : 1) * fumbleMult;
+    const baseMultiplierItems: ModifierItem[] = [
+      ...(isStrikeSource ? attacker.turnDamageMultiplierItems : []),
+      ...(fumbleMult !== 1 ? [{ amount: fumbleMult, source: `大失败×${fumbleMult}` }] : []),
+    ];
     let currentPhase: 'attacker' | 'defender' = 'attacker';
     const modCtx: DamageModifyContext = {
       request: { ...req },
       flatBonus: 0,
       flatReduction: 0,
-      multiplier: isStrikeSource ? attacker.turnDamageMultiplier : 1,
+      multiplier: baseMultiplier,
       attackerBonusItems: [],
       attackerReductionItems: [],
       defenderBonusItems: [],
       defenderReductionItems: [],
-      multiplierItems: isStrikeSource ? [...attacker.turnDamageMultiplierItems] : [],
+      multiplierItems: baseMultiplierItems,
       addBonus: (amount, source) => {
         if (amount === 0) return;
         modCtx.flatBonus += amount;

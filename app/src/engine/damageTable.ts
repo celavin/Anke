@@ -78,123 +78,205 @@ export function buildEffectiveDamageTable(
   return { baseSlots, finalSlots };
 }
 
-const FUMBLE_SLOTS: RollTableSlot[] = [
-  { index: 1, label: '小伤害×2', kind: 'small' },
-  { index: 2, label: '小伤害×2', kind: 'small' },
-  { index: 3, label: '小伤害×2', kind: 'small' },
-  { index: 4, label: '中伤害×2', kind: 'medium' },
-  { index: 5, label: '中伤害×2', kind: 'medium' },
-  { index: 6, label: '大伤害×2', kind: 'large' },
-  { index: 7, label: '大伤害×2', kind: 'large' },
-  { index: 8, label: '特大伤害×2', kind: 'xlarge' },
-  { index: 9, label: '特大伤害×2+重伤', kind: 'xlarge' },
-  { index: 10, label: '大成功/大失败', kind: 'crit_or_fumble' },
-];
+export function buildFumbleDamageTable(
+  ctx: CombatContext,
+  attacker: FighterState,
+  victim: FighterState,
+  multiplier = 2,
+): DamageSlot[] {
+  const { finalSlots } = buildEffectiveDamageTable(ctx, attacker, victim);
+  return finalSlots.map((slot) => {
+    if (slot.index === 10) {
+      return { index: 10, kind: 'crit_or_fumble', label: '大成功/大失败' };
+    }
+    const severeSuffix = slot.index === 9 ? '+重伤' : '';
+    switch (slot.kind) {
+      case 'dodge':
+      case 'force_crit':
+        return {
+          index: slot.index,
+          kind: 'small',
+          label: `小伤害×${multiplier}${severeSuffix}`,
+          modifiedBy: slot.modifiedBy,
+        };
+      case 'force_fumble':
+      case 'crit_or_fumble':
+        return {
+          index: slot.index,
+          kind: 'xlarge',
+          label: `特大伤害×${multiplier}${severeSuffix}`,
+          modifiedBy: slot.modifiedBy,
+        };
+      case 'random_grapple':
+      case 'custom_grapple':
+        return {
+          ...slot,
+          label: `${slot.label}（免察觉）${severeSuffix}`,
+        };
+      case 'small':
+      case 'medium':
+      case 'large':
+      case 'xlarge':
+      case 'custom_skill':
+      default:
+        return {
+          ...slot,
+          label: `${slot.label}×${multiplier}${severeSuffix}`,
+        };
+    }
+  });
+}
 
 export function resolveFumbleTable(
   ctx: CombatContext,
   victim: FighterState,
   attacker: FighterState,
   depth = 0,
+  multiplier = 2,
 ): void {
   if (ctx.state.finished) return;
   const resolveFumbleTier = (baseTier: DamageTier): DamageTier =>
     attacker.turnForcedDamageTier ?? (attacker.flags.allHitsAsXlarge ? 'xlarge' : baseTier);
 
-  if (depth >= 5) {
+  if (multiplier >= 12) {
     const tier = resolveFumbleTier('large');
-    ctx.log('fumble', `${victim.def.name} 大失败连续判定达到上限，按${TIER_LABELS[tier]}×2结算`);
-    ctx.dealDamage({
-      attackerId: attacker.side,
-      defenderId: victim.side,
-      amount: TIER_BASE_DAMAGE[tier] * 2,
-      tier,
-      source: 'normal_strike',
-      label: `大失败（${TIER_LABELS[tier]}×2）`,
+    ctx.log(
+      'fumble',
+      `${victim.def.name} 连续大失败判定达到上限，按${TIER_LABELS[tier]}×${multiplier}结算`,
+    );
+    ctx.withFumbleMultiplier(attacker, victim, multiplier, () => {
+      ctx.dealDamage({
+        attackerId: attacker.side,
+        defenderId: victim.side,
+        amount: TIER_BASE_DAMAGE[tier],
+        tier,
+        source: 'normal_strike',
+        label: `大失败（${TIER_LABELS[tier]}×${multiplier}）`,
+      });
     });
     return;
   }
 
+  const fumbleSlots = buildFumbleDamageTable(ctx, attacker, victim, multiplier);
   const roll = ctx.rng.d(10);
-  const hitSlot = FUMBLE_SLOTS[roll - 1];
+  const hitSlot = fumbleSlots[roll - 1];
   const tableDisplay: RollTableDisplay = {
     tableType: 'fumble',
-    title: `${victim.def.name} 大失败表`,
+    title: `${victim.def.name} 大失败表${multiplier > 2 ? `（×${multiplier}）` : ''}`,
     diceLabel: '1d10',
     rawRoll: roll,
     finalRoll: roll,
     resultLabel: hitSlot.label,
-    slots: FUMBLE_SLOTS,
+    slots: fumbleSlots.map((s) => ({
+      index: s.index,
+      label: s.label,
+      kind: s.kind,
+      modifiedBy: s.modifiedBy,
+    })),
   };
   ctx.log('fumble', `${victim.def.name} 大失败表【1d10：${roll}】→ ${hitSlot.label}`, {
     tableDisplay,
   });
 
-  if (roll >= 1 && roll <= 3) {
-    const tier = resolveFumbleTier('small');
-    ctx.dealDamage({
-      attackerId: attacker.side,
-      defenderId: victim.side,
-      amount: TIER_BASE_DAMAGE[tier] * 2,
-      tier,
-      source: 'normal_strike',
-      label: `大失败（${TIER_LABELS[tier]}×2）`,
-    });
-  } else if (roll === 4 || roll === 5) {
-    const tier = resolveFumbleTier('medium');
-    ctx.dealDamage({
-      attackerId: attacker.side,
-      defenderId: victim.side,
-      amount: TIER_BASE_DAMAGE[tier] * 2,
-      tier,
-      source: 'normal_strike',
-      label: `大失败（${TIER_LABELS[tier]}×2）`,
-    });
-  } else if (roll === 6 || roll === 7) {
-    const tier = resolveFumbleTier('large');
-    ctx.dealDamage({
-      attackerId: attacker.side,
-      defenderId: victim.side,
-      amount: TIER_BASE_DAMAGE[tier] * 2,
-      tier,
-      source: 'normal_strike',
-      label: `大失败（${TIER_LABELS[tier]}×2）`,
-    });
-  } else if (roll === 8) {
-    const tier = resolveFumbleTier('xlarge');
-    ctx.dealDamage({
-      attackerId: attacker.side,
-      defenderId: victim.side,
-      amount: TIER_BASE_DAMAGE[tier] * 2,
-      tier,
-      source: 'normal_strike',
-      label: `大失败（${TIER_LABELS[tier]}×2）`,
-    });
-  } else if (roll === 9) {
-    const tier = resolveFumbleTier('xlarge');
-    ctx.dealDamage({
-      attackerId: attacker.side,
-      defenderId: victim.side,
-      amount: TIER_BASE_DAMAGE[tier] * 2,
-      tier,
-      source: 'normal_strike',
-      label: `大失败（${TIER_LABELS[tier]}×2+重伤）`,
-    });
-    if (!ctx.state.finished) {
-      ctx.applySevereInjury(victim);
-    }
-  } else {
+  if (roll === 10) {
     const subRoll = ctx.rng.d(2);
     ctx.log('fumble', `大失败表命中 10 号位，再判定【1d2：${subRoll}】`);
-    if (subRoll === 1) {
-      ctx.log('crit', `${victim.def.name} 绝处逢生，转为反击大成功！`);
+    if (subRoll === 1 || victim.flags.fumbleBecomesCrit) {
+      victim.stats.crits += 1;
+      const note = subRoll !== 1 ? '（大失败视为大成功）' : '';
+      ctx.log('crit', `${victim.def.name} 绝处逢生${note}，转为反击大成功！`);
       ctx.resolveStrikeAttack(victim, attacker, {
         isCounter: true,
-        recursionDepth: depth + 1,
+        recursionDepth: Math.min(depth + 1, 4),
       });
     } else {
-      resolveFumbleTable(ctx, victim, attacker, depth + 1);
+      victim.stats.fumbles += 1;
+      const nextMult = multiplier + 1;
+      ctx.log('fumble', `${victim.def.name} 连续大失败！伤害倍率提升至 ×${nextMult}！`);
+      resolveFumbleTable(ctx, victim, attacker, depth, nextMult);
     }
+    return;
+  }
+
+  const isNine = roll === 9;
+  ctx.withFumbleMultiplier(attacker, victim, multiplier, () => {
+    switch (hitSlot.kind) {
+      case 'small':
+      case 'medium':
+      case 'large':
+      case 'xlarge': {
+        const tier = resolveFumbleTier(hitSlot.kind);
+        ctx.dealDamage({
+          attackerId: attacker.side,
+          defenderId: victim.side,
+          amount: TIER_BASE_DAMAGE[tier],
+          tier,
+          source: 'normal_strike',
+          label: `大失败（${TIER_LABELS[tier]}×${multiplier}${isNine ? '+重伤' : ''}）`,
+        });
+        break;
+      }
+      case 'random_grapple':
+      case 'custom_grapple': {
+        if (ctx.state.activeGrapple) {
+          const tier = resolveFumbleTier('large');
+          ctx.dealDamage({
+            attackerId: attacker.side,
+            defenderId: victim.side,
+            amount: TIER_BASE_DAMAGE[tier],
+            tier,
+            source: 'normal_strike',
+            label: `大失败（组技转打击·${TIER_LABELS[tier]}×${multiplier}${isNine ? '+重伤' : ''}）`,
+          });
+          break;
+        }
+        const customFn =
+          hitSlot.customId && attacker.def.customGrapples?.[hitSlot.customId];
+        const spec = customFn
+          ? customFn(ctx, attacker, victim)
+          : attacker.def.defaultGrapple?.(ctx, attacker, victim);
+        if (spec) {
+          attacker.flags.nextGrappleUnblockable = false;
+          ctx.startGrapple(attacker, victim, spec, { unblockableThisTurn: true });
+        } else {
+          const tier = resolveFumbleTier('large');
+          ctx.dealDamage({
+            attackerId: attacker.side,
+            defenderId: victim.side,
+            amount: TIER_BASE_DAMAGE[tier],
+            tier,
+            source: 'normal_strike',
+            label: `大失败（${TIER_LABELS[tier]}×${multiplier}${isNine ? '+重伤' : ''}）`,
+          });
+        }
+        break;
+      }
+      case 'custom_skill': {
+        attacker.def.hooks?.onCustomSlotTriggered?.(
+          ctx,
+          attacker,
+          victim,
+          hitSlot.customId ?? hitSlot.label,
+        );
+        break;
+      }
+      default: {
+        const tier = resolveFumbleTier('small');
+        ctx.dealDamage({
+          attackerId: attacker.side,
+          defenderId: victim.side,
+          amount: TIER_BASE_DAMAGE[tier],
+          tier,
+          source: 'normal_strike',
+          label: `大失败（${TIER_LABELS[tier]}×${multiplier}${isNine ? '+重伤' : ''}）`,
+        });
+        break;
+      }
+    }
+  });
+
+  if (isNine && !ctx.state.finished) {
+    ctx.applySevereInjury(victim);
   }
 }
 
