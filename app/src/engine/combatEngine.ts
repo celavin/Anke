@@ -198,6 +198,7 @@ export class BattleEngine {
   private currentExecutingSkillId?: string;
   private skillExecStack: SkillExecutionFrame[] = [];
   private currentDamageIsSelf = false;
+  private lastDamageSource?: { label: string; skillId?: string; attackerSide: Side; defenderSide: Side };
   private firstCastDefender?: FighterState;
   private activeFumbleMultiplier?: { attackerSide: Side; defenderSide: Side; factor: number };
 
@@ -321,10 +322,29 @@ export class BattleEngine {
   }
 
   private log(kind: BattleEventKind, text: string, extra?: Partial<BattleEvent>): void {
+    const a = this.state.fighters.A;
+    const b = this.state.fighters.B;
     const entry: BattleEvent = {
       turn: this.state.turn,
       kind,
       text,
+      stateAfter: {
+        turn: this.state.turn,
+        hpA: a.hp,
+        hpB: b.hp,
+        maxHpA: a.maxHp,
+        maxHpB: b.maxHp,
+        armorA: a.armor,
+        armorB: b.armor,
+        atkA: a.baseAtk + a.turnBonusAtk,
+        atkB: b.baseAtk + b.turnBonusAtk,
+        stunA: a.stunned || undefined,
+        stunB: b.stunned || undefined,
+        bleedA: a.bleedTurns > 0 ? a.bleedTurns : undefined,
+        bleedB: b.bleedTurns > 0 ? b.bleedTurns : undefined,
+        grappleLabel: this.state.activeGrapple?.spec.name,
+        grappleController: this.state.activeGrapple?.controller,
+      },
       ...extra,
     };
     this.currentTurnEvents.push(entry);
@@ -524,7 +544,9 @@ export class BattleEngine {
     if (firstBonus) extras.push({ amount: firstBonus, source: '初见技能' });
     const effPerc = bd.total + seenBonus + extraPercBonus + firstBonus;
     let check = this.rng.rollPerception(effPerc);
+    let perceptionRerolled = false;
     if (defender.flags.rerollFailedPerception && check.dieSides > 0) {
+      perceptionRerolled = true;
       const check2 = this.rng.rollPerception(effPerc);
       const chosen = check2.total > check.total ? check2 : check;
       this.log(
@@ -556,6 +578,22 @@ export class BattleEngine {
       }
     }
 
+    const perceptionMeta = {
+      defenderSide: defender.side,
+      casterSide: caster.side,
+      skillId: skill.id,
+      skillName: skill.name,
+      base: bd.base,
+      effectiveBase: effPerc,
+      dieSides: check.dieSides,
+      roll: check.roll,
+      total: check.total,
+      threshold,
+      failIf,
+      perceived,
+      rerolled: perceptionRerolled || undefined,
+    };
+
     if (perceived) {
       caster.stats.skillsPerceivedByOpponent += 1;
       defender.stats.skillsPerceivedAsDefender += 1;
@@ -574,7 +612,7 @@ export class BattleEngine {
       this.log(
         'skill',
         `${defender.def.name} 察觉判定【${formula.plainText}】${extraNote}，识破了【${skill.name}】！`,
-        { segments: segs },
+        { segments: segs, perceptionMeta },
       );
       defender.def.hooks?.onSkillPerceived?.(
         this.ctx,
@@ -592,7 +630,7 @@ export class BattleEngine {
       this.log(
         'skill',
         `${defender.def.name} 察觉判定【${formula.plainText}】，未能躲开【${skill.name}】`,
-        { segments: segs },
+        { segments: segs, perceptionMeta },
       );
     }
 
@@ -604,14 +642,27 @@ export class BattleEngine {
     this.state.finished = true;
     this.state.winner = winner;
     this.state.winReason = reason;
+    const loserSide: Side = winner === 'A' ? 'B' : 'A';
+    const resolvedCause: DefeatCause = defeatCause ?? 'opponent_ko';
     if (this.collectTelemetry) {
-      const loserSide: Side = winner === 'A' ? 'B' : 'A';
       const loser = this.state.fighters[loserSide];
       if (loser.stats.defeatCause === 'none') {
-        loser.stats.defeatCause = defeatCause ?? 'opponent_ko';
+        loser.stats.defeatCause = resolvedCause;
       }
     }
-    this.log('ko', `胜者：${this.state.fighters[winner].def.name}！（${reason}）`);
+    const src =
+      this.lastDamageSource && this.lastDamageSource.defenderSide === loserSide
+        ? this.lastDamageSource
+        : undefined;
+    this.log('ko', `胜者：${this.state.fighters[winner].def.name}！（${reason}）`, {
+      koMeta: {
+        winner,
+        loserSide,
+        defeatCause: resolvedCause,
+        sourceLabel: src?.label,
+        sourceSkillId: src?.skillId,
+      },
+    });
   }
 
   private checkLethal(victim: FighterState): boolean {
@@ -628,6 +679,10 @@ export class BattleEngine {
         for (let i = this.currentTurnEvents.length - 1; i >= evLenBefore; i--) {
           if (this.currentTurnEvents[i].kind !== 'info') {
             this.currentTurnEvents[i].highlight = 'clutch';
+            this.currentTurnEvents[i].lethalSaveMeta = {
+              side: victim.side,
+              hpAfter: victim.hp,
+            };
             break;
           }
         }
@@ -1062,12 +1117,46 @@ export class BattleEngine {
     const trueNote = modCtx.request.isTrueDamage ? '[真伤]' : '';
     const prefix = `${attacker.def.name} 的 ${modCtx.request.label}${trueNote} 对 ${defender.def.name} 造成 `;
     const suffix = ` 点伤害（HP: ${hpBefore} → ${defender.hp}）`;
+    const resolvedSkillId =
+      modCtx.request.skillId ??
+      (modCtx.request.source === 'strike_skill' || modCtx.request.source === 'throw_skill'
+        ? this.currentExecutingSkillId
+        : undefined);
+    this.lastDamageSource = {
+      label: modCtx.request.label,
+      skillId: resolvedSkillId,
+      attackerSide: attacker.side,
+      defenderSide: defender.side,
+    };
     this.log('damage', `${prefix}${formula.plainText}${suffix}`, {
       segments: [
         { type: 'text', text: prefix },
         { type: 'formula', formula },
         { type: 'text', text: suffix },
       ],
+      damageMeta: {
+        attackerSide: attacker.side,
+        defenderSide: defender.side,
+        source: modCtx.request.source,
+        label: modCtx.request.label,
+        skillId: resolvedSkillId,
+        rawAmount,
+        finalHpLoss,
+        effectiveHpLoss,
+        absorbed,
+        hpBefore,
+        hpAfter: defender.hp,
+        isTrueDamage: modCtx.request.isTrueDamage,
+      },
+      dodgeMeta:
+        modCtx.request.source === 'normal_strike'
+          ? {
+              attackerSide: attacker.side,
+              defenderSide: defender.side,
+              evadable: !modCtx.request.unavoidable,
+              dodged: false,
+            }
+          : undefined,
     });
 
     if (modCtx.request.source !== 'self') {
@@ -1454,7 +1543,14 @@ export class BattleEngine {
           });
         } else {
           defender.stats.dodges += 1;
-          this.log('dodge', `${defender.def.name} 回避了 ${attacker.def.name} 的攻击！`);
+          this.log('dodge', `${defender.def.name} 回避了 ${attacker.def.name} 的攻击！`, {
+            dodgeMeta: {
+              attackerSide: attacker.side,
+              defenderSide: defender.side,
+              evadable: true,
+              dodged: true,
+            },
+          });
           attacker.def.hooks?.onBeforeDodgeResolve?.(this.ctx, attacker, defender);
           if (!this.state.finished) {
             attacker.def.hooks?.onDodge?.(this.ctx, attacker, defender, 'attacker');
@@ -2168,15 +2264,21 @@ export class BattleEngine {
       }
 
       // Both reactions see the opponent's original die, independent of side and roll floors.
+      const preModTotalA = totalA;
+      const preModTotalB = totalB;
+      let rerolledA = false;
+      let rerolledB = false;
       const revisedA = a.def.hooks?.onClashDice?.(this.ctx, a, rollA, rawB);
       const revisedB = b.def.hooks?.onClashDice?.(this.ctx, b, rollB, rawA);
       if (revisedA !== undefined) {
         a.stats.clashRerolls++;
+        rerolledA = true;
         rollA = revisedA;
         totalA = atkA + rollA;
       }
       if (revisedB !== undefined) {
         b.stats.clashRerolls++;
+        rerolledB = true;
         rollB = revisedB;
         totalB = atkB + rollB;
       }
@@ -2184,6 +2286,7 @@ export class BattleEngine {
         const nextRollA = a.def.hooks.onRerollClash(this.ctx, a, b, totalA, totalB, rollA);
         if (nextRollA !== undefined) {
           a.stats.clashRerolls += 1;
+          rerolledA = true;
           rollA = nextRollA;
           totalA = atkA + rollA;
         }
@@ -2191,6 +2294,7 @@ export class BattleEngine {
         const nextRollB = b.def.hooks.onRerollClash(this.ctx, b, a, totalB, totalA, rollB);
         if (nextRollB !== undefined) {
           b.stats.clashRerolls += 1;
+          rerolledB = true;
           rollB = nextRollB;
           totalB = atkB + rollB;
         }
@@ -2222,6 +2326,9 @@ export class BattleEngine {
       const fB = buildSumFormula(bdB.base, bdB.baseSource, clashExtrasB, { roll: rollB, label: dieLabelB }, 'ATK拼点总值');
       this.state.lastClashDiff = Math.abs(totalA - totalB);
       const winnerSide: Side = totalA > totalB ? 'A' : 'B';
+      const flippedByMod =
+        (winnerSide === 'A' && preModTotalA < preModTotalB) ||
+        (winnerSide === 'B' && preModTotalB < preModTotalA);
       const clash: ClashDisplay = {
         winner: winnerSide,
         sideA: { atk: atkA, roll: rollA, total: totalA, formula: fA },
@@ -2232,6 +2339,17 @@ export class BattleEngine {
         `ATK 拼点：${a.def.name}【${fA.plainText}】VS ${b.def.name}【${fB.plainText}】→ ${this.state.fighters[winnerSide].def.name} 获胜`,
         {
           clash,
+          clashMeta: {
+            preModTotalA,
+            preModTotalB,
+            postModTotalA: totalA,
+            postModTotalB: totalB,
+            flippedByMod,
+            dieLabelA,
+            dieLabelB,
+            rerolledA: rerolledA || undefined,
+            rerolledB: rerolledB || undefined,
+          },
           segments: [
             { type: 'text', text: `ATK 拼点：${a.def.name}【` },
             { type: 'formula', formula: fA },

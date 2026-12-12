@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { exportBattleReport, summarizeBattle } from '../engine';
+import { exportBattleHtmlReport, exportBattleReport, summarizeBattle } from '../engine';
 import type { BattleHighlight, MatchRecap, ReportFormat, SideRecap } from '../engine';
 import type { BattleState, LimbPart } from '../engine/types';
 import { STYLE_LABELS, copyTextToClipboard, downloadTextFile } from './BattleShared';
@@ -17,6 +17,13 @@ const HIGHLIGHT_BADGES: Record<string, string> = {
   limb_break: '肢体破坏',
   ko: '终结',
   clutch: '关键转折',
+  comeback_clash: '极限反超',
+  one_hp_survive: '绝境生还',
+  dodge_streak: '连续回避',
+  max_turn_damage: '单T爆发',
+  first_transform: '首次解禁',
+  finisher: '决胜技',
+  low_prob: '低概率',
 };
 
 const LIMB_SHORT_LABELS: Record<LimbPart, string> = {
@@ -411,10 +418,14 @@ export function MatchRecapPanel({
   state,
   seed,
   compact = false,
+  onJumpToHighlight,
+  onOpenReader,
 }: {
   state: BattleState;
   seed: string | number;
   compact?: boolean;
+  onJumpToHighlight?: (highlight: BattleHighlight) => void;
+  onOpenReader?: () => void;
 }) {
   const [format, setFormat] = useState<ReportFormat>('anke');
   const [copied, setCopied] = useState(false);
@@ -438,6 +449,12 @@ export function MatchRecapPanel({
     const ext = format === 'markdown' ? 'md' : format === 'json' ? 'json' : 'txt';
     const filename = `${recap.sideA.name}_VS_${recap.sideB.name}_${seed}.${ext}`;
     downloadTextFile(filename, content);
+  };
+
+  const handleDownloadHtml = () => {
+    const html = exportBattleHtmlReport(state, seed, { collapseEnding: true });
+    const filename = `${recap.sideA.name}_VS_${recap.sideB.name}_${seed}.html`;
+    downloadTextFile(filename, html);
   };
 
   return (
@@ -467,6 +484,11 @@ export function MatchRecapPanel({
         </div>
 
         <div className="export-bar">
+          {onOpenReader && (
+            <button type="button" className="btn-secondary btn-xs" onClick={onOpenReader}>
+              阅读模式
+            </button>
+          )}
           <select
             className="compact-select"
             value={format}
@@ -483,6 +505,14 @@ export function MatchRecapPanel({
           <button type="button" className="btn-secondary btn-xs" onClick={handleDownload}>
             下载战报
           </button>
+          <button
+            type="button"
+            className="btn-accent btn-xs"
+            onClick={handleDownloadHtml}
+            title="导出单文件离线 HTML 战报（默认折叠结局）"
+          >
+            离线 HTML
+          </button>
         </div>
       </div>
 
@@ -495,13 +525,51 @@ export function MatchRecapPanel({
 
       {recap.highlights.length > 0 && (
         <details className="recap-highlights" open={!compact}>
-          <summary>名场面集锦（{recap.highlights.length}）</summary>
+          <summary>
+            名场面集锦（{recap.highlights.length}）
+            {onJumpToHighlight && <span className="recap-expand-hint">点击回到现场</span>}
+          </summary>
           <ul className="highlight-list">
             {recap.highlights.map((h, idx) => (
-              <li key={`${h.turn}-${h.kind}-${idx}`} className={`hl-item hl-${h.kind}`}>
-                <span className="hl-turn">T{h.turn}</span>
-                <span className="hl-tag">{HIGHLIGHT_BADGES[h.kind] ?? h.kind}</span>
-                <span className="hl-text">{h.text}</span>
+              <li
+                key={`${h.turn}-${h.kind}-${h.eventIndex ?? idx}`}
+                className={`hl-item hl-${h.kind} ${onJumpToHighlight ? 'is-clickable' : ''}`}
+              >
+                {onJumpToHighlight ? (
+                  <button
+                    type="button"
+                    className="hl-jump-btn"
+                    onClick={() => onJumpToHighlight(h)}
+                    title={
+                      h.eventIndex !== undefined
+                        ? `跳转到 T${h.turn} 原始事件 #${h.eventIndex}`
+                        : `跳转到 T${h.turn}`
+                    }
+                  >
+                    <span className="hl-turn">T{h.turn}</span>
+                    <span className="hl-tag">{HIGHLIGHT_BADGES[h.kind] ?? h.kind}</span>
+                    <span className="hl-text">
+                      {h.text}
+                      {h.probability ? (
+                        <small className="hl-prob-note">（{h.probability.basis}）</small>
+                      ) : null}
+                    </span>
+                    <span className="hl-goto-arrow" aria-hidden="true">
+                      定位 ↗
+                    </span>
+                  </button>
+                ) : (
+                  <>
+                    <span className="hl-turn">T{h.turn}</span>
+                    <span className="hl-tag">{HIGHLIGHT_BADGES[h.kind] ?? h.kind}</span>
+                    <span className="hl-text">
+                      {h.text}
+                      {h.probability ? (
+                        <small className="hl-prob-note">（{h.probability.basis}）</small>
+                      ) : null}
+                    </span>
+                  </>
+                )}
               </li>
             ))}
           </ul>

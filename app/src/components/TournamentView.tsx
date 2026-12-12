@@ -1,14 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   BattleEngine,
   CANONICAL_KAT_32_IDS,
+  buildPreMatchBrief,
   createDoubleElim8,
+  createDrawRevealState,
   createTournamentBracket,
+  createTournamentInstanceId,
+  createTournamentWatchState,
   exportTournamentReport,
   getCurrentActiveRoundIndex,
+  getDoubleElimUnrevealedPrereqs,
   getMatchInitOptions,
+  getNextUnrevealedDoubleElimMatch,
+  getNextUnrevealedSingleElimMatch,
   getReadyDoubleElimMatchIds,
+  getSingleElimUnrevealedPrereqs,
+  markMatchRevealed,
+  markMatchesRevealed,
+  maskDoubleElimBracket,
+  maskSingleElimBracket,
   resolveTournamentMatchSeed,
+  revealAllDrawSlots,
+  revealNextDrawSlot,
+  revealNextDrawZone,
   shuffleWithSeed,
   simulateDoubleElimAll,
   simulateDoubleElimMatch,
@@ -18,15 +33,21 @@ import {
   simulateTournamentRound,
 } from '../engine';
 import type {
+  BattleHighlight,
   BattleInitOptions,
-  DoubleElimMatch,
   DoubleElimState,
+  DrawRevealState,
+  MaskedDoubleElimMatch,
+  MaskedTournamentMatch,
+  PreMatchBrief,
   ReportFormat,
   TournamentMatch,
   TournamentSize,
   TournamentState,
+  TournamentWatchState,
 } from '../engine';
 import { FIGHTER_MAP, STARTER_FIGHTERS } from '../fighters';
+import { BattleReaderModal } from './BattleReaderModal';
 import { BattleLogList, STYLE_LABELS, copyTextToClipboard, downloadTextFile } from './BattleShared';
 import { MatchRecapPanel } from './MatchRecapPanel';
 
@@ -36,6 +57,7 @@ type CustomModeOption = 'single-4' | 'single-8' | 'single-16' | 'double-8';
 export interface ActiveTournamentMatch {
   sourceMode: 'kat32' | 'custom';
   tournamentLabel: string;
+  tournamentInstanceId?: string;
   matchId: string;
   fighterAId: string;
   fighterBId: string;
@@ -79,6 +101,9 @@ function MatchDetailModal({
   ) => void;
 }) {
   const [expandAllTables, setExpandAllTables] = useState(false);
+  const [highlightedEventIndex, setHighlightedEventIndex] = useState<number | null>(null);
+  const [readerOpen, setReaderOpen] = useState(false);
+  const logRef = useRef<HTMLDivElement>(null);
 
   const fA = match.fighterAId ? FIGHTER_MAP[match.fighterAId] : undefined;
   const fB = match.fighterBId ? FIGHTER_MAP[match.fighterBId] : undefined;
@@ -110,6 +135,13 @@ function MatchDetailModal({
             </span>
           </div>
           <div className="modal-actions">
+            <button
+              type="button"
+              className="btn-secondary btn-xs"
+              onClick={() => setReaderOpen(true)}
+            >
+              阅读模式
+            </button>
             <button
               type="button"
               className="btn-secondary btn-xs"
@@ -155,15 +187,165 @@ function MatchDetailModal({
         </div>
 
         <div className="modal-body">
-          <MatchRecapPanel state={battleState} seed={match.seed} compact />
+          <MatchRecapPanel
+            state={battleState}
+            seed={match.seed}
+            compact
+            onOpenReader={() => setReaderOpen(true)}
+            onJumpToHighlight={(h: BattleHighlight) => {
+              if (h.eventIndex !== undefined) {
+                setHighlightedEventIndex(h.eventIndex);
+                window.requestAnimationFrame(() => {
+                  const target = logRef.current?.querySelector<HTMLElement>(
+                    `[data-event-index="${h.eventIndex}"]`,
+                  );
+                  target?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                });
+              } else {
+                window.requestAnimationFrame(() => {
+                  const target = logRef.current?.querySelector<HTMLElement>(`[data-turn="${h.turn}"]`);
+                  target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+              }
+            }}
+          />
 
           <BattleLogList
             events={battleState.events}
             expandAllTables={expandAllTables}
             onHover={onHover}
             onLeave={onLeave}
+            scrollRef={logRef}
+            highlightedEventIndex={highlightedEventIndex}
             className="log-scroll modal-log-scroll"
           />
+        </div>
+        {readerOpen && (
+          <BattleReaderModal
+            state={battleState}
+            seed={match.seed}
+            initialHighlightEventIndex={highlightedEventIndex}
+            onClose={() => setReaderOpen(false)}
+            onHover={onHover}
+            onLeave={onLeave}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PreMatchBriefModal({
+  brief,
+  onClose,
+  onPlayInArena,
+  onRevealOrSim,
+  isHiddenFinished,
+}: {
+  brief: PreMatchBrief;
+  onClose: () => void;
+  onPlayInArena: () => void;
+  onRevealOrSim: () => void;
+  isHiddenFinished: boolean;
+}) {
+  const { fighterA: fA, fighterB: fB } = brief;
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-dialog pre-match-modal" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div>
+            <h3>
+              赛前前瞻 · {brief.matchId}：{fA.name} VS {fB.name}
+            </h3>
+            <span className="modal-subtitle">
+              {STYLE_LABELS[fA.style]} VS {STYLE_LABELS[fB.style]}
+            </span>
+          </div>
+          <button type="button" className="btn-secondary btn-xs" onClick={onClose}>
+            关闭
+          </button>
+        </div>
+
+        <div className="modal-body pre-match-body">
+          <div className="pre-match-compare">
+            <div className="pre-match-side">
+              <h4>
+                {fA.name}
+                {fA.title ? <small>「{fA.title}」</small> : null}
+              </h4>
+              <div className="pre-match-stats">
+                <span>
+                  入场 HP：{brief.entryHpA}/{brief.entryMaxHpA}
+                  {brief.entryInjuriesA > 0 ? `（伤 ${brief.entryInjuriesA}）` : ''}
+                </span>
+                <span>ATK：{fA.baseAtk}</span>
+                <span>察觉：{fA.basePerception}</span>
+                <span>组技：{fA.baseGrapple}</span>
+              </div>
+              {brief.pathA.length > 0 && (
+                <div className="pre-match-path">
+                  <strong>已公开晋级路线：</strong>
+                  <span>{brief.pathA.join(' → ')}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="pre-match-side">
+              <h4>
+                {fB.name}
+                {fB.title ? <small>「{fB.title}」</small> : null}
+              </h4>
+              <div className="pre-match-stats">
+                <span>
+                  入场 HP：{brief.entryHpB}/{brief.entryMaxHpB}
+                  {brief.entryInjuriesB > 0 ? `（伤 ${brief.entryInjuriesB}）` : ''}
+                </span>
+                <span>ATK：{fB.baseAtk}</span>
+                <span>察觉：{fB.basePerception}</span>
+                <span>组技：{fB.baseGrapple}</span>
+              </div>
+              {brief.pathB.length > 0 && (
+                <div className="pre-match-path">
+                  <strong>已公开晋级路线：</strong>
+                  <span>{brief.pathB.join(' → ')}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {brief.facts.length > 0 && (
+            <div className="pre-match-facts">
+              <strong>赛前看点：</strong>
+              <ul>
+                {brief.facts.map((fact) => (
+                  <li key={fact}>{fact}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="pre-match-actions">
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={() => {
+                onPlayInArena();
+                onClose();
+              }}
+            >
+              前往擂台观看本场
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                onRevealOrSim();
+                onClose();
+              }}
+            >
+              {isHiddenFinished ? '直接揭晓本场结果' : '立即模拟结果'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -239,14 +421,20 @@ function BracketMatchCard({
   onPlayInArena,
   onSimMatch,
   onShowDetail,
+  onShowPreMatch,
+  onCheckPrereqs,
+  watchEnabled,
   onHover,
   onLeave,
 }: {
-  match: TournamentMatch;
+  match: MaskedTournamentMatch;
   battleDamage: boolean;
   onPlayInArena: (roundIndex: number, matchIndex: number) => void;
   onSimMatch: (roundIndex: number, matchIndex: number) => void;
   onShowDetail: (matchId: string) => void;
+  onShowPreMatch?: (matchId: string) => void;
+  onCheckPrereqs?: (matchId: string) => void;
+  watchEnabled?: boolean;
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
 }) {
@@ -263,8 +451,10 @@ function BracketMatchCard({
           {match.status === 'finished'
             ? `T${match.turns}`
             : match.status === 'ready'
-              ? '待战'
-              : '待晋级'}
+              ? match.isHiddenFinished
+                ? '待观战'
+                : '待战'
+              : '待揭晓'}
         </span>
       </div>
 
@@ -275,7 +465,7 @@ function BracketMatchCard({
               {fA.name}
             </span>
           ) : (
-            <span className="slot-tbd">待上轮决出</span>
+            <span className="slot-tbd">{match.slotAPlaceholder ?? '待上轮决出'}</span>
           )}
         </div>
         {renderSlotHpBadge({
@@ -299,7 +489,7 @@ function BracketMatchCard({
               {fB.name}
             </span>
           ) : (
-            <span className="slot-tbd">待上轮决出</span>
+            <span className="slot-tbd">{match.slotBPlaceholder ?? '待上轮决出'}</span>
           )}
         </div>
         {renderSlotHpBadge({
@@ -316,28 +506,38 @@ function BracketMatchCard({
         })}
       </div>
 
-      {(match.status === 'ready' || match.status === 'finished') && (
+      {(match.status === 'ready' || match.status === 'finished' || (watchEnabled && match.status === 'pending' && match.roundIndex > 0)) && (
         <div className="match-footer">
           {match.status === 'ready' ? (
             <>
+              {onShowPreMatch && (
+                <button
+                  type="button"
+                  className="btn-ghost btn-xs match-btn"
+                  onClick={() => onShowPreMatch(match.id)}
+                  title="查看双方赛前属性、伤势与已公开晋级路线"
+                >
+                  前瞻
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-primary btn-xs match-btn"
                 onClick={() => onPlayInArena(match.roundIndex, match.matchIndex)}
-                title="前往自由对决界面逐步模拟本场（提前不剧透结果）"
+                title="前往自由对决界面逐步观看本场（提前不剧透结果）"
               >
-                模拟本场
+                {match.isHiddenFinished ? '观战' : '模拟本场'}
               </button>
               <button
                 type="button"
                 className="btn-secondary btn-xs match-btn match-btn-result"
                 onClick={() => onSimMatch(match.roundIndex, match.matchIndex)}
-                title="立即模拟本场并显示结果"
+                title={match.isHiddenFinished ? '直接揭晓本场结果' : '立即模拟本场并显示结果'}
               >
-                模拟结果
+                {match.isHiddenFinished ? '揭晓' : '模拟结果'}
               </button>
             </>
-          ) : (
+          ) : match.status === 'finished' ? (
             <button
               type="button"
               className="btn-secondary btn-xs match-btn"
@@ -346,6 +546,16 @@ function BracketMatchCard({
             >
               查看详情
             </button>
+          ) : (
+            onCheckPrereqs && (
+              <button
+                type="button"
+                className="btn-ghost btn-xs match-btn"
+                onClick={() => onCheckPrereqs(match.id)}
+              >
+                查看前置场次
+              </button>
+            )
           )}
         </div>
       )}
@@ -359,14 +569,20 @@ function DoubleElimMatchCard({
   onPlayInArena,
   onSimMatch,
   onShowDetail,
+  onShowPreMatch,
+  onCheckPrereqs,
+  watchEnabled,
   onHover,
   onLeave,
 }: {
-  match: DoubleElimMatch;
+  match: MaskedDoubleElimMatch;
   battleDamage: boolean;
   onPlayInArena: (matchId: string) => void;
   onSimMatch: (matchId: string) => void;
   onShowDetail: (matchId: string) => void;
+  onShowPreMatch?: (matchId: string) => void;
+  onCheckPrereqs?: (matchId: string) => void;
+  watchEnabled?: boolean;
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
 }) {
@@ -385,8 +601,10 @@ function DoubleElimMatchCard({
             : match.status === 'finished'
               ? `T${match.turns}`
               : match.status === 'ready'
-                ? '待战'
-                : '待晋级'}
+                ? match.isHiddenFinished
+                  ? '待观战'
+                  : '待战'
+                : '待揭晓'}
         </span>
       </div>
 
@@ -395,7 +613,7 @@ function DoubleElimMatchCard({
           {fA ? (
             <span className="slot-name" title={fA.name}>{fA.name}</span>
           ) : (
-            <span className="slot-tbd">{match.slotAHint ?? '待定'}</span>
+            <span className="slot-tbd">{match.slotAPlaceholder ?? match.slotAHint ?? '待定'}</span>
           )}
         </div>
         {renderSlotHpBadge({
@@ -419,7 +637,7 @@ function DoubleElimMatchCard({
           {fB ? (
             <span className="slot-name" title={fB.name}>{fB.name}</span>
           ) : (
-            <span className="slot-tbd">{match.slotBHint ?? '待定'}</span>
+            <span className="slot-tbd">{match.slotBPlaceholder ?? match.slotBHint ?? '待定'}</span>
           )}
         </div>
         {renderSlotHpBadge({
@@ -438,28 +656,37 @@ function DoubleElimMatchCard({
         })}
       </div>
 
-      {!match.skipped && (match.status === 'ready' || match.status === 'finished') && (
+      {!match.skipped && (match.status === 'ready' || match.status === 'finished' || (watchEnabled && match.status === 'pending')) && (
         <div className="match-footer">
           {match.status === 'ready' ? (
             <>
+              {onShowPreMatch && (
+                <button
+                  type="button"
+                  className="btn-ghost btn-xs match-btn"
+                  onClick={() => onShowPreMatch(match.id)}
+                >
+                  前瞻
+                </button>
+              )}
               <button
                 type="button"
                 className="btn-primary btn-xs match-btn"
                 onClick={() => onPlayInArena(match.id)}
-                title="前往自由对决界面逐步模拟本场（提前不剧透结果）"
+                title="前往自由对决界面逐步观看本场（提前不剧透结果）"
               >
-                模拟本场
+                {match.isHiddenFinished ? '观战' : '模拟本场'}
               </button>
               <button
                 type="button"
                 className="btn-secondary btn-xs match-btn match-btn-result"
                 onClick={() => onSimMatch(match.id)}
-                title="立即模拟本场并显示结果"
+                title={match.isHiddenFinished ? '直接揭晓本场结果' : '立即模拟本场并显示结果'}
               >
-                模拟结果
+                {match.isHiddenFinished ? '揭晓' : '模拟结果'}
               </button>
             </>
-          ) : (
+          ) : match.status === 'finished' ? (
             <button
               type="button"
               className="btn-secondary btn-xs match-btn"
@@ -468,6 +695,16 @@ function DoubleElimMatchCard({
             >
               查看详情
             </button>
+          ) : (
+            onCheckPrereqs && (
+              <button
+                type="button"
+                className="btn-ghost btn-xs match-btn"
+                onClick={() => onCheckPrereqs(match.id)}
+              >
+                查看前置场次
+              </button>
+            )
           )}
         </div>
       )}
@@ -520,6 +757,20 @@ export function TournamentView({
   const [exportFormat, setExportFormat] = useState<ReportFormat>('anke');
   const [includeFinalFullLog, setIncludeFinalFullLog] = useState(true);
   const [exportCopied, setExportCopied] = useState(false);
+
+  // R4: Draw suspense, watch mode (spoiler-safe), pre-match brief, prereq prompt, and instance guard
+  const tourneyInstanceIdRef = useRef<string>(createTournamentInstanceId('tourney'));
+  const [drawReveal, setDrawReveal] = useState<DrawRevealState>(() =>
+    createDrawRevealState(targetSize, true, tourneyInstanceIdRef.current),
+  );
+  const [watchState, setWatchState] = useState<TournamentWatchState>(() =>
+    createTournamentWatchState(tourneyInstanceIdRef.current, false),
+  );
+  const [preMatchId, setPreMatchId] = useState<string | null>(null);
+  const [prereqPrompt, setPrereqPrompt] = useState<{
+    targetMatchId: string;
+    missingPrereqIds: string[];
+  } | null>(null);
 
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
@@ -586,9 +837,21 @@ export function TournamentView({
     setSeedInput(String(Math.floor(Math.random() * 1_000_000)));
   };
 
-  const handleStartBracket = (shuffle: boolean) => {
+  const initNewTournamentViewState = (size: number, suspenseDraw: boolean) => {
+    const nextInstanceId = createTournamentInstanceId('tourney');
+    tourneyInstanceIdRef.current = nextInstanceId;
+    setDrawReveal(createDrawRevealState(size, !suspenseDraw, nextInstanceId));
+    setWatchState(createTournamentWatchState(nextInstanceId, false));
+    setDetailMatchId(null);
+    setPreMatchId(null);
+    setPrereqPrompt(null);
+    setExportOpen(false);
+  };
+
+  const handleStartBracket = (shuffle: boolean, suspenseDraw = false) => {
     if (selectedIds.length !== targetSize) return;
     const effectiveSeed = seedInput || 'tourney';
+    initNewTournamentViewState(targetSize, suspenseDraw);
     if (isDoubleElim) {
       setDoubleElim(createDoubleElim8(selectedIds, effectiveSeed, { shuffle, battleDamage }));
       setBracket(null);
@@ -598,13 +861,13 @@ export function TournamentView({
       );
       setDoubleElim(null);
     }
-    setDetailMatchId(null);
   };
 
   const handleRedrawBracket = () => {
     if (selectedIds.length !== targetSize) return;
     const newSeed = String(Math.floor(Math.random() * 1_000_000));
     setSeedInput(newSeed);
+    initNewTournamentViewState(targetSize, false);
     if (isDoubleElim) {
       setDoubleElim(createDoubleElim8(selectedIds, newSeed, { shuffle: true, battleDamage }));
       setBracket(null);
@@ -614,23 +877,36 @@ export function TournamentView({
       );
       setDoubleElim(null);
     }
-    setDetailMatchId(null);
   };
 
   const handleSimMatch = (roundIndex: number, matchIndex: number) => {
+    if (!bracket) return;
+    const m = bracket.rounds[roundIndex]?.[matchIndex];
+    if (!m) return;
+    if (m.status === 'finished') {
+      // In watch mode, revealing a hidden finished match does not re-simulate
+      setWatchState((prev) => markMatchRevealed(prev, m.id));
+      return;
+    }
     setBracket((prev) => (prev ? simulateTournamentMatch(prev, roundIndex, matchIndex, FIGHTER_MAP) : prev));
+    setWatchState((prev) => markMatchRevealed(prev, m.id));
   };
 
   const handlePlayMatchInArena = (roundIndex: number, matchIndex: number) => {
     if (!bracket) return;
     const match = bracket.rounds[roundIndex]?.[matchIndex];
-    if (!match || match.status !== 'ready' || !match.fighterAId || !match.fighterBId) return;
+    if (!match || !match.fighterAId || !match.fighterBId) return;
+    if (match.status !== 'ready' && !(watchState.enabled && match.status === 'finished')) return;
     const fA = FIGHTER_MAP[match.fighterAId];
     const fB = FIGHTER_MAP[match.fighterBId];
     if (!fA || !fB) return;
 
     const initOptions = bracket.battleDamage ? getMatchInitOptions(match) : undefined;
-    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed, initOptions);
+    const effectiveSeed =
+      match.status === 'finished'
+        ? match.seed
+        : resolveTournamentMatchSeed(fA, fB, match.seed, initOptions);
+    const expectedInstanceId = tourneyInstanceIdRef.current;
     const expectedBracketSeed = bracket.seed;
     const expectedMatchSeed = match.seed;
     const expectedA = match.fighterAId;
@@ -641,6 +917,7 @@ export function TournamentView({
     onPlayMatchInArena({
       sourceMode: mode,
       tournamentLabel,
+      tournamentInstanceId: expectedInstanceId,
       matchId: match.id,
       fighterAId: expectedA,
       fighterBId: expectedB,
@@ -648,6 +925,10 @@ export function TournamentView({
       initOptions,
       committed: false,
       commitResult: () => {
+        if (tourneyInstanceIdRef.current !== expectedInstanceId) return;
+        setWatchState((prev) =>
+          prev.instanceId === expectedInstanceId ? markMatchRevealed(prev, match.id) : prev,
+        );
         setBracket((prev) => {
           if (!prev || prev.seed !== expectedBracketSeed) return prev;
           const target = prev.rounds[roundIndex]?.[matchIndex];
@@ -667,19 +948,32 @@ export function TournamentView({
   };
 
   const handleSimDeMatch = (matchId: string) => {
+    if (!doubleElim) return;
+    const m = doubleElim.matches[matchId];
+    if (!m) return;
+    if (m.status === 'finished') {
+      setWatchState((prev) => markMatchRevealed(prev, matchId));
+      return;
+    }
     setDoubleElim((prev) => (prev ? simulateDoubleElimMatch(prev, matchId, FIGHTER_MAP) : prev));
+    setWatchState((prev) => markMatchRevealed(prev, matchId));
   };
 
   const handlePlayDeMatchInArena = (matchId: string) => {
     if (!doubleElim) return;
     const match = doubleElim.matches[matchId];
-    if (!match || match.status !== 'ready' || !match.fighterAId || !match.fighterBId) return;
+    if (!match || !match.fighterAId || !match.fighterBId) return;
+    if (match.status !== 'ready' && !(watchState.enabled && match.status === 'finished')) return;
     const fA = FIGHTER_MAP[match.fighterAId];
     const fB = FIGHTER_MAP[match.fighterBId];
     if (!fA || !fB) return;
 
     const initOptions = doubleElim.battleDamage ? getMatchInitOptions(match) : undefined;
-    const effectiveSeed = resolveTournamentMatchSeed(fA, fB, match.seed, initOptions);
+    const effectiveSeed =
+      match.status === 'finished'
+        ? match.seed
+        : resolveTournamentMatchSeed(fA, fB, match.seed, initOptions);
+    const expectedInstanceId = tourneyInstanceIdRef.current;
     const expectedBracketSeed = doubleElim.seed;
     const expectedMatchSeed = match.seed;
     const expectedA = match.fighterAId;
@@ -688,6 +982,7 @@ export function TournamentView({
     onPlayMatchInArena({
       sourceMode: mode,
       tournamentLabel: '8 人双败淘汰赛',
+      tournamentInstanceId: expectedInstanceId,
       matchId: match.id,
       fighterAId: expectedA,
       fighterBId: expectedB,
@@ -695,6 +990,10 @@ export function TournamentView({
       initOptions,
       committed: false,
       commitResult: () => {
+        if (tourneyInstanceIdRef.current !== expectedInstanceId) return;
+        setWatchState((prev) =>
+          prev.instanceId === expectedInstanceId ? markMatchRevealed(prev, matchId) : prev,
+        );
         setDoubleElim((prev) => {
           if (!prev || prev.seed !== expectedBracketSeed) return prev;
           const target = prev.matches[matchId];
@@ -733,26 +1032,114 @@ export function TournamentView({
     setBracket((prev) => (prev ? simulateTournamentAll(prev, FIGHTER_MAP) : prev));
   };
 
+  const maskedSingle = useMemo(
+    () => (bracket ? maskSingleElimBracket(bracket, drawReveal, watchState) : null),
+    [bracket, drawReveal, watchState],
+  );
+
+  const maskedDe = useMemo(
+    () => (doubleElim ? maskDoubleElimBracket(doubleElim, drawReveal, watchState) : null),
+    [doubleElim, drawReveal, watchState],
+  );
+
+  const revealedSet = useMemo(() => new Set(watchState.revealedMatchIds), [watchState.revealedMatchIds]);
+
+  const handleToggleWatchMode = () => {
+    setPrereqPrompt(null);
+    setWatchState((prev) => {
+      if (!prev.enabled) {
+        // Switching into watch mode: keep real bracket intact, start with empty revealed list so viewer watches fresh
+        return { ...prev, enabled: true, revealedMatchIds: [] };
+      }
+      return { ...prev, enabled: false };
+    });
+  };
+
+  const handleRevealAllWatch = () => {
+    setPrereqPrompt(null);
+    if (bracket) {
+      const allIds = bracket.rounds.flat().filter((m) => m.status === 'finished').map((m) => m.id);
+      setWatchState((prev) => markMatchesRevealed(prev, allIds));
+    } else if (doubleElim) {
+      const allIds = Object.values(doubleElim.matches)
+        .filter((m) => m.status === 'finished' && !m.skipped)
+        .map((m) => m.id);
+      setWatchState((prev) => markMatchesRevealed(prev, allIds));
+    }
+  };
+
+  const handleWatchNextInSchedule = () => {
+    setPrereqPrompt(null);
+    if (drawReveal.revealedSlotCount < drawReveal.totalSlots) {
+      setDrawReveal((prev) => revealAllDrawSlots(prev));
+    }
+    if (bracket) {
+      const next = getNextUnrevealedSingleElimMatch(bracket, revealedSet);
+      if (next) handlePlayMatchInArena(next.roundIndex, next.matchIndex);
+    } else if (doubleElim) {
+      const next = getNextUnrevealedDoubleElimMatch(doubleElim, revealedSet);
+      if (next) handlePlayDeMatchInArena(next.id);
+    }
+  };
+
+  const handleCheckPrereqs = (targetMatchId: string) => {
+    if (bracket) {
+      const missing = getSingleElimUnrevealedPrereqs(bracket, targetMatchId, revealedSet);
+      if (missing.length > 0) setPrereqPrompt({ targetMatchId, missingPrereqIds: missing });
+    } else if (doubleElim) {
+      const missing = getDoubleElimUnrevealedPrereqs(targetMatchId, revealedSet);
+      if (missing.length > 0) setPrereqPrompt({ targetMatchId, missingPrereqIds: missing });
+    }
+  };
+
   const detailMatch = useMemo<TournamentMatch | null>(() => {
     if (!detailMatchId) return null;
-    if (doubleElim) {
-      return doubleElim.matches[detailMatchId] ?? null;
+    if (maskedDe) {
+      const hit = maskedDe.matches[detailMatchId];
+      return hit && hit.status === 'finished' && !hit.skipped ? hit : null;
     }
-    if (!bracket) return null;
-    for (const r of bracket.rounds) {
+    if (!maskedSingle) return null;
+    for (const r of maskedSingle.rounds) {
       const hit = r.find((m) => m.id === detailMatchId);
-      if (hit) return hit;
+      if (hit && hit.status === 'finished') return hit;
     }
     return null;
-  }, [bracket, doubleElim, detailMatchId]);
+  }, [maskedSingle, maskedDe, detailMatchId]);
 
-  const champion = bracket?.championId ? FIGHTER_MAP[bracket.championId] : null;
+  const preMatchTarget = useMemo<MaskedTournamentMatch | MaskedDoubleElimMatch | null>(() => {
+    if (!preMatchId) return null;
+    if (maskedDe) return maskedDe.matches[preMatchId] ?? null;
+    if (maskedSingle) {
+      for (const r of maskedSingle.rounds) {
+        const hit = r.find((m) => m.id === preMatchId);
+        if (hit) return hit;
+      }
+    }
+    return null;
+  }, [preMatchId, maskedDe, maskedSingle]);
+
+  const preMatchBrief = useMemo<PreMatchBrief | null>(() => {
+    if (!preMatchTarget || preMatchTarget.status !== 'ready') return null;
+    const revealedMatches: TournamentMatch[] = maskedDe
+      ? Object.values(maskedDe.matches).filter((m) => m.status === 'finished' && !m.skipped)
+      : maskedSingle
+        ? maskedSingle.rounds.flat().filter((m) => m.status === 'finished')
+        : [];
+    return buildPreMatchBrief(
+      preMatchTarget,
+      revealedMatches,
+      FIGHTER_MAP,
+      Boolean(doubleElim ? doubleElim.battleDamage : bracket?.battleDamage),
+    );
+  }, [preMatchTarget, maskedDe, maskedSingle, doubleElim, bracket]);
+
+  const champion = maskedSingle?.championId ? FIGHTER_MAP[maskedSingle.championId] : null;
 
   const championDefeatedNames = useMemo(() => {
-    if (!bracket?.championId) return [];
-    const champId = bracket.championId;
+    if (!maskedSingle?.championId) return [];
+    const champId = maskedSingle.championId;
     const names: string[] = [];
-    for (const round of bracket.rounds) {
+    for (const round of maskedSingle.rounds) {
       const match = round.find((m) => m.status === 'finished' && m.winnerId === champId);
       if (!match) continue;
       const oppId = match.fighterAId === champId ? match.fighterBId : match.fighterAId;
@@ -761,14 +1148,14 @@ export function TournamentView({
       }
     }
     return names;
-  }, [bracket]);
+  }, [maskedSingle]);
 
   const symData = useMemo(() => {
-    if (!bracket) return null;
-    const totalRounds = bracket.rounds.length;
+    if (!bracket || !maskedSingle) return null;
+    const totalRounds = maskedSingle.rounds.length;
     const halfRoundIndices = Array.from({ length: totalRounds - 1 }, (_, i) => i);
     const leftCols = halfRoundIndices.map((rIdx) => {
-      const all = bracket.rounds[rIdx];
+      const all = maskedSingle.rounds[rIdx];
       return {
         rIdx,
         name: bracket.roundNames[rIdx],
@@ -776,16 +1163,16 @@ export function TournamentView({
       };
     });
     const rightCols = [...halfRoundIndices].reverse().map((rIdx) => {
-      const all = bracket.rounds[rIdx];
+      const all = maskedSingle.rounds[rIdx];
       return {
         rIdx,
         name: bracket.roundNames[rIdx],
         matches: all.slice(all.length / 2),
       };
     });
-    const finalMatch = bracket.rounds[totalRounds - 1][0];
+    const finalMatch = maskedSingle.rounds[totalRounds - 1][0];
     return { leftCols, rightCols, finalMatch, finalName: bracket.roundNames[totalRounds - 1] };
-  }, [bracket]);
+  }, [bracket, maskedSingle]);
 
   return (
     <div className="tournament-shell">
@@ -852,15 +1239,24 @@ export function TournamentView({
                   type="button"
                   className="btn-primary"
                   disabled={selectedIds.length !== targetSize}
-                  onClick={() => handleStartBracket(true)}
+                  onClick={() => handleStartBracket(true, false)}
                 >
                   随机抽签开赛 ({selectedIds.length}/{targetSize})
                 </button>
                 <button
                   type="button"
+                  className="btn-accent"
+                  disabled={selectedIds.length !== targetSize}
+                  onClick={() => handleStartBracket(true, true)}
+                  title="一次确定签表但隐藏首轮席位，支持逐人/分区揭签"
+                >
+                  悬念抽签开赛
+                </button>
+                <button
+                  type="button"
                   className="btn-secondary"
                   disabled={selectedIds.length !== targetSize}
-                  onClick={() => handleStartBracket(false)}
+                  onClick={() => handleStartBracket(false, false)}
                   title="按入选池当前顺序两两配对开赛"
                 >
                   按当前顺位开赛
@@ -1024,7 +1420,7 @@ export function TournamentView({
             </section>
           </div>
         </>
-      ) : doubleElim ? (
+      ) : doubleElim && maskedDe ? (
         <>
           <div className="tourney-toolbar">
             <div className="tourney-toolbar-left">
@@ -1036,6 +1432,32 @@ export function TournamentView({
             </div>
 
             <div className="btn-group">
+              <button
+                type="button"
+                className={watchState.enabled ? 'btn-accent' : 'btn-secondary'}
+                onClick={handleToggleWatchMode}
+                title="开启后隐藏尚未观战/揭晓场次的结果、后续席位与冠军"
+              >
+                {watchState.enabled ? '观赛防剧透：开' : '观赛防剧透：关'}
+              </button>
+              {watchState.enabled && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleWatchNextInSchedule}
+                  >
+                    按赛程看下一场
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleRevealAllWatch}
+                  >
+                    全部揭晓
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="btn-primary"
@@ -1061,6 +1483,8 @@ export function TournamentView({
                 onClick={() => {
                   setDoubleElim(null);
                   setDetailMatchId(null);
+                  setPreMatchId(null);
+                  setPrereqPrompt(null);
                 }}
               >
                 返回调整池子
@@ -1068,19 +1492,100 @@ export function TournamentView({
             </div>
           </div>
 
-          {doubleElim.championId && (
+          {drawReveal.revealedSlotCount < drawReveal.totalSlots && (
+            <div className="draw-reveal-bar">
+              <span>
+                抽签揭晓进度：{drawReveal.revealedSlotCount} / {drawReveal.totalSlots} 席（签表已锁定，揭晓不重新洗牌）
+              </span>
+              <div className="btn-group">
+                <button
+                  type="button"
+                  className="btn-primary btn-xs"
+                  onClick={() => setDrawReveal((p) => revealNextDrawSlot(p))}
+                >
+                  揭晓下一席
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-xs"
+                  onClick={() => setDrawReveal((p) => revealNextDrawZone(p, 8))}
+                >
+                  揭晓本区
+                </button>
+                <button
+                  type="button"
+                  className="btn-accent btn-xs"
+                  onClick={() => setDrawReveal((p) => revealAllDrawSlots(p))}
+                >
+                  全部揭晓
+                </button>
+              </div>
+            </div>
+          )}
+
+          {prereqPrompt && (
+            <div className="prereq-prompt-bar">
+              <span>
+                场次 <strong>{prereqPrompt.targetMatchId}</strong> 尚有未公开的前置场次：
+                {prereqPrompt.missingPrereqIds.join('、')}
+              </span>
+              <div className="btn-group">
+                <button
+                  type="button"
+                  className="btn-primary btn-xs"
+                  onClick={() => {
+                    const first = prereqPrompt.missingPrereqIds[0];
+                    setPrereqPrompt(null);
+                    if (first) handlePlayDeMatchInArena(first);
+                  }}
+                >
+                  先看前置场 ({prereqPrompt.missingPrereqIds[0]})
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-xs"
+                  onClick={() => {
+                    const ids = prereqPrompt.missingPrereqIds;
+                    setPrereqPrompt(null);
+                    setDoubleElim((prev) => {
+                      if (!prev) return prev;
+                      let next = prev;
+                      for (const pid of ids) {
+                        if (next.matches[pid]?.status === 'ready') {
+                          next = simulateDoubleElimMatch(next, pid, FIGHTER_MAP);
+                        }
+                      }
+                      return next;
+                    });
+                    setWatchState((prev) => markMatchesRevealed(prev, ids));
+                  }}
+                >
+                  直接揭晓前置结果
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost btn-xs"
+                  onClick={() => setPrereqPrompt(null)}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+          )}
+
+          {maskedDe.championId && (
             <div className="champion-banner de-podium">
               <span>
-                🏆 冠军：<strong>{FIGHTER_MAP[doubleElim.championId]?.name}</strong>
+                🏆 冠军：<strong>{FIGHTER_MAP[maskedDe.championId]?.name}</strong>
               </span>
-              {doubleElim.runnerUpId && (
+              {maskedDe.runnerUpId && (
                 <span>
-                  🥈 亚军：<strong>{FIGHTER_MAP[doubleElim.runnerUpId]?.name}</strong>
+                  🥈 亚军：<strong>{FIGHTER_MAP[maskedDe.runnerUpId]?.name}</strong>
                 </span>
               )}
-              {doubleElim.thirdPlaceId && (
+              {maskedDe.thirdPlaceId && (
                 <span>
-                  🥉 季军：<strong>{FIGHTER_MAP[doubleElim.thirdPlaceId]?.name}</strong>
+                  🥉 季军：<strong>{FIGHTER_MAP[maskedDe.thirdPlaceId]?.name}</strong>
                 </span>
               )}
               <span className="champion-seed">赛事种子：{doubleElim.seed}</span>
@@ -1099,11 +1604,14 @@ export function TournamentView({
                         {doubleElim.wbOrder[colIdx].map((id) => (
                           <DoubleElimMatchCard
                             key={id}
-                            match={doubleElim.matches[id]}
+                            match={maskedDe.matches[id]}
                             battleDamage={Boolean(doubleElim.battleDamage)}
                             onPlayInArena={handlePlayDeMatchInArena}
                             onSimMatch={handleSimDeMatch}
                             onShowDetail={setDetailMatchId}
+                            onShowPreMatch={setPreMatchId}
+                            onCheckPrereqs={handleCheckPrereqs}
+                            watchEnabled={watchState.enabled}
                             onHover={onHover}
                             onLeave={onLeave}
                           />
@@ -1125,11 +1633,14 @@ export function TournamentView({
                           {doubleElim.lbOrder[colIdx].map((id) => (
                             <DoubleElimMatchCard
                               key={id}
-                              match={doubleElim.matches[id]}
+                              match={maskedDe.matches[id]}
                               battleDamage={Boolean(doubleElim.battleDamage)}
                               onPlayInArena={handlePlayDeMatchInArena}
                               onSimMatch={handleSimDeMatch}
                               onShowDetail={setDetailMatchId}
+                              onShowPreMatch={setPreMatchId}
+                              onCheckPrereqs={handleCheckPrereqs}
+                              watchEnabled={watchState.enabled}
                               onHover={onHover}
                               onLeave={onLeave}
                             />
@@ -1147,13 +1658,16 @@ export function TournamentView({
               <div className="de-gf-stack">
                 {doubleElim.gfOrder.map((id) => (
                   <div key={id} className="de-gf-item">
-                    <div className="de-col-head">{doubleElim.matches[id].stageLabel}</div>
+                    <div className="de-col-head">{maskedDe.matches[id].stageLabel}</div>
                     <DoubleElimMatchCard
-                      match={doubleElim.matches[id]}
+                      match={maskedDe.matches[id]}
                       battleDamage={Boolean(doubleElim.battleDamage)}
                       onPlayInArena={handlePlayDeMatchInArena}
                       onSimMatch={handleSimDeMatch}
                       onShowDetail={setDetailMatchId}
+                      onShowPreMatch={setPreMatchId}
+                      onCheckPrereqs={handleCheckPrereqs}
+                      watchEnabled={watchState.enabled}
                       onHover={onHover}
                       onLeave={onLeave}
                     />
@@ -1163,7 +1677,7 @@ export function TournamentView({
             </section>
           </div>
         </>
-      ) : bracket && symData ? (
+      ) : bracket && symData && maskedSingle ? (
         <>
           <div className="tourney-toolbar">
             <div className="tourney-toolbar-left">
@@ -1172,11 +1686,40 @@ export function TournamentView({
               </h2>
               <span className="subtitle">
                 赛事种子：{bracket.seed}
-                {bracket.battleDamage ? ' · 战损模式（悬浮血量查看赛后治疗）' : ''} · 左右半区向中央决赛汇聚，点击「查看详情」可检视完整战报
+                {bracket.battleDamage ? ' · 战损模式（悬浮血量查看赛后治疗）' : ''} ·{' '}
+                {watchState.enabled
+                  ? `观赛模式：已揭晓 ${maskedSingle.visibleFinishedCount}/${maskedSingle.totalMatchCount} 场`
+                  : '左右半区向中央决赛汇聚，点击「查看详情」可检视完整战报'}
               </span>
             </div>
 
             <div className="btn-group">
+              <button
+                type="button"
+                className={watchState.enabled ? 'btn-accent' : 'btn-secondary'}
+                onClick={handleToggleWatchMode}
+                title="开启后隐藏尚未观战/揭晓场次的结果、后续席位与冠军"
+              >
+                {watchState.enabled ? '观赛防剧透：开' : '观赛防剧透：关'}
+              </button>
+              {watchState.enabled && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={handleWatchNextInSchedule}
+                  >
+                    按赛程看下一场
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleRevealAllWatch}
+                  >
+                    全部揭晓
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 className="btn-primary"
@@ -1199,7 +1742,8 @@ export function TournamentView({
               <button
                 type="button"
                 className="btn-secondary"
-                disabled={bracket.rounds.flat().every((m) => m.status !== 'finished')}
+                disabled={watchState.enabled || maskedSingle.visibleFinishedCount === 0}
+                title={watchState.enabled ? '关闭观赛防剧透后可导出完整赛事战报' : undefined}
                 onClick={() => setExportOpen((v) => !v)}
               >
                 导出赛事战报
@@ -1210,6 +1754,8 @@ export function TournamentView({
                 onClick={() => {
                   setBracket(null);
                   setDetailMatchId(null);
+                  setPreMatchId(null);
+                  setPrereqPrompt(null);
                   setExportOpen(false);
                 }}
               >
@@ -1217,6 +1763,98 @@ export function TournamentView({
               </button>
             </div>
           </div>
+
+          {drawReveal.revealedSlotCount < drawReveal.totalSlots && (
+            <div className="draw-reveal-bar">
+              <span>
+                抽签揭晓进度：{drawReveal.revealedSlotCount} / {drawReveal.totalSlots} 席（签表已锁定，揭晓不重新洗牌）
+              </span>
+              <div className="btn-group">
+                <button
+                  type="button"
+                  className="btn-primary btn-xs"
+                  onClick={() => setDrawReveal((p) => revealNextDrawSlot(p))}
+                >
+                  揭晓下一席
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-xs"
+                  onClick={() => setDrawReveal((p) => revealNextDrawZone(p, bracket.size))}
+                >
+                  揭晓本区
+                </button>
+                <button
+                  type="button"
+                  className="btn-accent btn-xs"
+                  onClick={() => setDrawReveal((p) => revealAllDrawSlots(p))}
+                >
+                  全部揭晓
+                </button>
+              </div>
+            </div>
+          )}
+
+          {prereqPrompt && (
+            <div className="prereq-prompt-bar">
+              <span>
+                场次 <strong>{prereqPrompt.targetMatchId}</strong> 尚有未公开的前置场次：
+                {prereqPrompt.missingPrereqIds.join('、')}
+              </span>
+              <div className="btn-group">
+                <button
+                  type="button"
+                  className="btn-primary btn-xs"
+                  onClick={() => {
+                    const first = prereqPrompt.missingPrereqIds[0];
+                    setPrereqPrompt(null);
+                    if (first) {
+                      for (let r = 0; r < bracket.rounds.length; r++) {
+                        const idx = bracket.rounds[r].findIndex((m) => m.id === first);
+                        if (idx >= 0) {
+                          handlePlayMatchInArena(r, idx);
+                          break;
+                        }
+                      }
+                    }
+                  }}
+                >
+                  先看前置场 ({prereqPrompt.missingPrereqIds[0]})
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary btn-xs"
+                  onClick={() => {
+                    const ids = prereqPrompt.missingPrereqIds;
+                    setPrereqPrompt(null);
+                    setBracket((prev) => {
+                      if (!prev) return prev;
+                      let next = prev;
+                      for (const pid of ids) {
+                        for (let r = 0; r < next.rounds.length; r++) {
+                          const idx = next.rounds[r].findIndex((m) => m.id === pid);
+                          if (idx >= 0 && next.rounds[r][idx].status === 'ready') {
+                            next = simulateTournamentMatch(next, r, idx, FIGHTER_MAP);
+                          }
+                        }
+                      }
+                      return next;
+                    });
+                    setWatchState((prev) => markMatchesRevealed(prev, ids));
+                  }}
+                >
+                  直接揭晓前置结果
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost btn-xs"
+                  onClick={() => setPrereqPrompt(null)}
+                >
+                  关闭
+                </button>
+              </div>
+            </div>
+          )}
 
           {exportOpen && bracket.rounds.flat().some((m) => m.status === 'finished') && (
             <div className="tourney-export-drawer">
@@ -1331,6 +1969,9 @@ export function TournamentView({
                               onPlayInArena={handlePlayMatchInArena}
                               onSimMatch={handleSimMatch}
                               onShowDetail={setDetailMatchId}
+                              onShowPreMatch={setPreMatchId}
+                              onCheckPrereqs={handleCheckPrereqs}
+                              watchEnabled={watchState.enabled}
                               onHover={onHover}
                               onLeave={onLeave}
                             />
@@ -1364,6 +2005,9 @@ export function TournamentView({
                         onPlayInArena={handlePlayMatchInArena}
                         onSimMatch={handleSimMatch}
                         onShowDetail={setDetailMatchId}
+                        onShowPreMatch={setPreMatchId}
+                        onCheckPrereqs={handleCheckPrereqs}
+                        watchEnabled={watchState.enabled}
                         onHover={onHover}
                         onLeave={onLeave}
                       />
@@ -1401,6 +2045,9 @@ export function TournamentView({
                               onPlayInArena={handlePlayMatchInArena}
                               onSimMatch={handleSimMatch}
                               onShowDetail={setDetailMatchId}
+                              onShowPreMatch={setPreMatchId}
+                              onCheckPrereqs={handleCheckPrereqs}
+                              watchEnabled={watchState.enabled}
                               onHover={onHover}
                               onLeave={onLeave}
                             />
@@ -1424,6 +2071,28 @@ export function TournamentView({
           onHover={onHover}
           onLeave={onLeave}
           onReplayInArena={onReplayInArena}
+        />
+      )}
+
+      {preMatchBrief && preMatchTarget && (
+        <PreMatchBriefModal
+          brief={preMatchBrief}
+          isHiddenFinished={Boolean(preMatchTarget.isHiddenFinished)}
+          onClose={() => setPreMatchId(null)}
+          onPlayInArena={() => {
+            if (doubleElim) {
+              handlePlayDeMatchInArena(preMatchTarget.id);
+            } else {
+              handlePlayMatchInArena(preMatchTarget.roundIndex, preMatchTarget.matchIndex);
+            }
+          }}
+          onRevealOrSim={() => {
+            if (doubleElim) {
+              handleSimDeMatch(preMatchTarget.id);
+            } else {
+              handleSimMatch(preMatchTarget.roundIndex, preMatchTarget.matchIndex);
+            }
+          }}
         />
       )}
     </div>

@@ -608,7 +608,101 @@ export interface ClashDisplay {
   sideB: { atk: number; roll?: number; total?: number; note?: string; formula?: CalcFormulaDisplay };
 }
 
-export type BattleHighlightKind = 'crit' | 'fumble' | 'limb_break' | 'ko' | 'clutch';
+export type BattleHighlightKind =
+  | 'crit'
+  | 'fumble'
+  | 'limb_break'
+  | 'ko'
+  | 'clutch'
+  | 'comeback_clash'
+  | 'one_hp_survive'
+  | 'dodge_streak'
+  | 'max_turn_damage'
+  | 'first_transform'
+  | 'finisher'
+  | 'low_prob';
+
+export interface BattleEventStateSnapshot {
+  turn: number;
+  hpA: number;
+  hpB: number;
+  maxHpA: number;
+  maxHpB: number;
+  armorA: number;
+  armorB: number;
+  atkA: number;
+  atkB: number;
+  stunA?: boolean;
+  stunB?: boolean;
+  bleedA?: number;
+  bleedB?: number;
+  grappleLabel?: string;
+  grappleController?: Side;
+}
+
+export interface BattleEventClashMeta {
+  preModTotalA: number;
+  preModTotalB: number;
+  postModTotalA: number;
+  postModTotalB: number;
+  flippedByMod: boolean;
+  dieLabelA: string;
+  dieLabelB: string;
+  rerolledA?: boolean;
+  rerolledB?: boolean;
+}
+
+export interface BattleEventPerceptionMeta {
+  defenderSide: Side;
+  casterSide: Side;
+  skillId: string;
+  skillName: string;
+  base: number;
+  effectiveBase: number;
+  dieSides: number;
+  roll: number;
+  total: number;
+  threshold: number;
+  failIf: '>=' | '>';
+  perceived: boolean;
+  rerolled?: boolean;
+}
+
+export interface BattleEventDamageMeta {
+  attackerSide: Side;
+  defenderSide: Side;
+  source: DamageSource;
+  label: string;
+  skillId?: string;
+  rawAmount: number;
+  finalHpLoss: number;
+  effectiveHpLoss: number;
+  absorbed: number;
+  hpBefore: number;
+  hpAfter: number;
+  isTrueDamage?: boolean;
+}
+
+export interface BattleEventDodgeMeta {
+  attackerSide: Side;
+  defenderSide: Side;
+  evadable: boolean;
+  dodged: boolean;
+}
+
+export interface BattleEventLethalSaveMeta {
+  side: Side;
+  hpAfter: number;
+  label?: string;
+}
+
+export interface BattleEventKoMeta {
+  winner?: Side | 'draw';
+  loserSide?: Side;
+  defeatCause?: DefeatCause;
+  sourceLabel?: string;
+  sourceSkillId?: string;
+}
 
 export interface BattleEvent {
   turn: number;
@@ -619,6 +713,20 @@ export interface BattleEvent {
   tableDisplay?: RollTableDisplay;
   /** Optional explicit highlight marker for structured recap extraction */
   highlight?: BattleHighlightKind;
+  /** Optional lightweight fighter state snapshot captured right after this event */
+  stateAfter?: BattleEventStateSnapshot;
+  /** Optional structured clash metadata for reveal & comeback highlight */
+  clashMeta?: BattleEventClashMeta;
+  /** Optional structured perception check metadata for reveal & probability highlight */
+  perceptionMeta?: BattleEventPerceptionMeta;
+  /** Optional structured damage metadata for reveal & damage/survival highlights */
+  damageMeta?: BattleEventDamageMeta;
+  /** Optional structured dodge/hit metadata for consecutive dodge tracking */
+  dodgeMeta?: BattleEventDodgeMeta;
+  /** Optional structured lethal save metadata */
+  lethalSaveMeta?: BattleEventLethalSaveMeta;
+  /** Optional structured KO / finish metadata */
+  koMeta?: BattleEventKoMeta;
 }
 
 export interface TurnSnapshot {

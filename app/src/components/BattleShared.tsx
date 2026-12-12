@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import type { IndexedBattleEvent } from '../engine/battlePlayback';
 import type { BattleEvent, CalcFormulaDisplay, RollTableDisplay } from '../engine/types';
 
 export const STYLE_LABELS: Record<string, string> = {
@@ -64,22 +65,37 @@ export function FormulaInline({
 export function InlineRollTable({
   table,
   expandAll,
+  isPending = false,
+  highlighted = false,
+  eventIndex,
 }: {
   table: RollTableDisplay;
   expandAll: boolean;
+  isPending?: boolean;
+  highlighted?: boolean;
+  eventIndex?: number;
 }) {
-  const [isOpen, setIsOpen] = useState(expandAll);
+  const pendingTable = isPending || (table.rawRoll === 0 && table.finalRoll === 0);
+  const [isOpen, setIsOpen] = useState(expandAll || pendingTable);
 
   useEffect(() => {
-    setIsOpen(expandAll);
-  }, [expandAll]);
+    if (expandAll || pendingTable) {
+      setIsOpen(true);
+    } else {
+      setIsOpen(false);
+    }
+  }, [expandAll, pendingTable]);
 
-  const rollText =
-    table.rawRoll !== table.finalRoll ? `${table.rawRoll} → ${table.finalRoll}` : `${table.finalRoll}`;
+  const rollText = pendingTable
+    ? '待掷骰'
+    : table.rawRoll !== table.finalRoll
+      ? `${table.rawRoll} → ${table.finalRoll}`
+      : `${table.finalRoll}`;
 
   return (
     <details
-      className={`inline-table-details table-${table.tableType}`}
+      className={`inline-table-details table-${table.tableType} ${pendingTable ? 'is-pending-table' : ''} ${highlighted ? 'log-line-highlighted' : ''}`}
+      data-event-index={eventIndex}
       open={isOpen}
       onToggle={(e) => setIsOpen((e.currentTarget as HTMLDetailsElement).open)}
     >
@@ -91,7 +107,7 @@ export function InlineRollTable({
       </summary>
       <div className="damage-table-grid inline-grid">
         {table.slots.map((slot) => {
-          const isHit = slot.index === table.finalRoll;
+          const isHit = !pendingTable && slot.index === table.finalRoll;
           const isModified = Boolean(slot.modifiedBy);
           return (
             <div
@@ -111,57 +127,108 @@ export function InlineRollTable({
 
 export function BattleLogList({
   events,
+  indexedEvents,
   expandAllTables,
   onHover,
   onLeave,
   scrollRef,
   className = 'log-scroll',
+  highlightedEventIndex,
+  collapsedTurns,
+  onToggleTurn,
+  collapsibleTurns = false,
+  onScroll,
 }: {
-  events: BattleEvent[];
+  events?: BattleEvent[];
+  indexedEvents?: IndexedBattleEvent[];
   expandAllTables: boolean;
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
   scrollRef?: React.RefObject<HTMLDivElement | null>;
   className?: string;
+  highlightedEventIndex?: number | null;
+  collapsedTurns?: ReadonlySet<number>;
+  onToggleTurn?: (turn: number) => void;
+  collapsibleTurns?: boolean;
+  onScroll?: (e: React.UIEvent<HTMLDivElement>) => void;
 }) {
+  const normalizedEvents: IndexedBattleEvent[] = useMemo(() => {
+    if (indexedEvents) return indexedEvents;
+    return (events ?? []).map((event, eventIndex) => ({ eventIndex, event }));
+  }, [events, indexedEvents]);
+
   const groupedLogs = useMemo(() => {
-    const map = new Map<number, BattleEvent[]>();
-    for (const ev of events) {
-      const list = map.get(ev.turn) ?? [];
-      list.push(ev);
-      map.set(ev.turn, list);
+    const map = new Map<number, IndexedBattleEvent[]>();
+    for (const item of normalizedEvents) {
+      const list = map.get(item.event.turn) ?? [];
+      list.push(item);
+      map.set(item.event.turn, list);
     }
     return Array.from(map.entries());
-  }, [events, events.length]);
+  }, [normalizedEvents]);
 
   return (
-    <div ref={scrollRef} className={className}>
-      {groupedLogs.map(([turn, items]) => (
-        <div key={turn} className="log-turn-group">
-          {items.map((ev, idx) =>
-            ev.tableDisplay ? (
-              <InlineRollTable key={`${turn}-${idx}`} table={ev.tableDisplay} expandAll={expandAllTables} />
-            ) : (
-              <div key={`${turn}-${idx}`} className={`log-line log-${ev.kind}`}>
-                {ev.segments
-                  ? ev.segments.map((seg, sIdx) =>
-                      seg.type === 'text' ? (
-                        <span key={sIdx}>{seg.text}</span>
-                      ) : (
-                        <FormulaInline
-                          key={sIdx}
-                          formula={seg.formula}
-                          onHover={onHover}
-                          onLeave={onLeave}
-                        />
-                      ),
-                    )
-                  : ev.text}
-              </div>
-            ),
-          )}
-        </div>
-      ))}
+    <div ref={scrollRef} className={className} onScroll={onScroll}>
+      {groupedLogs.map(([turn, items]) => {
+        const isCollapsed = Boolean(collapsedTurns?.has(turn));
+        return (
+          <div key={turn} className={`log-turn-group ${isCollapsed ? 'is-collapsed' : ''}`} data-turn={turn}>
+            {collapsibleTurns && (
+              <button
+                type="button"
+                className="log-turn-fold-bar"
+                onClick={() => onToggleTurn?.(turn)}
+                aria-expanded={!isCollapsed}
+              >
+                <span>{turn === 0 ? '开战准备 (T0)' : `第 ${turn} 回合 (T${turn})`}</span>
+                <span className="log-turn-fold-meta">
+                  {items.length} 条 · {isCollapsed ? '展开 ▸' : '收起 ▾'}
+                </span>
+              </button>
+            )}
+            {!isCollapsed &&
+              items.map((item) => {
+                const ev = item.event;
+                const isHl = highlightedEventIndex !== undefined && highlightedEventIndex === item.eventIndex;
+                const key = `${item.eventIndex}-${item.isPendingPreview ? 'p' : 'r'}`;
+                return ev.tableDisplay ? (
+                  <div key={key} className="log-entry-wrap" data-event-index={item.eventIndex}>
+                    {item.prompt && <div className="reveal-prompt-pill">{item.prompt}</div>}
+                    <InlineRollTable
+                      table={ev.tableDisplay}
+                      expandAll={expandAllTables}
+                      isPending={Boolean(item.isPendingPreview)}
+                      highlighted={isHl}
+                      eventIndex={item.eventIndex}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    key={key}
+                    data-event-index={item.eventIndex}
+                    className={`log-line log-${ev.kind} ${item.isPendingPreview ? 'log-line-pending' : ''} ${isHl ? 'log-line-highlighted' : ''}`}
+                  >
+                    {item.prompt && <span className="reveal-prompt-badge">{item.prompt}</span>}
+                    {ev.segments
+                      ? ev.segments.map((seg, sIdx) =>
+                          seg.type === 'text' ? (
+                            <span key={sIdx}>{seg.text}</span>
+                          ) : (
+                            <FormulaInline
+                              key={sIdx}
+                              formula={seg.formula}
+                              onHover={onHover}
+                              onLeave={onLeave}
+                            />
+                          ),
+                        )
+                      : ev.text}
+                  </div>
+                );
+              })}
+          </div>
+        );
+      })}
     </div>
   );
 }

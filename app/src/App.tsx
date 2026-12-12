@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BattleLogList,
   FormulaInline,
@@ -7,6 +7,7 @@ import {
   copyTextToClipboard,
 } from './components/BattleShared';
 import { AnalyticsView } from './components/AnalyticsView';
+import { BattleReaderModal } from './components/BattleReaderModal';
 import { FighterCodexView } from './components/FighterCodexView';
 import { FighterStatusSection } from './components/FighterStatusSection';
 import { MatchRecapPanel } from './components/MatchRecapPanel';
@@ -17,10 +18,29 @@ import type { ActiveTournamentMatch } from './components/TournamentView';
 import { MOBILE_ARENA_QUERY } from './styles/breakpoints';
 import {
   BattleEngine,
+  appendRevealSteps,
   buildEffectiveDamageTable,
+  buildRevealSteps,
+  createBattleSessionId,
+  createPlaybackProgress,
+  deriveVisibleBattleView,
   exportBattleReport,
+  exportRevealedFragment,
+  findStepIndexForEvent,
+  jumpPlaybackToStep,
+  revealAllPlayback,
+  revealPlaybackToTurnEnd,
+  stepPlaybackBackward,
+  stepPlaybackForward,
+  syncPlaybackProgress,
 } from './engine';
-import type { BatchSimulationResult, BattleInitOptions } from './engine';
+import type {
+  BatchSimulationResult,
+  BattleHighlight,
+  BattleInitOptions,
+  PlaybackProgress,
+  RevealStep,
+} from './engine';
 import { SimulationScheduler } from './engine/simScheduler';
 import type { FighterState } from './engine/types';
 import { FIGHTER_MAP, STARTER_FIGHTERS } from './fighters';
@@ -40,6 +60,7 @@ function FighterPanel({
   isWinner,
   isInGrappleControl,
   isGrappleVictim,
+  displayOverride,
   onHover,
   onLeave,
 }: {
@@ -51,14 +72,26 @@ function FighterPanel({
   isWinner: boolean;
   isInGrappleControl: boolean;
   isGrappleVictim: boolean;
+  displayOverride?: {
+    hp: number;
+    maxHp: number;
+    armor: number;
+    atk: number;
+    hideLiveDetails?: boolean;
+  };
   onHover: (source: string, e: React.MouseEvent<HTMLElement>) => void;
   onLeave: () => void;
 }) {
   const [detailsExpanded, setDetailsExpanded] = useState(true);
   const ctx = engine.getContext();
-  const hpPct = Math.max(0, Math.min(100, (fighter.hp / fighter.maxHp) * 100));
-  const atkDelta = fighter.baseAtk - fighter.def.baseAtk;
-  const percDelta = fighter.basePerception - fighter.def.basePerception;
+  const shownHp = displayOverride ? displayOverride.hp : fighter.hp;
+  const shownMaxHp = displayOverride ? displayOverride.maxHp : fighter.maxHp;
+  const shownArmor = displayOverride ? displayOverride.armor : fighter.armor;
+  const shownAtk = displayOverride ? displayOverride.atk : fighter.baseAtk;
+  const hideLive = Boolean(displayOverride?.hideLiveDetails);
+  const hpPct = Math.max(0, Math.min(100, (shownHp / Math.max(1, shownMaxHp)) * 100));
+  const atkDelta = shownAtk - fighter.def.baseAtk;
+  const percDelta = hideLive ? 0 : fighter.basePerception - fighter.def.basePerception;
   const dieCount = fighter.def.combatDieCount ?? 1;
   const dieSides = fighter.def.combatDieSides ?? 100;
   const previewTable = buildEffectiveDamageTable(ctx, opponent, fighter).finalSlots;
@@ -120,15 +153,15 @@ function FighterPanel({
       <div className="hp-block">
         <div className="hp-label">
           <span>
-            HP: <strong>{fighter.hp}</strong> / {fighter.maxHp}
-            {fighter.turnDamageDealt > 0 && (
+            HP: <strong>{shownHp}</strong> / {shownMaxHp}
+            {!hideLive && fighter.turnDamageDealt > 0 && (
               <span className="turn-dmg-note">（本T输出 {fighter.turnDamageDealt}）</span>
             )}
           </span>
-          {fighter.armor > 0 && (
+          {shownArmor > 0 && (
             <span className="armor-badge">
-              护甲 {fighter.armor}
-              {fighter.flags.noArmorOverflow ? '·无溢出' : ''}
+              护甲 {shownArmor}
+              {!hideLive && fighter.flags.noArmorOverflow ? '·无溢出' : ''}
             </span>
           )}
         </div>
@@ -144,7 +177,7 @@ function FighterPanel({
         <div className="stat-box">
           <span className="stat-name">ATK</span>
           <span className="stat-val">
-            {fighter.baseAtk}
+            {shownAtk}
             {atkDelta !== 0 && (
               <span className={`stat-delta ${atkDelta > 0 ? 'pos' : 'neg'}`}>
                 {' '}
@@ -153,7 +186,7 @@ function FighterPanel({
             )}
           </span>
           <div className="stat-sub">
-            {fighter.turnBonusAtk !== 0 && (
+            {!hideLive && fighter.turnBonusAtk !== 0 && (
               <span
                 className={`stat-chip ${fighter.turnBonusAtk > 0 ? 'pos' : 'neg'} ${turnAtkSource ? 'has-tip' : ''}`}
                 onMouseEnter={turnAtkSource ? (e) => onHover(turnAtkSource, e) : undefined}
@@ -164,7 +197,7 @@ function FighterPanel({
                 本T {fighter.turnBonusAtk > 0 ? `+${fighter.turnBonusAtk}` : fighter.turnBonusAtk}
               </span>
             )}
-            {fighter.nextTurnAtkMod !== 0 && (
+            {!hideLive && fighter.nextTurnAtkMod !== 0 && (
               <span
                 className={`stat-chip ${fighter.nextTurnAtkMod > 0 ? 'pos' : 'neg'} ${nextAtkSource ? 'has-tip' : ''}`}
                 onMouseEnter={nextAtkSource ? (e) => onHover(nextAtkSource, e) : undefined}
@@ -230,13 +263,15 @@ function FighterPanel({
         )}
       </div>
 
-      <FighterStatusSection
-        fighter={fighter}
-        opponent={opponent}
-        isInGrappleControl={isInGrappleControl}
-        isGrappleVictim={isGrappleVictim}
-        skillNameMap={SKILL_NAME_MAP}
-      />
+      {!hideLive && (
+        <FighterStatusSection
+          fighter={fighter}
+          opponent={opponent}
+          isInGrappleControl={isInGrappleControl}
+          isGrappleVictim={isGrappleVictim}
+          skillNameMap={SKILL_NAME_MAP}
+        />
+      )}
 
       {detailsExpanded && (
         <>
@@ -359,6 +394,56 @@ export default function App() {
   );
   const logScrollRef = useRef<HTMLDivElement>(null);
 
+  // R0/R1: Step-by-roll playback state
+  const [playbackMode, setPlaybackMode] = useState<'turn' | 'roll'>('turn');
+  const [revealSteps, setRevealSteps] = useState<RevealStep[]>(() =>
+    buildRevealSteps(engine.state.events, {
+      A: engine.state.fighters.A.def.name,
+      B: engine.state.fighters.B.def.name,
+    }),
+  );
+  const [convertedEventCount, setConvertedEventCount] = useState<number>(() => engine.state.events.length);
+  const [playbackProgress, setPlaybackProgress] = useState<PlaybackProgress>(() => {
+    const initSteps = buildRevealSteps(engine.state.events, {
+      A: engine.state.fighters.A.def.name,
+      B: engine.state.fighters.B.def.name,
+    });
+    return createPlaybackProgress(createBattleSessionId('arena'), initSteps.length, engine.state.events.length, true);
+  });
+  const [autoPlay, setAutoPlay] = useState(false);
+  const [autoPlaySpeed, setAutoPlaySpeed] = useState<1 | 2 | 3>(1);
+  const [userScrolledUp, setUserScrolledUp] = useState(false);
+
+  // R2/R3: Highlight jump & reader modal
+  const [highlightedEventIndex, setHighlightedEventIndex] = useState<number | null>(null);
+  const [jumpedFromRecap, setJumpedFromRecap] = useState(false);
+  const [readerOpen, setReaderOpen] = useState(false);
+
+  const resetPlaybackForEngine = useCallback(
+    (nextEngine: BattleEngine, revealAllInitial: boolean) => {
+      setAutoPlay(false);
+      setUserScrolledUp(false);
+      setHighlightedEventIndex(null);
+      setJumpedFromRecap(false);
+      setReaderOpen(false);
+      const steps = buildRevealSteps(nextEngine.state.events, {
+        A: nextEngine.state.fighters.A.def.name,
+        B: nextEngine.state.fighters.B.def.name,
+      });
+      setRevealSteps(steps);
+      setConvertedEventCount(nextEngine.state.events.length);
+      setPlaybackProgress(
+        createPlaybackProgress(
+          createBattleSessionId('arena'),
+          steps.length,
+          nextEngine.state.events.length,
+          revealAllInitial,
+        ),
+      );
+    },
+    [],
+  );
+
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const mq = window.matchMedia(MOBILE_ARENA_QUERY);
@@ -400,7 +485,9 @@ export default function App() {
     if (!sameSetup) {
       setBattleInitOptions(undefined);
     }
-    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, nextInit));
+    const nextEngine = new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, nextInit);
+    setEngine(nextEngine);
+    resetPlaybackForEngine(nextEngine, playbackMode === 'turn');
     setBatchResult(null);
     setCenterTab('log');
     setActiveTourneyMatch((prev) =>
@@ -425,7 +512,9 @@ export default function App() {
     setFighterAId(nextA);
     setFighterBId(nextB);
     setSeedInput(nextSeed);
-    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, initOptions));
+    const nextEngine = new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], nextSeed, initOptions);
+    setEngine(nextEngine);
+    resetPlaybackForEngine(nextEngine, playbackMode === 'turn');
     setBatchResult(null);
     setCenterTab('log');
     setTick((t) => t + 1);
@@ -439,9 +528,14 @@ export default function App() {
     setFighterAId(req.fighterAId);
     setFighterBId(req.fighterBId);
     setSeedInput(req.seed);
-    setEngine(
-      new BattleEngine(FIGHTER_MAP[req.fighterAId], FIGHTER_MAP[req.fighterBId], req.seed, req.initOptions),
+    const nextEngine = new BattleEngine(
+      FIGHTER_MAP[req.fighterAId],
+      FIGHTER_MAP[req.fighterBId],
+      req.seed,
+      req.initOptions,
     );
+    setEngine(nextEngine);
+    resetPlaybackForEngine(nextEngine, playbackMode === 'turn');
     setBatchResult(null);
     setCenterTab('log');
     setTick((t) => t + 1);
@@ -454,7 +548,9 @@ export default function App() {
     setBattleInitOptions(undefined);
     setFighterAId(nextA);
     setFighterBId(nextB);
-    setEngine(new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], seedInput));
+    const nextEngine = new BattleEngine(FIGHTER_MAP[nextA], FIGHTER_MAP[nextB], seedInput);
+    setEngine(nextEngine);
+    resetPlaybackForEngine(nextEngine, playbackMode === 'turn');
     setBatchResult(null);
     setCenterTab('log');
     setTick((t) => t + 1);
@@ -462,10 +558,44 @@ export default function App() {
     setAppMode('arena');
   };
 
+  const state = engine.state;
+  const fighterNames = useMemo(
+    () => ({ A: state.fighters.A.def.name, B: state.fighters.B.def.name }),
+    [state.fighters.A.def.name, state.fighters.B.def.name],
+  );
+
+  const visibleView = useMemo(
+    () => deriveVisibleBattleView(state, revealSteps, playbackProgress),
+    [state, revealSteps, playbackProgress, state.events.length, state.finished],
+  );
+
+  const isRollMode = playbackMode === 'roll';
+  const effectiveFinished = isRollMode ? visibleView.isEndingRevealed : state.finished;
+  const effectiveTurn = isRollMode ? visibleView.visibleTurn : state.turn;
+  const effectiveWinner = isRollMode ? visibleView.visibleWinner : state.winner;
+  const effectiveWinReason = isRollMode ? visibleView.visibleWinReason : state.winReason;
+
+  const ensureStepsSynced = useCallback(
+    (autoAdvanceToEnd = false): RevealStep[] => {
+      const nextSteps = appendRevealSteps(revealSteps, engine.state.events, convertedEventCount, fighterNames);
+      if (nextSteps !== revealSteps) {
+        setRevealSteps(nextSteps);
+        setConvertedEventCount(engine.state.events.length);
+      }
+      setPlaybackProgress((prev) =>
+        syncPlaybackProgress(prev, nextSteps.length, engine.state.events.length, autoAdvanceToEnd),
+      );
+      return nextSteps;
+    },
+    [revealSteps, engine, convertedEventCount, fighterNames],
+  );
+
   const handleQuickCopyReport = async () => {
-    const ok = await copyTextToClipboard(
-      exportBattleReport(engine.state, seedInput, 'anke', 'debug'),
-    );
+    const content =
+      isRollMode && !effectiveFinished
+        ? exportRevealedFragment(state, seedInput, visibleView)
+        : exportBattleReport(state, seedInput, 'anke', 'debug');
+    const ok = await copyTextToClipboard(content);
     if (ok) {
       setQuickCopied(true);
       window.setTimeout(() => setQuickCopied(false), 1800);
@@ -474,13 +604,174 @@ export default function App() {
 
   const handleStep = () => {
     engine.stepTurn();
+    const nextSteps = appendRevealSteps(revealSteps, engine.state.events, convertedEventCount, fighterNames);
+    setRevealSteps(nextSteps);
+    setConvertedEventCount(engine.state.events.length);
+    setPlaybackProgress((prev) =>
+      syncPlaybackProgress(prev, nextSteps.length, engine.state.events.length, true),
+    );
     setTick((t) => t + 1);
   };
 
   const handleAuto = () => {
+    setAutoPlay(false);
     engine.runFullBattle(60);
+    const nextSteps = appendRevealSteps(revealSteps, engine.state.events, convertedEventCount, fighterNames);
+    setRevealSteps(nextSteps);
+    setConvertedEventCount(engine.state.events.length);
+    setPlaybackProgress((prev) =>
+      syncPlaybackProgress(prev, nextSteps.length, engine.state.events.length, true),
+    );
     setTick((t) => t + 1);
   };
+
+  // R1 unified step-by-roll advance entry
+  const handleRollNext = useCallback(() => {
+    if (playbackProgress.cursorStepIndex < revealSteps.length - 1) {
+      setPlaybackProgress((prev) => stepPlaybackForward(prev, revealSteps.length));
+      return;
+    }
+    if (engine.state.finished) {
+      setAutoPlay(false);
+      return;
+    }
+    const prevStepsLen = revealSteps.length;
+    engine.stepTurn();
+    const nextSteps = appendRevealSteps(revealSteps, engine.state.events, convertedEventCount, fighterNames);
+    setRevealSteps(nextSteps);
+    setConvertedEventCount(engine.state.events.length);
+    setPlaybackProgress((prev) => {
+      const synced = syncPlaybackProgress(prev, nextSteps.length, engine.state.events.length, false);
+      if (nextSteps.length > prevStepsLen) {
+        return stepPlaybackForward(synced, nextSteps.length);
+      }
+      return synced;
+    });
+    setTick((t) => t + 1);
+  }, [playbackProgress.cursorStepIndex, revealSteps, engine, convertedEventCount, fighterNames]);
+
+  const handleRollPrev = useCallback(() => {
+    setAutoPlay(false);
+    setPlaybackProgress((prev) => stepPlaybackBackward(prev));
+  }, []);
+
+  const handleRollFinishTurn = useCallback(() => {
+    setAutoPlay(false);
+    if (playbackProgress.cursorStepIndex < revealSteps.length - 1) {
+      setPlaybackProgress((prev) => revealPlaybackToTurnEnd(prev, revealSteps));
+      return;
+    }
+    if (engine.state.finished) return;
+    engine.stepTurn();
+    const nextSteps = appendRevealSteps(revealSteps, engine.state.events, convertedEventCount, fighterNames);
+    setRevealSteps(nextSteps);
+    setConvertedEventCount(engine.state.events.length);
+    setPlaybackProgress((prev) => {
+      const synced = syncPlaybackProgress(prev, nextSteps.length, engine.state.events.length, false);
+      return revealPlaybackToTurnEnd(synced, nextSteps, engine.state.turn);
+    });
+    setTick((t) => t + 1);
+  }, [playbackProgress.cursorStepIndex, revealSteps, engine, convertedEventCount, fighterNames]);
+
+  const handleRollRevealAll = useCallback(() => {
+    setAutoPlay(false);
+    if (!engine.state.finished) {
+      engine.runFullBattle(60);
+    }
+    const nextSteps = appendRevealSteps(revealSteps, engine.state.events, convertedEventCount, fighterNames);
+    setRevealSteps(nextSteps);
+    setConvertedEventCount(engine.state.events.length);
+    setPlaybackProgress((prev) => {
+      const synced = syncPlaybackProgress(prev, nextSteps.length, engine.state.events.length, false);
+      return revealAllPlayback(synced, nextSteps.length);
+    });
+    setTick((t) => t + 1);
+  }, [engine, revealSteps, convertedEventCount, fighterNames]);
+
+  const handleTogglePlaybackMode = (nextMode: 'turn' | 'roll') => {
+    if (nextMode === playbackMode) return;
+    setAutoPlay(false);
+    setPlaybackMode(nextMode);
+    if (nextMode === 'turn') {
+      ensureStepsSynced(true);
+    } else {
+      const nextSteps = ensureStepsSynced(false);
+      // If battle already finished and user switches to roll mode to watch from start, keep current cursor unless they want to step back
+      if (nextSteps.length > 0 && playbackProgress.cursorStepIndex < 0) {
+        setPlaybackProgress((prev) => jumpPlaybackToStep(prev, 0, nextSteps.length, true));
+      }
+    }
+  };
+
+  // Auto-play timer for roll mode
+  useEffect(() => {
+    if (!autoPlay || !isRollMode || appMode !== 'arena' || readerOpen) return;
+    if (effectiveFinished) {
+      setAutoPlay(false);
+      return;
+    }
+    const delayMs = autoPlaySpeed === 3 ? 280 : autoPlaySpeed === 2 ? 550 : 950;
+    const timer = window.setTimeout(() => {
+      handleRollNext();
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [autoPlay, isRollMode, appMode, readerOpen, effectiveFinished, autoPlaySpeed, handleRollNext]);
+
+  // Desktop keyboard shortcuts for roll mode (skip inputs/selects/textareas)
+  useEffect(() => {
+    if (!isRollMode || appMode !== 'arena' || readerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === ' ' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleRollNext();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleRollPrev();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        handleRollFinishTurn();
+      } else if (e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        setAutoPlay((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isRollMode, appMode, readerOpen, handleRollNext, handleRollPrev, handleRollFinishTurn]);
+
+  const handleJumpToHighlight = useCallback(
+    (highlight: BattleHighlight) => {
+      setCenterTab('log');
+      setJumpedFromRecap(true);
+      if (highlight.eventIndex !== undefined) {
+        if (isRollMode) {
+          const stepIdx = findStepIndexForEvent(revealSteps, highlight.eventIndex, true);
+          if (stepIdx >= 0) {
+            setPlaybackProgress((prev) => jumpPlaybackToStep(prev, stepIdx, revealSteps.length, true));
+          }
+        }
+        setHighlightedEventIndex(highlight.eventIndex);
+        window.requestAnimationFrame(() => {
+          const target = logScrollRef.current?.querySelector<HTMLElement>(
+            `[data-event-index="${highlight.eventIndex}"]`,
+          );
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        });
+      } else {
+        window.requestAnimationFrame(() => {
+          const target = logScrollRef.current?.querySelector<HTMLElement>(`[data-turn="${highlight.turn}"]`);
+          if (target) {
+            target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+        });
+      }
+    },
+    [isRollMode, revealSteps],
+  );
 
   const handleRandomSeed = () => {
     const newSeed = String(Math.floor(Math.random() * 1_000_000));
@@ -531,21 +822,36 @@ export default function App() {
     );
   };
 
-  const state = engine.state;
   const latestSnapshot = state.history[state.history.length - 1];
 
   useEffect(() => {
+    if (userScrolledUp || highlightedEventIndex !== null) return;
     const el = logScrollRef.current;
     if (el) {
       el.scrollTop = el.scrollHeight;
     }
-  }, [state.events.length, state.turn, state.finished, centerTab]);
+  }, [
+    state.events.length,
+    state.turn,
+    state.finished,
+    centerTab,
+    playbackProgress.cursorStepIndex,
+    userScrolledUp,
+    highlightedEventIndex,
+  ]);
 
+  const handleLogScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const el = e.currentTarget;
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setUserScrolledUp(distFromBottom > 48);
+  };
+
+  // R1 Tournament commit boundary: only commit once effectiveFinished is true
   useEffect(() => {
-    if (!state.finished || !activeTourneyMatch || activeTourneyMatch.committed) return;
+    if (!effectiveFinished || !activeTourneyMatch || activeTourneyMatch.committed) return;
     activeTourneyMatch.commitResult();
     setActiveTourneyMatch((prev) => (prev ? { ...prev, committed: true } : null));
-  }, [state.finished, activeTourneyMatch]);
+  }, [effectiveFinished, activeTourneyMatch]);
 
   // 切换模式时把滚动位置归位：window 与各视图内部滚动容器都要复位，
   // 否则从淘汰赛（长页面）跳回自由对决时会停在半截位置，需要手动上滑。
@@ -695,14 +1001,24 @@ export default function App() {
           <div className="mobile-hud-pair">
             {(['A', 'B'] as const).map((side) => {
               const ft = state.fighters[side];
-              const hpPct = Math.max(0, Math.min(100, (ft.hp / ft.maxHp) * 100));
-              const isWin = state.winner === side;
-              const isGrappleCtrl = state.activeGrapple?.controller === side;
-              const isGrappleVic = state.activeGrapple?.controller === (side === 'A' ? 'B' : 'A');
-              const turnAtk = ft.baseAtk + ft.turnBonusAtk;
+              const snap = visibleView.visibleSnapshot;
+              const curHp = isRollMode ? (side === 'A' ? snap.hpA : snap.hpB) : ft.hp;
+              const curMaxHp = isRollMode ? (side === 'A' ? snap.maxHpA : snap.maxHpB) : ft.maxHp;
+              const curArmor = isRollMode ? (side === 'A' ? snap.armorA : snap.armorB) : ft.armor;
+              const hpPct = Math.max(0, Math.min(100, (curHp / Math.max(1, curMaxHp)) * 100));
+              const isWin = effectiveWinner === side;
+              const isGrappleCtrl = isRollMode
+                ? snap.grappleController === side
+                : state.activeGrapple?.controller === side;
+              const isGrappleVic = isRollMode
+                ? snap.grappleController === (side === 'A' ? 'B' : 'A')
+                : state.activeGrapple?.controller === (side === 'A' ? 'B' : 'A');
+              const turnAtk = isRollMode ? (side === 'A' ? snap.atkA : snap.atkB) : ft.baseAtk + ft.turnBonusAtk;
               const tags: string[] = [];
-              if (ft.stunned) tags.push('眩晕');
-              if (ft.bleedTurns > 0) tags.push(`流血${ft.bleedTurns}`);
+              const isStun = isRollMode ? Boolean(side === 'A' ? snap.stunA : snap.stunB) : ft.stunned;
+              const curBleed = isRollMode ? (side === 'A' ? snap.bleedA ?? 0 : snap.bleedB ?? 0) : ft.bleedTurns;
+              if (isStun) tags.push('眩晕');
+              if (curBleed > 0) tags.push(`流血${curBleed}`);
               if (isGrappleCtrl) tags.push('组技控');
               if (isGrappleVic) tags.push('受控');
               return (
@@ -718,7 +1034,7 @@ export default function App() {
                       {ft.def.name}
                     </span>
                     <span className="mobile-hud-hp">
-                      {ft.hp}/{ft.maxHp}
+                      {curHp}/{curMaxHp}
                     </span>
                   </div>
                   <div className="mobile-hud-bar">
@@ -729,7 +1045,7 @@ export default function App() {
                   </div>
                   <div className="mobile-hud-stats">
                     <span>攻 {turnAtk}</span>
-                    <span>防 {ft.armor}</span>
+                    <span>防 {curArmor}</span>
                     <span>察 {ft.basePerception}</span>
                     {tags.length > 0 && <span className="mobile-hud-tag">{tags.join('·')}</span>}
                   </div>
@@ -785,9 +1101,28 @@ export default function App() {
               setFighterAId(nextId);
               resetBattle(nextId, fighterBId, seedInput);
             }}
-            isWinner={state.winner === 'A'}
-            isInGrappleControl={state.activeGrapple?.controller === 'A'}
-            isGrappleVictim={state.activeGrapple?.controller === 'B'}
+            isWinner={effectiveWinner === 'A'}
+            isInGrappleControl={
+              isRollMode
+                ? visibleView.visibleSnapshot.grappleController === 'A'
+                : state.activeGrapple?.controller === 'A'
+            }
+            isGrappleVictim={
+              isRollMode
+                ? visibleView.visibleSnapshot.grappleController === 'B'
+                : state.activeGrapple?.controller === 'B'
+            }
+            displayOverride={
+              isRollMode
+                ? {
+                    hp: visibleView.visibleSnapshot.hpA,
+                    maxHp: visibleView.visibleSnapshot.maxHpA,
+                    armor: visibleView.visibleSnapshot.armorA,
+                    atk: visibleView.visibleSnapshot.atkA,
+                    hideLiveDetails: !effectiveFinished,
+                  }
+                : undefined
+            }
             onHover={handleFormulaHover}
             onLeave={handleFormulaLeave}
           />
@@ -803,58 +1138,146 @@ export default function App() {
                 <span className="tourney-link-status">
                   {activeTourneyMatch.committed
                     ? '✓ 本场赛果已同步回写至淘汰赛'
-                    : '逐步模拟中 · 完赛后自动同步赛果（种子已锁定）'}
+                    : isRollMode
+                      ? '逐骰观看中 · 揭晓终局后自动同步赛果（返回淘汰赛将保留进度）'
+                      : '逐步模拟中 · 完赛后自动同步赛果（种子已锁定）'}
                 </span>
               </div>
               <button
                 type="button"
                 className="btn-secondary btn-xs"
-                onClick={() => setAppMode(activeTourneyMatch.sourceMode)}
+                onClick={() => {
+                  setAutoPlay(false);
+                  setAppMode(activeTourneyMatch.sourceMode);
+                }}
               >
                 返回淘汰赛
               </button>
             </div>
           )}
 
-          <div className={`turn-banner is-sticky ${!state.finished && !state.activeGrapple ? 'mobile-hide-idle' : ''}`}>
+          <div
+            className={`turn-banner is-sticky ${!effectiveFinished && !state.activeGrapple && !isRollMode ? 'mobile-hide-idle' : ''}`}
+          >
             <div className="turn-banner-info">
-              <span className="turn-pill desktop-only-inline">当前回合：T{state.turn}</span>
-              {state.finished ? (
+              <span className="turn-pill desktop-only-inline">当前回合：T{effectiveTurn}</span>
+              <div className="playback-mode-switch" role="group" aria-label="播放模式切换">
+                <button
+                  type="button"
+                  className={`pm-btn ${playbackMode === 'turn' ? 'active' : ''}`}
+                  onClick={() => handleTogglePlaybackMode('turn')}
+                >
+                  逐回合
+                </button>
+                <button
+                  type="button"
+                  className={`pm-btn ${playbackMode === 'roll' ? 'active' : ''}`}
+                  onClick={() => handleTogglePlaybackMode('roll')}
+                >
+                  逐骰模式
+                </button>
+              </div>
+              {effectiveFinished ? (
                 <span className="winner-pill">
-                  {state.winner === 'draw'
-                    ? `平局：${state.winReason}`
-                    : `胜者：${state.fighters[state.winner!].def.name}（${state.winReason}）`}
+                  {effectiveWinner === 'draw'
+                    ? `平局：${effectiveWinReason}`
+                    : `胜者：${state.fighters[effectiveWinner!].def.name}（${effectiveWinReason}）`}
                 </span>
               ) : (
                 <span className="status-hint">
-                  {state.activeGrapple
-                    ? `组技状态：【${state.activeGrapple.spec.name}】(${state.activeGrapple.turnsElapsed}/${state.activeGrapple.totalDuration}T)`
-                    : '等待下一回合判定'}
+                  {isRollMode && visibleView.currentStep?.prompt
+                    ? visibleView.currentStep.prompt
+                    : !isRollMode && state.activeGrapple
+                      ? `组技状态：【${state.activeGrapple.spec.name}】(${state.activeGrapple.turnsElapsed}/${state.activeGrapple.totalDuration}T)`
+                      : isRollMode && visibleView.visibleSnapshot.grappleLabel
+                        ? `组技状态：【${visibleView.visibleSnapshot.grappleLabel}】`
+                        : isRollMode
+                          ? '逐骰演进中（空格/→ 下一步 · ← 上一步 · Enter 看完本T）'
+                          : '等待下一回合判定'}
                 </span>
               )}
             </div>
 
-            {/* 模拟执行操作统一收口：单局推演 | 批量采样 */}
+            {/* 模拟执行操作统一收口：逐回合 / 逐骰 | 批量采样 */}
             <div className="turn-actions">
               <button type="button" className="btn-secondary btn-xs" onClick={() => resetBattle()}>
                 重置
               </button>
-              <button
-                type="button"
-                className="btn-primary btn-xs"
-                disabled={state.finished}
-                onClick={handleStep}
-              >
-                推进一回合
-              </button>
-              <button
-                type="button"
-                className="btn-accent btn-xs"
-                disabled={state.finished}
-                onClick={handleAuto}
-              >
-                一键完赛
-              </button>
+              {isRollMode ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    disabled={playbackProgress.cursorStepIndex <= 0}
+                    onClick={handleRollPrev}
+                    title="回看上一步（快捷键 ←）"
+                  >
+                    上一步
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary btn-xs"
+                    disabled={effectiveFinished}
+                    onClick={handleRollNext}
+                    title="揭晓下一步（快捷键 Space / →）"
+                  >
+                    下一步
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    disabled={effectiveFinished}
+                    onClick={handleRollFinishTurn}
+                    title="看完当前回合（快捷键 Enter）"
+                  >
+                    看完本回合
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-accent btn-xs"
+                    disabled={effectiveFinished}
+                    onClick={handleRollRevealAll}
+                  >
+                    直接看完
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn-xs ${autoPlay ? 'btn-accent' : 'btn-secondary'}`}
+                    disabled={effectiveFinished}
+                    onClick={() => setAutoPlay((v) => !v)}
+                    title="自动逐骰播放/暂停（快捷键 P）"
+                  >
+                    {autoPlay ? '暂停' : '自动'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost btn-xs"
+                    onClick={() => setAutoPlaySpeed((s) => (s === 1 ? 2 : s === 2 ? 3 : 1))}
+                    title="切换自动播放倍速"
+                  >
+                    {autoPlaySpeed}x
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary btn-xs"
+                    disabled={state.finished}
+                    onClick={handleStep}
+                  >
+                    推进一回合
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-accent btn-xs"
+                    disabled={state.finished}
+                    onClick={handleAuto}
+                  >
+                    一键完赛
+                  </button>
+                </>
+              )}
               <span className="turn-actions-divider" aria-hidden="true" />
               <button type="button" className="btn-secondary btn-xs" onClick={handleBatch}>
                 {batchRunning ? `模拟中 ${batchProgress.done}/${batchProgress.total}（点此停止）` : '批量 500 场'}
@@ -862,59 +1285,64 @@ export default function App() {
             </div>
           </div>
 
-          {latestSnapshot?.lastClash && (
-            <div className="stage-box clash-stage-box">
-              <div className="clash-box">
-                <div className={`clash-side ${latestSnapshot.lastClash.winner === 'A' ? 'win' : ''}`}>
-                  <strong>{state.fighters.A.def.name}</strong>
-                  <span>
-                    {latestSnapshot.lastClash.sideA.formula ? (
-                      <FormulaInline
-                        formula={latestSnapshot.lastClash.sideA.formula}
-                        onHover={handleFormulaHover}
-                        onLeave={handleFormulaLeave}
-                      />
-                    ) : (
-                      <>
-                        {latestSnapshot.lastClash.sideA.atk}
-                        {latestSnapshot.lastClash.sideA.roll !== undefined
-                          ? ` + ${latestSnapshot.lastClash.sideA.roll} = ${latestSnapshot.lastClash.sideA.total}`
-                          : ''}
-                      </>
-                    )}
-                    {latestSnapshot.lastClash.sideA.note
-                      ? ` (${latestSnapshot.lastClash.sideA.note})`
-                      : ''}
+          {(() => {
+            const clashToShow = isRollMode
+              ? visibleView.visibleClash
+              : latestSnapshot?.lastClash
+                ? { turn: latestSnapshot.turn, isPending: false, clash: latestSnapshot.lastClash }
+                : null;
+            if (!clashToShow) return null;
+            const c = clashToShow.clash;
+            return (
+              <div className={`stage-box clash-stage-box ${clashToShow.isPending ? 'is-pending-clash' : ''}`}>
+                <div className="clash-box">
+                  <div className={`clash-side ${!clashToShow.isPending && c.winner === 'A' ? 'win' : ''}`}>
+                    <strong>{state.fighters.A.def.name}</strong>
+                    <span>
+                      {!clashToShow.isPending && c.sideA.formula ? (
+                        <FormulaInline
+                          formula={c.sideA.formula}
+                          onHover={handleFormulaHover}
+                          onLeave={handleFormulaLeave}
+                        />
+                      ) : (
+                        <>
+                          {c.sideA.atk}
+                          {!clashToShow.isPending && c.sideA.roll !== undefined
+                            ? ` + ${c.sideA.roll} = ${c.sideA.total}`
+                            : ''}
+                        </>
+                      )}
+                      {c.sideA.note ? ` (${c.sideA.note})` : ''}
+                    </span>
+                  </div>
+                  <span className="vs-label" title={`T${clashToShow.turn} 最近拼点`}>
+                    {clashToShow.isPending ? `T${clashToShow.turn} 待掷` : `T${clashToShow.turn} VS`}
                   </span>
-                </div>
-                <span className="vs-label" title={`T${latestSnapshot.turn} 最近拼点`}>
-                  T{latestSnapshot.turn} VS
-                </span>
-                <div className={`clash-side ${latestSnapshot.lastClash.winner === 'B' ? 'win' : ''}`}>
-                  <strong>{state.fighters.B.def.name}</strong>
-                  <span>
-                    {latestSnapshot.lastClash.sideB.formula ? (
-                      <FormulaInline
-                        formula={latestSnapshot.lastClash.sideB.formula}
-                        onHover={handleFormulaHover}
-                        onLeave={handleFormulaLeave}
-                      />
-                    ) : (
-                      <>
-                        {latestSnapshot.lastClash.sideB.atk}
-                        {latestSnapshot.lastClash.sideB.roll !== undefined
-                          ? ` + ${latestSnapshot.lastClash.sideB.roll} = ${latestSnapshot.lastClash.sideB.total}`
-                          : ''}
-                      </>
-                    )}
-                    {latestSnapshot.lastClash.sideB.note
-                      ? ` (${latestSnapshot.lastClash.sideB.note})`
-                      : ''}
-                  </span>
+                  <div className={`clash-side ${!clashToShow.isPending && c.winner === 'B' ? 'win' : ''}`}>
+                    <strong>{state.fighters.B.def.name}</strong>
+                    <span>
+                      {!clashToShow.isPending && c.sideB.formula ? (
+                        <FormulaInline
+                          formula={c.sideB.formula}
+                          onHover={handleFormulaHover}
+                          onLeave={handleFormulaLeave}
+                        />
+                      ) : (
+                        <>
+                          {c.sideB.atk}
+                          {!clashToShow.isPending && c.sideB.roll !== undefined
+                            ? ` + ${c.sideB.roll} = ${c.sideB.total}`
+                            : ''}
+                        </>
+                      )}
+                      {c.sideB.note ? ` (${c.sideB.note})` : ''}
+                    </span>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {batchResult && (
             <div className="stage-box batch-box">
@@ -942,8 +1370,10 @@ export default function App() {
           )}
 
           {(() => {
-            const visibleEvents = state.events;
-            const showRecapTab = state.finished && !isMobileViewport;
+            const shownIndexedEvents = isRollMode
+              ? visibleView.visibleEvents
+              : state.events.map((event, eventIndex) => ({ eventIndex, event }));
+            const showRecapTab = effectiveFinished && !isMobileViewport;
             const activeTab = showRecapTab ? centerTab : 'log';
             return (
               <div className="stage-box log-box arena-stage-panel">
@@ -957,14 +1387,18 @@ export default function App() {
                         className={`stage-tab ${activeTab === 'log' ? 'active' : ''}`}
                         onClick={() => setCenterTab('log')}
                       >
-                        战斗战报（T{state.turn} · {visibleEvents.length} 条）
+                        战斗战报（T{effectiveTurn} · {shownIndexedEvents.length} 条）
                       </button>
                       <button
                         type="button"
                         role="tab"
                         aria-selected={activeTab === 'recap'}
                         className={`stage-tab ${activeTab === 'recap' ? 'active' : ''}`}
-                        onClick={() => setCenterTab('recap')}
+                        onClick={() => {
+                          setJumpedFromRecap(false);
+                          setHighlightedEventIndex(null);
+                          setCenterTab('recap');
+                        }}
                       >
                         战后复盘
                         {activeTab !== 'recap' && <span className="stage-tab-dot" aria-hidden="true" />}
@@ -973,20 +1407,42 @@ export default function App() {
                   ) : (
                     <h3>
                       {isMobileViewport
-                        ? `战报 · ${visibleEvents.length} 条`
-                        : `战斗战报（T${state.turn} · ${visibleEvents.length} 条）`}
+                        ? `战报 · ${shownIndexedEvents.length} 条`
+                        : `战斗战报（T${effectiveTurn} · ${shownIndexedEvents.length} 条）`}
                     </h3>
                   )}
 
                   {activeTab === 'log' && (
                     <div className="btn-group">
-                      {state.turn > 0 && (
+                      {jumpedFromRecap && showRecapTab && (
+                        <button
+                          type="button"
+                          className="btn-accent btn-xs"
+                          onClick={() => {
+                            setJumpedFromRecap(false);
+                            setHighlightedEventIndex(null);
+                            setCenterTab('recap');
+                          }}
+                        >
+                          返回复盘
+                        </button>
+                      )}
+                      {shownIndexedEvents.length > 0 && (
+                        <button
+                          type="button"
+                          className="btn-secondary btn-xs"
+                          onClick={() => setReaderOpen(true)}
+                        >
+                          阅读模式
+                        </button>
+                      )}
+                      {effectiveTurn > 0 && (
                         <button
                           type="button"
                           className="btn-secondary btn-xs"
                           onClick={handleQuickCopyReport}
                         >
-                          {quickCopied ? '已复制 ✓' : '复制'}
+                          {quickCopied ? '已复制 ✓' : isRollMode && !effectiveFinished ? '复制已揭晓' : '复制'}
                         </button>
                       )}
                       <button
@@ -1001,16 +1457,44 @@ export default function App() {
                 </div>
 
                 {activeTab === 'log' ? (
-                  <BattleLogList
-                    events={visibleEvents}
-                    expandAllTables={expandAllTables}
-                    onHover={handleFormulaHover}
-                    onLeave={handleFormulaLeave}
-                    scrollRef={logScrollRef}
-                  />
+                  <div className="log-scroll-wrap">
+                    <BattleLogList
+                      indexedEvents={shownIndexedEvents}
+                      expandAllTables={expandAllTables}
+                      onHover={handleFormulaHover}
+                      onLeave={handleFormulaLeave}
+                      scrollRef={logScrollRef}
+                      highlightedEventIndex={highlightedEventIndex}
+                      onScroll={handleLogScroll}
+                    />
+                    {userScrolledUp && (
+                      <button
+                        type="button"
+                        className="btn-primary btn-xs scroll-to-latest-btn"
+                        onClick={() => {
+                          setUserScrolledUp(false);
+                          setHighlightedEventIndex(null);
+                          if (logScrollRef.current) {
+                            logScrollRef.current.scrollTo({
+                              top: logScrollRef.current.scrollHeight,
+                              behavior: 'smooth',
+                            });
+                          }
+                        }}
+                      >
+                        回到最新事件 ↓
+                      </button>
+                    )}
+                  </div>
                 ) : (
                   <div className="stage-recap-scroll">
-                    <MatchRecapPanel state={state} seed={seedInput} compact />
+                    <MatchRecapPanel
+                      state={state}
+                      seed={seedInput}
+                      compact
+                      onJumpToHighlight={handleJumpToHighlight}
+                      onOpenReader={() => setReaderOpen(true)}
+                    />
                   </div>
                 )}
               </div>
@@ -1028,9 +1512,28 @@ export default function App() {
               setFighterBId(nextId);
               resetBattle(fighterAId, nextId, seedInput);
             }}
-            isWinner={state.winner === 'B'}
-            isInGrappleControl={state.activeGrapple?.controller === 'B'}
-            isGrappleVictim={state.activeGrapple?.controller === 'A'}
+            isWinner={effectiveWinner === 'B'}
+            isInGrappleControl={
+              isRollMode
+                ? visibleView.visibleSnapshot.grappleController === 'B'
+                : state.activeGrapple?.controller === 'B'
+            }
+            isGrappleVictim={
+              isRollMode
+                ? visibleView.visibleSnapshot.grappleController === 'A'
+                : state.activeGrapple?.controller === 'A'
+            }
+            displayOverride={
+              isRollMode
+                ? {
+                    hp: visibleView.visibleSnapshot.hpB,
+                    maxHp: visibleView.visibleSnapshot.maxHpB,
+                    armor: visibleView.visibleSnapshot.armorB,
+                    atk: visibleView.visibleSnapshot.atkB,
+                    hideLiveDetails: !effectiveFinished,
+                  }
+                : undefined
+            }
             onHover={handleFormulaHover}
             onLeave={handleFormulaLeave}
           />
@@ -1039,40 +1542,42 @@ export default function App() {
 
       {appMode === 'arena' && (
         <div className="mobile-action-dock" role="toolbar" aria-label="快捷战斗操作">
-          <span className={`mobile-dock-turn ${state.finished ? 'finished' : ''}`}>
-            {state.finished ? '终' : `T${state.turn}`}
+          <span className={`mobile-dock-turn ${effectiveFinished ? 'finished' : ''}`}>
+            {effectiveFinished ? '终' : `T${effectiveTurn}`}
           </span>
           <button
             type="button"
             className="btn-secondary mobile-dock-reset"
             onClick={() => {
-              handleRandomSeed();
+              handleTogglePlaybackMode(isRollMode ? 'turn' : 'roll');
               setMobileArenaTab('battle');
             }}
           >
-            重开
+            {isRollMode ? '逐回合' : '逐骰'}
           </button>
           <button
             type="button"
             className="btn-primary mobile-dock-step"
-            disabled={state.finished}
+            disabled={effectiveFinished}
             onClick={() => {
-              handleStep();
+              if (isRollMode) handleRollNext();
+              else handleStep();
               setMobileArenaTab('battle');
             }}
           >
-            下一回合
+            {isRollMode ? '下一步' : '下一回合'}
           </button>
           <button
             type="button"
             className="btn-accent mobile-dock-auto"
-            disabled={state.finished}
+            disabled={effectiveFinished}
             onClick={() => {
-              handleAuto();
+              if (isRollMode) handleRollRevealAll();
+              else handleAuto();
               setMobileArenaTab('battle');
             }}
           >
-            一键完赛
+            {isRollMode ? '直接看完' : '一键完赛'}
           </button>
         </div>
       )}
@@ -1114,6 +1619,18 @@ export default function App() {
           }}
         />
       </div>
+
+      {readerOpen && (
+        <BattleReaderModal
+          state={state}
+          seed={seedInput}
+          visibleView={isRollMode ? visibleView : undefined}
+          initialHighlightEventIndex={highlightedEventIndex}
+          onClose={() => setReaderOpen(false)}
+          onHover={handleFormulaHover}
+          onLeave={handleFormulaLeave}
+        />
+      )}
 
       {tooltip && (
         <div className="floating-tip" style={{ left: tooltip.x, top: tooltip.y }}>

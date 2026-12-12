@@ -34,6 +34,15 @@ export interface BattleHighlight {
   turn: number;
   kind: BattleHighlightKind;
   text: string;
+  /** Original index in BattleState.events for exact jump-to-event navigation */
+  eventIndex?: number;
+  side?: Side;
+  /** Optional probability annotation when exact dice/threshold rules are known */
+  probability?: {
+    pct: number;
+    basis: string;
+  };
+  importance?: number;
 }
 
 export interface SideRecap {
@@ -231,22 +240,222 @@ function buildBattleTags(
   return tags.slice(0, 3);
 }
 
-export function summarizeBattle(state: BattleState): MatchRecap {
-  const highlights: BattleHighlight[] = [];
+const FIRST_TRANSFORM_RE =
+  /开启【|解禁|觉醒|凭神|神魔|降魔|杀意解放|解放【|领域展开|杀戮模式|柔打结合|千年一息|无形×武/;
+
+function computePerceptionProbPct(pm: NonNullable<import('./types').BattleEvent['perceptionMeta']>): number | null {
+  if (pm.dieSides <= 0) return null;
+  const minNeeded = pm.failIf === '>=' ? pm.threshold - pm.effectiveBase : pm.threshold - pm.effectiveBase + 1;
+  const clampedMin = Math.max(1, Math.min(pm.dieSides + 1, minNeeded));
+  const singleSuccess = Math.max(0, Math.min(1, (pm.dieSides - clampedMin + 1) / pm.dieSides));
+  const successProb = pm.rerolled ? 1 - (1 - singleSuccess) * (1 - singleSuccess) : singleSuccess;
+  const actualProb = pm.perceived ? successProb : 1 - successProb;
+  return Number((actualProb * 100).toFixed(1));
+}
+
+export interface SummarizeBattleOptions {
+  /** When viewing mid-battle, restrict highlight extraction to events <= maxEventIndex */
+  maxEventIndex?: number;
+  /** Whether the battle ending has been revealed (defaults to state.finished) */
+  endingRevealed?: boolean;
+}
+
+export function summarizeBattle(
+  state: BattleState,
+  options?: SummarizeBattleOptions,
+): MatchRecap {
+  const maxEventIndex = options?.maxEventIndex ?? state.events.length - 1;
+  const endingRevealed = options?.endingRevealed ?? state.finished;
+  const eventsEnd = Math.min(state.events.length - 1, maxEventIndex);
+
+  const rawHighlights: BattleHighlight[] = [];
   const seenKeys = new Set<string>();
   const seenClutchTagsByTurn = new Map<string, number>();
+  const lethalSavedEvents = new Set<number>();
 
-  for (const ev of state.events) {
+  // Trackers for structured R2 highlights
+  const dodgeStreakBySide: Record<Side, { count: number; triggered: boolean }> = {
+    A: { count: 0, triggered: false },
+    B: { count: 0, triggered: false },
+  };
+  const firstTransformBySide: Record<Side, boolean> = { A: false, B: false };
+  // (side:turn) -> { totalEffective, bestEventIndex, bestAmount, turn, side }
+  const turnDamageAgg = new Map<
+    string,
+    { side: Side; turn: number; totalEffective: number; bestEventIndex: number; bestAmount: number }
+  >();
+
+  const pushHighlight = (hl: BattleHighlight) => {
+    const dedupeKey = `${hl.turn}:${hl.kind}:${hl.eventIndex ?? -1}:${hl.text}`;
+    if (seenKeys.has(dedupeKey)) return;
+    seenKeys.add(dedupeKey);
+    rawHighlights.push(hl);
+  };
+
+  for (let idx = 0; idx <= eventsEnd; idx++) {
+    const ev = state.events[idx];
+
+    // 1. Structured comeback clash
+    if (ev.clashMeta?.flippedByMod && ev.clash) {
+      const cm = ev.clashMeta;
+      const winSide = ev.clash.winner;
+      if (winSide === 'A' || winSide === 'B') {
+        const winName = state.fighters[winSide].def.name;
+        const preDiff = Math.abs(cm.preModTotalA - cm.preModTotalB);
+        const postDiff = Math.abs(cm.postModTotalA - cm.postModTotalB);
+        pushHighlight({
+          turn: ev.turn,
+          kind: 'comeback_clash',
+          eventIndex: idx,
+          side: winSide,
+          importance: 85,
+          text: `${winName} 拼点极限反超（修正前落后 ${preDiff} → 修正后反超 ${postDiff}）`,
+        });
+      }
+    }
+
+    // 2. Structured 1 HP survival & active lethal save
+    if (ev.lethalSaveMeta) {
+      lethalSavedEvents.add(idx);
+      const savedName = state.fighters[ev.lethalSaveMeta.side].def.name;
+      pushHighlight({
+        turn: ev.turn,
+        kind: 'one_hp_survive',
+        eventIndex: idx,
+        side: ev.lethalSaveMeta.side,
+        importance: 92,
+        text: `【主动保命】${savedName} 触发濒死续命（残余 HP ${ev.lethalSaveMeta.hpAfter}）：${ev.text}`,
+      });
+    } else if (
+      ev.damageMeta &&
+      ev.damageMeta.hpBefore > 1 &&
+      ev.damageMeta.hpAfter === 1 &&
+      !lethalSavedEvents.has(idx)
+    ) {
+      const defName = state.fighters[ev.damageMeta.defenderSide].def.name;
+      pushHighlight({
+        turn: ev.turn,
+        kind: 'one_hp_survive',
+        eventIndex: idx,
+        side: ev.damageMeta.defenderSide,
+        importance: 88,
+        text: `${defName} 顶住 ${ev.damageMeta.label}（-${ev.damageMeta.finalHpLoss}），1 HP 极限生还！`,
+      });
+    }
+
+    // 3. Structured consecutive dodge streak (evadable attacks only)
+    if (ev.dodgeMeta && ev.dodgeMeta.evadable) {
+      const dm = ev.dodgeMeta;
+      const tracker = dodgeStreakBySide[dm.defenderSide];
+      if (dm.dodged) {
+        tracker.count += 1;
+        if (tracker.count >= 2 && !tracker.triggered) {
+          tracker.triggered = true;
+          const defName = state.fighters[dm.defenderSide].def.name;
+          pushHighlight({
+            turn: ev.turn,
+            kind: 'dodge_streak',
+            eventIndex: idx,
+            side: dm.defenderSide,
+            importance: 75,
+            text: `${defName} 达成连续 ${tracker.count} 次回避！`,
+          });
+        }
+      } else {
+        tracker.count = 0;
+        tracker.triggered = false;
+      }
+    }
+
+    // 4. Structured per-turn effective damage aggregation (for max_turn_damage at match end)
+    if (
+      ev.damageMeta &&
+      ev.damageMeta.attackerSide !== ev.damageMeta.defenderSide &&
+      ev.damageMeta.source !== 'self' &&
+      ev.damageMeta.effectiveHpLoss > 0
+    ) {
+      const dm = ev.damageMeta;
+      const aggKey = `${dm.attackerSide}:${ev.turn}`;
+      const prev = turnDamageAgg.get(aggKey);
+      if (!prev) {
+        turnDamageAgg.set(aggKey, {
+          side: dm.attackerSide,
+          turn: ev.turn,
+          totalEffective: dm.effectiveHpLoss,
+          bestEventIndex: idx,
+          bestAmount: dm.effectiveHpLoss,
+        });
+      } else {
+        prev.totalEffective += dm.effectiveHpLoss;
+        if (dm.effectiveHpLoss > prev.bestAmount) {
+          prev.bestAmount = dm.effectiveHpLoss;
+          prev.bestEventIndex = idx;
+        }
+      }
+    }
+
+    // 5. First transform / form activation per side
+    if ((ev.kind === 'status' || ev.kind === 'skill') && FIRST_TRANSFORM_RE.test(ev.text)) {
+      const matchedSide: Side | null = ev.text.startsWith(state.fighters.A.def.name)
+        ? 'A'
+        : ev.text.startsWith(state.fighters.B.def.name)
+          ? 'B'
+          : null;
+      if (matchedSide && !firstTransformBySide[matchedSide]) {
+        firstTransformBySide[matchedSide] = true;
+        pushHighlight({
+          turn: ev.turn,
+          kind: 'first_transform',
+          eventIndex: idx,
+          side: matchedSide,
+          importance: 80,
+          text: ev.text,
+        });
+      }
+    }
+
+    // 6. Low-probability perception check (exact dice + threshold + reroll)
+    if (ev.perceptionMeta && ev.perceptionMeta.dieSides > 0) {
+      const pm = ev.perceptionMeta;
+      const probPct = computePerceptionProbPct(pm);
+      if (probPct !== null && probPct > 0 && probPct <= 15) {
+        const defName = state.fighters[pm.defenderSide].def.name;
+        const outcomeStr = pm.perceived ? `识破【${pm.skillName}】` : `未能识破【${pm.skillName}】`;
+        const rerollStr = pm.rerolled ? '双掷取高 ' : '';
+        pushHighlight({
+          turn: ev.turn,
+          kind: 'low_prob',
+          eventIndex: idx,
+          side: pm.defenderSide,
+          importance: 78,
+          probability: {
+            pct: probPct,
+            basis: `${rerollStr}1d${pm.dieSides} + ${pm.effectiveBase} ${pm.failIf} ${pm.threshold}`,
+          },
+          text: `低概率事件（${probPct}%）：${defName} ${outcomeStr}`,
+        });
+      }
+    }
+
+    // 7. Existing highlight extraction (with eventIndex & legacy fallback)
     let kind: BattleHighlight['kind'] | null = ev.highlight ?? null;
-    if (!kind) {
+    if (ev.lethalSaveMeta && kind === 'clutch') {
+      // Already captured as one_hp_survive with active lethal save tag; avoid duplicate on same event
+      kind = null;
+    }
+    if (!kind && !ev.lethalSaveMeta) {
       if (ev.kind === 'crit') kind = 'crit';
       else if (ev.kind === 'fumble' && ev.tableDisplay) kind = 'fumble';
       else if (ev.kind === 'limb_break' && ev.tableDisplay) kind = 'limb_break';
       else if (ev.kind === 'ko') kind = 'ko';
       else if (CLUTCH_RE.test(ev.text)) {
         if (ev.kind === 'damage') {
-          const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
-          const dmgVal = dmgMatch ? Number(dmgMatch[1]) : 0;
+          const dmgVal =
+            ev.damageMeta?.finalHpLoss ??
+            (() => {
+              const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
+              return dmgMatch ? Number(dmgMatch[1]) : 0;
+            })();
           if (LOW_DMG_DOT_RE.test(ev.text) && dmgVal < 4) continue;
           const alreadyLogged = Array.from(seenClutchTagsByTurn.keys()).some(
             (k) => k.startsWith(`${ev.turn}:`) && ev.text.includes(k.slice(`${ev.turn}:`.length)),
@@ -255,17 +464,40 @@ export function summarizeBattle(state: BattleState): MatchRecap {
         }
         kind = 'clutch';
       } else if (ev.kind === 'damage') {
-        const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
-        if (dmgMatch && Number(dmgMatch[1]) >= 7) {
+        const dmgVal =
+          ev.damageMeta?.finalHpLoss ??
+          (() => {
+            const dmgMatch = ev.text.match(/造成[^点]*?(\d+)\s*点伤害/);
+            return dmgMatch ? Number(dmgMatch[1]) : 0;
+          })();
+        if (dmgVal >= 7) {
           kind = 'clutch';
         }
       }
     }
 
     if (!kind) continue;
-    const dedupeKey = `${ev.turn}:${kind}:${ev.text}`;
-    if (seenKeys.has(dedupeKey)) continue;
-    seenKeys.add(dedupeKey);
+
+    if (kind === 'ko' && ev.koMeta) {
+      const km = ev.koMeta;
+      const finSource =
+        km.defeatCause === 'fatal_self_damage'
+          ? '（自伤致死）'
+          : km.defeatCause === 'deadline_expired'
+            ? '（期限判负）'
+            : km.sourceLabel
+              ? ` · 决胜技【${km.sourceLabel}】`
+              : '';
+      pushHighlight({
+        turn: ev.turn,
+        kind: 'ko',
+        eventIndex: idx,
+        side: km.winner === 'A' || km.winner === 'B' ? km.winner : undefined,
+        importance: 100,
+        text: `${ev.text}${finSource}`,
+      });
+      continue;
+    }
 
     if (kind === 'clutch') {
       const tag = extractBracketTag(ev.text);
@@ -273,23 +505,91 @@ export function summarizeBattle(state: BattleState): MatchRecap {
         const tagKey = `${ev.turn}:${tag}`;
         const prevIdx = seenClutchTagsByTurn.get(tagKey);
         if (prevIdx !== undefined && ev.kind !== 'damage') {
-          if (highlights[prevIdx].text.includes('发动技能【') && !ev.text.includes('发动技能【')) {
-            highlights[prevIdx] = { turn: ev.turn, kind, text: ev.text };
+          if (
+            rawHighlights[prevIdx] &&
+            rawHighlights[prevIdx].text.includes('发动技能【') &&
+            !ev.text.includes('发动技能【')
+          ) {
+            rawHighlights[prevIdx] = {
+              turn: ev.turn,
+              kind,
+              eventIndex: idx,
+              importance: 70,
+              text: ev.text,
+            };
           }
           continue;
         }
-        seenClutchTagsByTurn.set(tagKey, highlights.length);
+        seenClutchTagsByTurn.set(tagKey, rawHighlights.length);
       }
     }
 
-    if (highlights.length >= 16) {
-      if (kind === 'ko') {
-        highlights[highlights.length - 1] = { turn: ev.turn, kind, text: ev.text };
-      }
-      continue;
-    }
-    highlights.push({ turn: ev.turn, kind, text: ev.text });
+    const baseImportance =
+      kind === 'ko'
+        ? 100
+        : kind === 'limb_break'
+          ? 90
+          : kind === 'crit'
+            ? 84
+            : kind === 'fumble'
+              ? 82
+              : 70;
+    pushHighlight({
+      turn: ev.turn,
+      kind,
+      eventIndex: idx,
+      importance: baseImportance,
+      text: ev.text,
+    });
   }
+
+  // Whole-match ranking highlights are only emitted once ending is revealed
+  if (endingRevealed && turnDamageAgg.size > 0) {
+    let bestTurnDmg: {
+      side: Side;
+      turn: number;
+      totalEffective: number;
+      bestEventIndex: number;
+      bestAmount: number;
+    } | null = null;
+    for (const entry of turnDamageAgg.values()) {
+      if (
+        !bestTurnDmg ||
+        entry.totalEffective > bestTurnDmg.totalEffective ||
+        (entry.totalEffective === bestTurnDmg.totalEffective && entry.turn < bestTurnDmg.turn)
+      ) {
+        bestTurnDmg = entry;
+      }
+    }
+    if (bestTurnDmg && bestTurnDmg.totalEffective >= 6) {
+      const atkName = state.fighters[bestTurnDmg.side].def.name;
+      pushHighlight({
+        turn: bestTurnDmg.turn,
+        kind: 'max_turn_damage',
+        eventIndex: bestTurnDmg.bestEventIndex,
+        side: bestTurnDmg.side,
+        importance: 86,
+        text: `最大单回合输出：${atkName} 在 T${bestTurnDmg.turn} 造成 ${bestTurnDmg.totalEffective} 点有效伤害`,
+      });
+    }
+  }
+
+  // Curate top 16 highlights by importance while preserving chronological (turn, eventIndex) order
+  let highlights: BattleHighlight[];
+  if (rawHighlights.length <= 16) {
+    highlights = rawHighlights;
+  } else {
+    const scored = rawHighlights.map((h, order) => ({
+      h,
+      order,
+      score: h.importance ?? 70,
+    }));
+    scored.sort((a, b) => b.score - a.score || a.order - b.order);
+    const selected = scored.slice(0, 16);
+    selected.sort((a, b) => a.order - b.order);
+    highlights = selected.map((x) => x.h);
+  }
+  highlights.sort((a, b) => a.turn - b.turn || (a.eventIndex ?? 0) - (b.eventIndex ?? 0));
 
   const sideA = buildSideRecap(state, 'A');
   const sideB = buildSideRecap(state, 'B');

@@ -1,5 +1,6 @@
 import { summarizeBattle } from './analytics';
 import type { SideRecap } from './analytics';
+import type { IndexedBattleEvent } from './battlePlayback';
 import { BattleEngine } from './combatEngine';
 import { getMatchInitOptions } from './tournament';
 import type { TournamentMatch, TournamentState } from './tournament';
@@ -10,45 +11,77 @@ export type ReportVerbosity = 'digest' | 'standard' | 'debug';
 
 const DIGEST_STATUS_RE = /开启|解禁|解除|觉醒|锁|复活|免死|眩晕|重伤|流血|护甲|领域/;
 
+export function isKeyBattleEvent(ev: BattleEvent): boolean {
+  if (ev.highlight) return true;
+  if (ev.clashMeta?.flippedByMod) return true;
+  if (ev.lethalSaveMeta) return true;
+  if (ev.damageMeta && ev.damageMeta.hpBefore > 1 && ev.damageMeta.hpAfter === 1) return true;
+  if (ev.kind === 'ko' || ev.kind === 'crit' || ev.kind === 'fumble' || ev.kind === 'limb_break') {
+    return true;
+  }
+  if (ev.kind === 'damage') {
+    const dmg = ev.damageMeta?.finalHpLoss ?? 0;
+    if (dmg >= 6) return true;
+  }
+  if (ev.kind === 'status' && DIGEST_STATUS_RE.test(ev.text)) return true;
+  if (ev.kind === 'skill' && (ev.text.includes('识破') || ev.text.includes('破解') || ev.text.includes('奥义'))) {
+    return true;
+  }
+  return false;
+}
+
+function matchesVerbosity(ev: BattleEvent, verbosity: ReportVerbosity): boolean {
+  if (verbosity === 'debug') return true;
+  if (verbosity === 'standard') {
+    if (ev.text.startsWith('─── T')) return true;
+    if (ev.text.includes('未能躲开')) return false;
+    if (ev.kind === 'info' && ev.text.includes('未命中')) return false;
+    return true;
+  }
+  // digest: high-signal plot events only
+  if (ev.text.startsWith('─── T')) return true;
+  if (ev.tableDisplay) return false;
+  if (ev.text.includes('未能躲开') || ev.text.includes('未命中')) return false;
+  if (
+    ev.kind === 'ko' ||
+    ev.kind === 'damage' ||
+    ev.kind === 'crit' ||
+    ev.kind === 'fumble' ||
+    ev.kind === 'limb_break' ||
+    ev.kind === 'grapple' ||
+    ev.kind === 'dodge'
+  ) {
+    return true;
+  }
+  if (ev.kind === 'status' && DIGEST_STATUS_RE.test(ev.text)) {
+    return true;
+  }
+  if (ev.kind === 'skill' && (ev.text.includes('识破') || ev.text.includes('破解') || ev.text.includes('奥义'))) {
+    return true;
+  }
+  return false;
+}
+
+export function filterIndexedEventsForVerbosity(
+  events: readonly IndexedBattleEvent[],
+  verbosity: ReportVerbosity,
+  keyEventsOnly = false,
+): IndexedBattleEvent[] {
+  return events.filter((item) => {
+    if (!matchesVerbosity(item.event, verbosity)) return false;
+    if (keyEventsOnly && !item.event.text.startsWith('─── T') && !isKeyBattleEvent(item.event)) {
+      return false;
+    }
+    return true;
+  });
+}
+
 export function filterEventsForVerbosity(
   events: readonly BattleEvent[],
   verbosity: ReportVerbosity,
 ): BattleEvent[] {
   if (verbosity === 'debug') return [...events];
-
-  if (verbosity === 'standard') {
-    return events.filter((ev) => {
-      if (ev.text.startsWith('─── T')) return true;
-      if (ev.text.includes('未能躲开')) return false;
-      if (ev.kind === 'info' && ev.text.includes('未命中')) return false;
-      return true;
-    });
-  }
-
-  // digest: high-signal plot events only
-  return events.filter((ev) => {
-    if (ev.text.startsWith('─── T')) return true;
-    if (ev.tableDisplay) return false;
-    if (ev.text.includes('未能躲开') || ev.text.includes('未命中')) return false;
-    if (
-      ev.kind === 'ko' ||
-      ev.kind === 'damage' ||
-      ev.kind === 'crit' ||
-      ev.kind === 'fumble' ||
-      ev.kind === 'limb_break' ||
-      ev.kind === 'grapple' ||
-      ev.kind === 'dodge'
-    ) {
-      return true;
-    }
-    if (ev.kind === 'status' && DIGEST_STATUS_RE.test(ev.text)) {
-      return true;
-    }
-    if (ev.kind === 'skill' && (ev.text.includes('识破') || ev.text.includes('破解') || ev.text.includes('奥义'))) {
-      return true;
-    }
-    return false;
-  });
+  return events.filter((ev) => matchesVerbosity(ev, verbosity));
 }
 
 const STYLE_LABELS: Record<FighterStyle, string> = {
@@ -467,4 +500,249 @@ export function exportTournamentReport(
   }
 
   return lines.join('\n').trimEnd() + '\n';
+}
+
+export function escapeHtml(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+export interface BattleHtmlExportOptions {
+  verbosity?: ReportVerbosity;
+  collapseEnding?: boolean;
+  title?: string;
+}
+
+/**
+ * Export a self-contained, offline-readable HTML battle report with embedded styles,
+ * native turn anchor navigation, collapsible tables/turns, and optional collapsed ending.
+ * All free text is strictly HTML-escaped.
+ */
+export function exportBattleHtmlReport(
+  state: BattleState,
+  seed: string | number,
+  options?: BattleHtmlExportOptions,
+): string {
+  const verbosity = options?.verbosity ?? 'debug';
+  const collapseEnding = options?.collapseEnding ?? true;
+  const recap = summarizeBattle(state);
+  const fA = state.fighters.A;
+  const fB = state.fighters.B;
+  const titleText = options?.title ?? `战报：${fA.def.name} VS ${fB.def.name}`;
+  const nameA = formatFighterHeader(fA.def.name, fA.def.title);
+  const nameB = formatFighterHeader(fB.def.name, fB.def.title);
+  const outcomeLine = state.finished
+    ? state.winner === 'draw'
+      ? `平局（${state.winReason ?? '达到回合上限'}）`
+      : `胜者：${state.fighters[state.winner!].def.name}（${state.winReason ?? ''}）`
+    : `进行中（当前 T${state.turn}）`;
+
+  const snapshotMap = new Map<number, { hpA: number; hpB: number; armorA?: number; armorB?: number }>();
+  for (const snap of state.history) {
+    snapshotMap.set(snap.turn, { hpA: snap.hpA, hpB: snap.hpB, armorA: snap.armorA, armorB: snap.armorB });
+  }
+
+  const indexedAll: IndexedBattleEvent[] = state.events.map((event, eventIndex) => ({
+    eventIndex,
+    event,
+  }));
+  const filtered = filterIndexedEventsForVerbosity(indexedAll, verbosity, false);
+  const turnMap = new Map<number, IndexedBattleEvent[]>();
+  for (const item of filtered) {
+    const arr = turnMap.get(item.event.turn) ?? [];
+    arr.push(item);
+    turnMap.set(item.event.turn, arr);
+  }
+  const turnEntries = Array.from(turnMap.entries());
+
+  const renderEventHtml = (item: IndexedBattleEvent): string => {
+    const ev = item.event;
+    if (ev.tableDisplay) {
+      const td = ev.tableDisplay;
+      const rollText =
+        td.rawRoll !== td.finalRoll ? `${td.rawRoll} → ${td.finalRoll}` : `${td.finalRoll}`;
+      const slotsHtml = td.slots
+        .map((s) => {
+          const hitCls = s.index === td.finalRoll ? ' is-hit' : '';
+          const modCls = s.modifiedBy ? ' is-mod' : '';
+          const modTip = s.modifiedBy ? ` title="${escapeHtml(`由【${s.modifiedBy}】修改`)}"` : '';
+          return `<div class="slot${hitCls}${modCls}"${modTip}><span class="slot-num">${s.index}</span><span class="slot-label">${escapeHtml(s.label)}</span></div>`;
+        })
+        .join('');
+      return `<details class="roll-table" id="ev-${item.eventIndex}"><summary><span class="badge">${escapeHtml(td.title)}</span> 【${escapeHtml(td.diceLabel)}：${escapeHtml(rollText)}】→ <strong>${escapeHtml(td.resultLabel)}</strong></summary><div class="slot-grid">${slotsHtml}</div></details>`;
+    }
+
+    let bodyHtml: string;
+    if (ev.segments && ev.segments.length > 0) {
+      bodyHtml = ev.segments
+        .map((seg) => {
+          if (seg.type === 'text') return `<span>${escapeHtml(seg.text)}</span>`;
+          const toks = seg.formula.tokens
+            .map((tok) => {
+              const titleAttr = tok.source ? ` title="${escapeHtml(tok.source)}"` : '';
+              return `<span class="tok tok-${escapeHtml(tok.tone ?? 'base')}"${titleAttr}>${escapeHtml(tok.text)}</span>`;
+            })
+            .join('');
+          return `<code class="formula">${toks}</code>`;
+        })
+        .join('');
+    } else {
+      bodyHtml = escapeHtml(ev.text);
+    }
+
+    return `<div class="ev ev-${escapeHtml(ev.kind)}" id="ev-${item.eventIndex}">${bodyHtml}</div>`;
+  };
+
+  const navHtml = turnEntries
+    .map(
+      ([turn]) =>
+        `<a class="toc-link" href="#turn-${turn}">${turn === 0 ? '开战准备' : `T${turn}`}</a>`,
+    )
+    .join('');
+
+  const turnsHtml = turnEntries
+    .map(([turn, items]) => {
+      const snap = snapshotMap.get(turn);
+      const snapText = snap
+        ? `（回合末 HP：${fA.def.name} ${snap.hpA} / ${fB.def.name} ${snap.hpB}）`
+        : '';
+      const rows = items
+        .filter((it) => !(it.event.turn > 0 && it.event.text.startsWith('─── T')))
+        .map(renderEventHtml)
+        .join('\n');
+      return `<details class="turn-block" id="turn-${turn}" open>
+  <summary class="turn-head"><span>${turn === 0 ? '开战准备 (T0)' : `第 ${turn} 回合`}</span><span class="turn-snap">${escapeHtml(snapText)}</span></summary>
+  <div class="turn-body">${rows}</div>
+</details>`;
+    })
+    .join('\n');
+
+  const highlightsHtml =
+    recap.highlights.length > 0
+      ? `<ul class="hl-list">${recap.highlights
+          .map(
+            (h) =>
+              `<li><a href="#${h.eventIndex !== undefined ? `ev-${h.eventIndex}` : `turn-${h.turn}`}">[T${h.turn}]</a> ${escapeHtml(h.text)}${h.probability ? ` <small>(${escapeHtml(h.probability.basis)})</small>` : ''}</li>`,
+          )
+          .join('')}</ul>`
+      : '<p class="muted">本场暂无额外高光条目。</p>';
+
+  const endingInner = `
+  <div class="outcome-banner">${escapeHtml(outcomeLine)}</div>
+  ${recap.battleTags.length > 0 ? `<div class="tags">${recap.battleTags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>` : ''}
+  <div class="table-wrap">
+    <table class="recap-table">
+      <thead><tr><th>统计项</th><th>${escapeHtml(fA.def.name)} (A)</th><th>${escapeHtml(fB.def.name)} (B)</th></tr></thead>
+      <tbody>
+        <tr><td>入场 HP / 终局 HP</td><td>${recap.sideA.initialHp}/${recap.sideA.maxHp} → ${recap.sideA.finalHp}</td><td>${recap.sideB.initialHp}/${recap.sideB.maxHp} → ${recap.sideB.finalHp}</td></tr>
+        <tr><td>最终 ATK (基础)</td><td>${recap.sideA.finalAtk} (${recap.sideA.baseAtk})</td><td>${recap.sideB.finalAtk} (${recap.sideB.baseAtk})</td></tr>
+        <tr><td>总输出 (有效/溢出)</td><td>${recap.sideA.stats.totalDamageDealt} (${recap.sideA.stats.effectiveDamageDealt}/${recap.sideA.stats.overkillDamage})</td><td>${recap.sideB.stats.totalDamageDealt} (${recap.sideB.stats.effectiveDamageDealt}/${recap.sideB.stats.overkillDamage})</td></tr>
+        <tr><td>拼点胜率</td><td>${recap.sideA.stats.clashWins}/${recap.sideA.stats.clashTotal} (${recap.sideA.clashWinRate}%)</td><td>${recap.sideB.stats.clashWins}/${recap.sideB.stats.clashTotal} (${recap.sideB.clashWinRate}%)</td></tr>
+        <tr><td>回避 / 大成 / 大败</td><td>${recap.sideA.stats.dodges} / ${recap.sideA.stats.crits} / ${recap.sideA.stats.fumbles}</td><td>${recap.sideB.stats.dodges} / ${recap.sideB.stats.crits} / ${recap.sideB.stats.fumbles}</td></tr>
+        <tr><td>MVP 招式</td><td>${escapeHtml(recap.sideA.mvpMove ? `${recap.sideA.mvpMove.label} (${recap.sideA.mvpMove.damage})` : '-')}</td><td>${escapeHtml(recap.sideB.mvpMove ? `${recap.sideB.mvpMove.label} (${recap.sideB.mvpMove.damage})` : '-')}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>名场面集锦</h3>
+  ${highlightsHtml}`;
+
+  const endingSection = collapseEnding
+    ? `<details class="ending-block" id="ending"><summary>展开完整结局、战后统计与名场面（本文件包含完整结果）</summary><div class="ending-body">${endingInner}</div></details>`
+    : `<section class="ending-block" id="ending"><h2>结局与战后复盘</h2><div class="ending-body">${endingInner}</div></section>`;
+
+  return `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="kengan-report-schema" content="1.0" />
+<title>${escapeHtml(titleText)}</title>
+<style>
+  :root { color-scheme: light dark; --bg: #f6f7f9; --card: #ffffff; --text: #1c2026; --muted: #5d6675; --border: #dce1e8; --accent: #c93b2b; --info: #2563eb; --ok: #15803d; --warn: #b45309; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #111418; --card: #1a1f26; --text: #e6ebf2; --muted: #9aa5b4; --border: #2c3440; --accent: #ef5344; --info: #60a5fa; --ok: #4ade80; --warn: #fbbf24; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
+  .wrap { max-width: 920px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px 20px; margin-bottom: 16px; }
+  h1 { margin: 0 0 8px; font-size: 1.35rem; }
+  .meta { color: var(--muted); font-size: 0.9rem; display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .entry-bar { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px; font-size: 0.9rem; }
+  .entry-pill { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; }
+  .notice { margin-top: 8px; font-size: 0.82rem; color: var(--muted); }
+  nav.toc { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .toc-title { font-weight: 600; font-size: 0.88rem; margin-right: 6px; }
+  .toc-link { font-size: 0.84rem; text-decoration: none; color: var(--info); background: var(--bg); border: 1px solid var(--border); border-radius: 5px; padding: 2px 8px; }
+  .turn-block { background: var(--card); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+  .turn-head { cursor: pointer; padding: 10px 14px; font-weight: 600; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; background: rgba(127,127,127,0.06); }
+  .turn-snap { font-weight: 400; color: var(--muted); font-size: 0.88rem; }
+  .turn-body { padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+  .ev { padding: 4px 8px; border-radius: 6px; font-size: 0.93rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .ev-damage { border-left: 3px solid var(--accent); background: rgba(201,59,43,0.06); }
+  .ev-crit { border-left: 3px solid var(--warn); background: rgba(180,83,9,0.08); font-weight: 600; }
+  .ev-fumble, .ev-limb_break { border-left: 3px solid var(--accent); background: rgba(201,59,43,0.1); }
+  .ev-ko { border-left: 3px solid var(--accent); background: rgba(201,59,43,0.14); font-weight: 700; }
+  .ev-clash { border-left: 3px solid var(--info); }
+  .ev-dodge { border-left: 3px solid var(--ok); }
+  .formula { display: inline-block; max-width: 100%; overflow-x: auto; vertical-align: bottom; background: var(--bg); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.88em; }
+  .tok-result { font-weight: 700; color: var(--accent); }
+  .tok-bonus { color: var(--ok); }
+  .tok-penalty { color: var(--accent); }
+  .roll-table { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; background: var(--bg); }
+  .roll-table summary { cursor: pointer; font-size: 0.9rem; }
+  .badge { display: inline-block; background: var(--info); color: #fff; border-radius: 4px; padding: 1px 6px; font-size: 0.78rem; margin-right: 4px; }
+  .slot-grid { margin-top: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; overflow-x: auto; }
+  .slot { border: 1px solid var(--border); border-radius: 5px; padding: 4px 6px; font-size: 0.82rem; background: var(--card); display: flex; gap: 6px; }
+  .slot.is-hit { border-color: var(--accent); background: rgba(201,59,43,0.12); font-weight: 700; }
+  .slot.is-mod { border-style: dashed; }
+  .slot-num { font-weight: 700; color: var(--muted); }
+  .ending-block { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-top: 18px; }
+  .ending-block > summary { cursor: pointer; font-weight: 700; }
+  .ending-body { margin-top: 12px; }
+  .outcome-banner { font-weight: 700; font-size: 1.05rem; margin-bottom: 8px; color: var(--accent); }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .tag { font-size: 0.8rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); }
+  .table-wrap { overflow-x: auto; }
+  .recap-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; margin-bottom: 12px; }
+  .recap-table th, .recap-table td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; }
+  .hl-list { padding-left: 18px; margin: 6px 0 0; font-size: 0.9rem; }
+  .hl-list a { color: var(--info); text-decoration: none; font-weight: 600; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>${escapeHtml(titleText)}</h1>
+    <div class="meta">
+      <span>对阵：${escapeHtml(nameA)}（${escapeHtml(STYLE_LABELS[fA.def.style])}） VS ${escapeHtml(nameB)}（${escapeHtml(STYLE_LABELS[fB.def.style])}）</span>
+      <span>种子：<code>${escapeHtml(String(seed))}</code></span>
+      <span>详略：${escapeHtml(verbosity)}</span>
+      <span>格式版本：1.0</span>
+    </div>
+    <div class="entry-bar">
+      <span class="entry-pill">A 入场：HP ${fA.initialHp}/${fA.maxHp} · ATK ${fA.def.baseAtk}</span>
+      <span class="entry-pill">B 入场：HP ${fB.initialHp}/${fB.maxHp} · ATK ${fB.def.baseAtk}</span>
+    </div>
+    <div class="notice">离线独立战报文件（已保存全部实际判定结果，历史战报直接阅读本文件，不受后续角色卡数值调整影响）。</div>
+  </header>
+
+  <nav class="toc" aria-label="回合目录">
+    <span class="toc-title">回合目录：</span>
+    ${navHtml}
+    <a class="toc-link" href="#ending">结局与复盘</a>
+  </nav>
+
+  <main>
+    ${turnsHtml}
+  </main>
+
+  ${endingSection}
+</div>
+</body>
+</html>
+`;
 }
