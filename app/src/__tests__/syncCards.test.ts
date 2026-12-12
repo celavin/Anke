@@ -69,6 +69,14 @@ afterEach(() => {
 });
 
 describe('E3 sync-cards multi-agent workflow', () => {
+  it('角色规则不得用模糊占位语代替触发条件', () => {
+    for (const fighter of Object.values(FIGHTER_MAP)) {
+      for (const entry of [...fighter.passives, ...fighter.skills]) {
+        expect(entry.description, `${fighter.name}【${entry.name}】`).not.toMatch(/(?:特定|一定)条件/);
+      }
+    }
+  });
+
   it('parses CLI flags cleanly and rejects unknown or empty flags', () => {
     expect(parseSyncArgs([])).toEqual({ check: false, outDir: null, fighterIds: null, errors: [] });
     expect(parseSyncArgs(['--fighters', 'fei,shen', '--check'])).toEqual({
