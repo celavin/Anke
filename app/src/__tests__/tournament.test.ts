@@ -32,11 +32,14 @@ describe('Tournament engine & bracket simulation', () => {
       (f) => f.id,
     );
     expect(excluded.sort()).toEqual([
+      'bison',
+      'chunli',
       'fei',
       'gojo',
       'jurota',
       'kanoh_martial',
       'kanoh_wu',
+      'ken',
       'koga',
       'mai',
       'niko',

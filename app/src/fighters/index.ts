@@ -23,6 +23,9 @@ import { kiryuFighter } from './kiryu';
 import { kogaFighter } from './koga';
 import { kurokiFighter } from './kuroki';
 import { maiFighter } from './mai';
+import { kenFighter } from './ken';
+import { chunliFighter } from './chunli';
+import { bisonFighter } from './bison';
 import { meguroFighter } from './meguro';
 import { mikazuchiFighter } from './mikazuchi';
 import { mokichiFighter } from './mokichi';
@@ -95,6 +98,9 @@ export const STARTER_FIGHTERS: FighterDefinition[] = [
   sukunaFighter,
   ryuFighter,
   maiFighter,
+  kenFighter,
+  chunliFighter,
+  bisonFighter,
 ];
 
 export const FIGHTER_MAP: Record<string, FighterDefinition> = Object.fromEntries(
@@ -126,6 +132,9 @@ export {
   kogaFighter,
   kurokiFighter,
   maiFighter,
+  kenFighter,
+  chunliFighter,
+  bisonFighter,
   meguroFighter,
   mikazuchiFighter,
   mokichiFighter,

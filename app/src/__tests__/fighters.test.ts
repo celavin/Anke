@@ -753,8 +753,8 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
     expect(kuroki.baseAtk).toBe(kAtkBefore - 2);
   });
 
-  it('runs full 703-pairing round-robin across 3 seeds (2109 battles) with zero errors', () => {
-    expect(STARTER_FIGHTERS).toHaveLength(47);
+  it('runs full round-robin across 3 seeds with zero errors', () => {
+    expect(STARTER_FIGHTERS).toHaveLength(50);
     for (let i = 0; i < STARTER_FIGHTERS.length; i++) {
       for (let j = i + 1; j < STARTER_FIGHTERS.length; j++) {
         const res = batchSimulate(

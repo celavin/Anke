@@ -20,6 +20,9 @@ const MANAGED_CARDS = [
   { id: 'sukuna', filename: '两面宿傩.txt' },
   { id: 'ryu', filename: '隆.txt' },
   { id: 'mai', filename: '不知火舞.txt' },
+  { id: 'ken', filename: '肯.txt' },
+  { id: 'chunli', filename: '春丽.txt' },
+  { id: 'bison', filename: '维加.txt' },
 ];
 
 const tmpEntry = resolve(appDir, '.sync-cards-entry.tmp.ts');
