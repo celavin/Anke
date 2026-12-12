@@ -1,3 +1,4 @@
+import { isSkillSealed } from '../engine/skillSeal';
 import type { FighterDefinition } from '../engine/types';
 import { skill, hit, strike } from './streetFighterShared';
 
@@ -134,7 +135,7 @@ export const kenFighter: FighterDefinition = {
       ) {
         s.flags.saved = true;
         m.cancelDamage = true;
-        gamble.execute(c, s, o);
+        if (!isSkillSealed(c, s, gamble)) gamble.execute(c, s, o);
       }
     },
     onModifyDamageTable(_c, _s, _o, slots, role) {
@@ -165,7 +166,7 @@ export const kenFighter: FighterDefinition = {
     },
     onDamageTierResolved(c, s, o, t, _n, role) {
       if (role !== 'attacker') return;
-      if (t === 'large') rush.execute(c, s, o);
+      if (t === 'large' && !isSkillSealed(c, s, rush)) rush.execute(c, s, o);
       if (t === 'xlarge') c.applyStun(o, 'skill');
     },
   },

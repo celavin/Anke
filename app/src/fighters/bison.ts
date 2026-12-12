@@ -1,3 +1,4 @@
+import { isSkillSealed } from '../engine/skillSeal';
 import type { FighterDefinition } from '../engine/types';
 import { skill, hit, strike, applyDrop, restore, type Action } from './streetFighterShared';
 
@@ -192,7 +193,7 @@ export const bisonFighter: FighterDefinition = {
     onDamageTierResolved(c, s, o, t, _n, role) {
       if (role !== 'attacker') return;
       if (t === 'medium') mark(c, s, o);
-      if (t === 'large') double.execute(c, s, o);
+      if (t === 'large' && !isSkillSealed(c, s, double)) double.execute(c, s, o);
       if (t === 'xlarge') (s.counters.timer ? detonate : mark)(c, s, o);
     },
     onLethal(c, s, o) {

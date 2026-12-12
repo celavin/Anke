@@ -282,7 +282,7 @@ export function FighterCodexView({
                       <span className="codex-cat-badge">{SKILL_CAT_LABELS[s.category] ?? s.category}</span>
                       {s.ct ? <span className="codex-ct-badge">CT{s.ct}</span> : null}
                       {s.oncePerMatch && <span className="codex-flag-badge">限1次</span>}
-                      {s.unblockable && <span className="codex-flag-badge is-gold">免封/破</span>}
+                      {s.unblockable && <span className="codex-flag-badge is-gold">免封锁·免拆招</span>}
                     </div>
                   </div>
                   {s.flavor && <div className="codex-flavor">{s.flavor}</div>}

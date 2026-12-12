@@ -1,3 +1,4 @@
+import { isSkillSealed } from '../engine/skillSeal';
 import type { CombatContext, FighterDefinition, FighterState, GrappleSpec } from '../engine/types';
 
 function createOkuboMmaGrapple(): GrappleSpec {
@@ -55,6 +56,8 @@ function triggerOkuboChain(
   const pool = ['okubo_mma_grapple', 'okubo_heel_hook', 'okubo_face_punch', 'okubo_suplex', 'okubo_soccer_kick'].filter(
     (id) => {
       if (id === excludeId) return false;
+      const skill = self.def.skills.find(s => s.id === id);
+      if (!skill || isSkillSealed(ctx, self, skill)) return false;
       if (id === 'okubo_heel_hook' && (self.skillUseCounts.okubo_heel_hook ?? 0) > 0) return false;
       if ((id === 'okubo_mma_grapple' || id === 'okubo_heel_hook') && ctx.state.activeGrapple) return false;
       return true;
@@ -134,7 +137,7 @@ export const okuboFighter: FighterDefinition = {
       name: '打·投·绞·极',
       flavor: '这就是我大久保的流派！',
       description: [
-        '技能成功后或组技被挣脱时，随机连携另一招的强化版，无视冷却。每回合限 1 次。',
+        '技能成功后或组技被挣脱时，随机连携另一招的强化版，无视冷却，不能选择已封印的技能。每回合限 1 次。',
         '可选招式包括【综合流组系技】和四项主动技能。',
         '已用过的【脚跟锁】不能再选，场上有组技时不能选组技。',
       ].join('\n'),
@@ -242,7 +245,7 @@ export const okuboFighter: FighterDefinition = {
       description: [
         '持续 3 回合。对手察觉判定 > 70 时挣脱。',
         '每回合造成 1 点伤害，对手基础 ATK -2。',
-        '连携发动时，首回合不可反制。',
+        '连携发动时，跳过入场组技对拼和首次察觉挣脱判定。',
         '完整终结时造成 4 点伤害。',
       ].join('\n'),
       execute: () => {},

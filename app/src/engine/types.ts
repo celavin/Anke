@@ -68,6 +68,8 @@ export interface DamageRequest {
   isTrueDamage?: boolean;
   nonLethal?: boolean;
   ignoreArmor?: boolean;
+  /** 禁止反击打断，仍允许普通回避与减伤。 */
+  uncounterable?: boolean;
   unavoidable?: boolean;
   label: string;
   /** Optional explicit skill id for exact per-skill damage attribution */

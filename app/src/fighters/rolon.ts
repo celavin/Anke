@@ -1,3 +1,4 @@
+import { canSealSkill } from '../engine/skillSeal';
 import type { FighterDefinition } from '../engine/types';
 
 export const rolonFighter: FighterDefinition = {
@@ -134,9 +135,7 @@ export const rolonFighter: FighterDefinition = {
           const readySkills = opponent.def.skills
             .filter(
               (s) =>
-                !s.passiveOnly &&
-                !s.unblockable &&
-                !opponent.sealedSkillIds.includes(s.id) &&
+                canSealSkill(opponent, s) &&
                 (opponent.skillCooldowns[s.id] ?? 0) === 0 &&
                 !(s.oncePerMatch && (opponent.skillUseCounts[s.id] ?? 0) > 0) &&
                 (!s.canUse || s.canUse(ctx, opponent, self)),

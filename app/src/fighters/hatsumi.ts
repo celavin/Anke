@@ -128,7 +128,7 @@ export const hatsumiFighter: FighterDefinition = {
       priority: 8,
       description: [
         '一场比赛只能使用一次。',
-        '无法被破解、反制或封锁。',
+        '无法被封锁或封印。对手不能拆招，也不能用【龙弹】打断星落。',
         '对手进行 1d100 察觉判定，≥ 80 则释放失败。',
         '造成 1d18 点投技伤害。',
       ].join('\n'),
@@ -148,6 +148,7 @@ export const hatsumiFighter: FighterDefinition = {
           defenderId: opponent.side,
           amount: dmg,
           source: 'throw_skill',
+          uncounterable: true,
           label: '初见流奥义·星落',
         });
       },

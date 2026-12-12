@@ -305,7 +305,7 @@ function FighterPanel({
               {fighter.def.skills.map((skill) => {
                 const cd = fighter.skillCooldowns[skill.id] ?? 0;
                 const uses = fighter.skillUseCounts[skill.id] ?? 0;
-                const sealed = fighter.sealedSkillIds.includes(skill.id);
+                const sealed = !skill.unblockable && fighter.sealedSkillIds.includes(skill.id);
                 const exhausted = Boolean(skill.oncePerMatch && uses > 0);
                 const condOk = skill.canUse ? skill.canUse(ctx, fighter, opponent) : true;
 
@@ -340,7 +340,7 @@ function FighterPanel({
                       {skill.triggerLabel && <span className="skill-tag warn">{skill.triggerLabel}</span>}
                       {skill.ct && <span className="skill-tag">CT{skill.ct}</span>}
                       {skill.oncePerMatch && <span className="skill-tag">限一次</span>}
-                      {skill.unblockable && <span className="skill-tag warn">免封/破</span>}
+                      {skill.unblockable && <span className="skill-tag warn">免封锁·免拆招</span>}
                       {skill.phase === 'post_buff' && <span className="skill-tag">后置阶段</span>}
                       {uses > 0 && <span className="skill-tag">已用 {uses} 次</span>}
                     </div>

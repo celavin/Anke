@@ -1,3 +1,4 @@
+import { canSealSkill } from '../engine/skillSeal';
 import { reduceBaseAtk } from '../engine/baseAtk';
 import type { CombatContext, FighterDefinition, FighterState, GrappleSpec } from '../engine/types';
 
@@ -92,18 +93,18 @@ export const kanohFighter: FighterDefinition = {
       description: [
         '一场比赛只能使用一次。',
         '第 10 回合起可用。',
-        '随机封锁对手 1 个可封锁的主动技能。',
+        '随机封印对手 1 个可封锁的主动技能，持续至本场结束。',
         '自身基础 ATK +20，造成 3+1d6 点打击伤害。',
       ].join('\n'),
       canUse: (ctx) => ctx.state.turn >= 10,
       execute: (ctx, self, opponent) => {
         const sealable = opponent.def.skills.filter(
-          (s) => !s.passiveOnly && !s.unblockable && !opponent.sealedSkillIds.includes(s.id),
+          (s) => canSealSkill(opponent, s),
         );
         if (sealable.length > 0) {
           const picked = sealable[ctx.rng.d(sealable.length) - 1];
           opponent.sealedSkillIds.push(picked.id);
-          ctx.log('skill', `【量身定制·无形】彻底破解并封印了 ${opponent.def.name} 的【${picked.name}】！`);
+          ctx.log('skill', `【量身定制·无形】封印了 ${opponent.def.name} 的【${picked.name}】！`);
         }
         self.baseAtk += 20;
         const dmg = 3 + ctx.rng.d(6);

@@ -1,3 +1,4 @@
+import { canSealSkill } from './skillSeal';
 import type {
   CombatContext,
   DamageSlot,
@@ -298,22 +299,24 @@ const LIMB_BREAK_SLOTS: RollTableSlot[] = [
   { index: 2, label: 'ATK-10', kind: 'small' },
   { index: 3, label: 'ATK-10', kind: 'small' },
   { index: 4, label: 'ATK-10', kind: 'small' },
-  { index: 5, label: 'HP-2+封印技能', kind: 'medium' },
-  { index: 6, label: 'HP-2+封印技能', kind: 'medium' },
-  { index: 7, label: 'HP-4+封印技能', kind: 'large' },
-  { index: 8, label: 'HP-4+封印技能', kind: 'large' },
-  { index: 9, label: 'ATK-10+HP-4+封印技能', kind: 'xlarge' },
+  { index: 5, label: 'HP-2+尝试封印技能', kind: 'medium' },
+  { index: 6, label: 'HP-2+尝试封印技能', kind: 'medium' },
+  { index: 7, label: 'HP-4+尝试封印技能', kind: 'large' },
+  { index: 8, label: 'HP-4+尝试封印技能', kind: 'large' },
+  { index: 9, label: 'ATK-10+HP-4+尝试封印技能', kind: 'xlarge' },
   { index: 10, label: '大成功/大失败', kind: 'crit_or_fumble' },
 ];
 
 function sealRandomActiveSkill(ctx: CombatContext, victim: FighterState): void {
   const sealable = victim.def.skills.filter(
-    (s) => s.category !== 'status' && !s.passiveOnly && !victim.sealedSkillIds.includes(s.id),
+    (s) => s.category !== 'status' && canSealSkill(victim, s),
   );
   if (sealable.length > 0) {
     const targetSkill = sealable[ctx.rng.d(sealable.length) - 1];
     victim.sealedSkillIds.push(targetSkill.id);
-    ctx.log('limb_break', `${victim.def.name} 技能【${targetSkill.name}】被封印！`);
+    ctx.log('limb_break', `${victim.def.name} 技能【${targetSkill.name}】被封印至本场结束！`);
+  } else {
+    ctx.log('limb_break', `${victim.def.name} 没有可封印的非状态主动技能，封印未生效。`);
   }
 }
 

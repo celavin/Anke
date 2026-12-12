@@ -1,3 +1,4 @@
+import { isSkillSealed } from './skillSeal';
 import { checkAtkDefeat, reduceBaseAtk } from './baseAtk';
 import {
   TIER_BASE_DAMAGE,
@@ -1739,14 +1740,11 @@ export class BattleEngine {
       }
     }
 
-    const sealed = this.areSkillsSealed(fighter);
-
     const candidates = fighter.def.skills
       .filter((skill) => {
         if (skill.passiveOnly || (fighter.stunned && !skill.usableWhileStunned)) return false;
         if ((skill.phase ?? 'main') !== phase) return false;
-        if (sealed && !skill.unblockable) return false;
-        if (!skill.unblockable && fighter.sealedSkillIds.includes(skill.id)) return false;
+        if (isSkillSealed(this.ctx, fighter, skill)) return false;
         if ((fighter.skillCooldowns[skill.id] ?? 0) > 0) return false;
         if (skill.oncePerMatch && (fighter.skillUseCounts[skill.id] ?? 0) > 0) return false;
         return true;
