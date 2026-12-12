@@ -29,8 +29,13 @@ export const kogaFighter: FighterDefinition = {
     {
       name: '拳眼',
       flavor: '能捕捉到一瞬破绽的眼睛',
-      description:
-        '对本场已经见过一次的对手技能，自身察觉额外 +30。\n自身受到的 1 个小伤害视为回避；每次成功识破对手技能或回避对手攻击时，对对手叠加 1 层【破绽】（本场上限 4 层）。\n当本场已见过对手至少 2 种技能且本回合拼点暂时落后时，可进行一次 1d100 察觉判定，≥60 则重掷本回合拼点（每回合限 1 次）。',
+      description: [
+        '对本场见过的对手技能，察觉 +30。',
+        '受到的 1 个小伤害格视为回避。',
+        '识破对手技能或回避成功时，给对手叠加 1 层【破绽】，上限 4 层。',
+        '见过对手至少 2 种技能后，拼点落后时可进行 1d100 察觉判定。',
+        '判定值 ≥ 60 时重掷拼点，每回合限 1 次。',
+      ].join('\n'),
     },
     {
       name: '杂食求生',
@@ -47,8 +52,11 @@ export const kogaFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 7,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥75 则释放失败。\n释放成功造成 2+1d3 点打击伤害，并使对手当前所有冷却中的主动技能冷却时间 +1 回合；若对手本场已吃过【三日月蹴】，额外造成 1 点真实伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '释放成功造成 2+1d3 点打击伤害，并使对手当前所有冷却中的主动技能冷却时间 +1 回合。',
+        '若对手本场已吃过【三日月蹴】，额外造成 1 点真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -105,8 +113,11 @@ export const kogaFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 6,
-      description:
-        '若对手当前带有【破绽】，或上回合刚被自身识破技能/回避攻击，则本技能免除对手察觉判定；否则对手进行 1d100 察觉判定，≥75 则释放失败。\n释放成功时本回合自身获得 +15 额外 ATK，且本回合自身造成的小伤害、中伤害均视为大伤害。',
+      description: [
+        '若对手当前带有【破绽】，或上回合刚被自身识破技能/回避攻击，则本技能免除对手察觉判定。',
+        '否则对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '释放成功时本回合获得 +15 额外 ATK，且本回合自身造成的小伤害、中伤害均视为大伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const hasFlaw = (opponent.counters.kogaFlawStacks ?? 0) > 0;
         const triggeredLastTurn =
@@ -137,8 +148,12 @@ export const kogaFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 5,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥80 则释放失败。\n释放成功造成 3+1d3 点打击伤害；若对手身上存在【破绽】，则消耗全部【破绽】层数，每消耗 1 层使本次伤害 +1 且本次伤害转为真实伤害；若一次性消耗 ≥3 层，对手抗异常察觉 ≤55 时陷入眩晕。',
+      description: [
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '释放成功造成 3+1d3 点打击伤害。',
+        '若对手身上存在【破绽】，则消耗全部【破绽】层数，每消耗 1 层使本次伤害 +1 且本次伤害转为真实伤害。',
+        '若一次性消耗 ≥3 层，对手抗异常察觉 ≤55 时陷入眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -186,8 +201,10 @@ export const kogaFighter: FighterDefinition = {
       category: 'status',
       passiveOnly: true,
       triggerLabel: '被动触发·组技挣脱',
-      description:
-        '陷入对手组技时，自身抗组技察觉额外 +15；成功挣脱组技后，对对手叠加 1 层【破绽】（上限 4 层）。',
+      description: [
+        '陷入对手组技时，自身抗组技察觉额外 +15。',
+        '成功挣脱组技后，对对手叠加 1 层【破绽】（上限 4 层）。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

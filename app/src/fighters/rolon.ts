@@ -15,14 +15,19 @@ export const rolonFighter: FighterDefinition = {
     {
       name: '炼狱之王',
       flavor: '四百二十二胜，零败',
-      description:
-        '自身拼点骰改为 2d50（出目高度收敛，极难失误亦极难出现极端高点）。\n自身造成小伤害时伤害 +1；自身造成大伤害或特大伤害时，使对手下回合 ATK -10 并击碎对手至多 1 点护甲。',
+      description: [
+        '自身拼点骰改为 2d50（出目高度收敛，极难失误亦极难出现极端高点）。',
+        '自身造成小伤害时伤害 +1。',
+        '自身造成大伤害或特大伤害时，使对手下回合 ATK -10 并击碎对手至多 1 点护甲。',
+      ].join('\n'),
     },
     {
       name: '关节消力',
       flavor: '旋转肩胛，卸去一切重击',
-      description:
-        '自身受到的大伤害与特大伤害伤害减半（向上取整），且自身受到单次直接伤害技能的最终伤害上限为 4 点。\n（对小伤害、中伤害、流血伤害及多段低额直伤无减免效果。）',
+      description: [
+        '受到普通打击时，大伤害与特大伤害减半，向上取整。',
+        '受到的打击和投技技能伤害每次最多 4 点。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -33,8 +38,11 @@ export const rolonFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 7,
-      description:
-        '本场首次施放免除对手察觉判定；后续施放时对手进行一次 1d100 察觉判定，≥85 则释放失败。\n释放成功对对手造成 2+1d4 点打击伤害并附加 2 回合流血，同时使对手当前所有冷却中的主动技能冷却时间 +1 回合。',
+      description: [
+        '本场首次施放免除对手察觉判定。',
+        '后续施放时对手进行 1d100 察觉判定，≥85 则释放失败。',
+        '释放成功造成 2+1d4 点打击伤害并附加 2 回合流血，同时使对手当前所有冷却中的主动技能冷却时间 +1 回合。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const firstCast = !self.flags.rolonElbowCastOnce;
         self.flags.rolonElbowCastOnce = true;
@@ -88,8 +96,12 @@ export const rolonFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 6,
-      description:
-        '对手进行一次 1d100 察觉判定，≥80 则释放失败。\n释放成功时本回合自身获得 +15 额外 ATK，连续造成 2 次 2 点打击伤害，并使对手 1 个当前已就绪且冷却时间最长的非豁免主动技能进入 1 回合冷却（若对手当前无已就绪主动技能，则改为使对手下回合 ATK -15）。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 80 则释放失败。',
+        '本回合额外 ATK +15，连续造成 2 次 2 点打击伤害。',
+        '从对手已就绪且可封锁的主动技能中，选 CT 最长的一招，使其冷却 1 回合。',
+        '若无可选技能，改为使对手下回合 ATK -15。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -118,6 +130,7 @@ export const rolonFighter: FighterDefinition = {
           });
         }
         if (!ctx.state.finished) {
+          // 就绪技能须通过使用条件，排除被动、免封、已封、冷却中及次数耗尽的技能。按标称 CT 降序，平手取列表靠前者。
           const readySkills = opponent.def.skills
             .filter(
               (s) =>
@@ -151,8 +164,12 @@ export const rolonFighter: FighterDefinition = {
       category: 'strike',
       ct: 6,
       priority: 5,
-      description:
-        '对手进行 1d100 察觉判定，≥80 则释放失败。\n释放成功造成 3+1d4 点真实伤害；对手当前每有 1 个处于冷却中的主动技能，本次伤害额外 +1（最多 +4）；若对手当前至少有 2 个主动技能处于冷却中，对手抗异常察觉 ≤60 时陷入眩晕。',
+      description: [
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '释放成功造成 3+1d4 点真实伤害。',
+        '对手当前每有 1 个处于冷却中的主动技能，本次伤害额外 +1（最多 +4）。',
+        '若对手当前至少有 2 个主动技能处于冷却中，对手抗异常察觉 ≤60 时陷入眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -191,6 +208,7 @@ export const rolonFighter: FighterDefinition = {
     },
   ],
   hooks: {
+    // 大伤害与特大伤害减半，直伤上限按单次技能伤害计算，不合并多段，也不额外减免流血。
     onBeforeDamageApply: (_ctx, _self, _opp, modCtx, role) => {
       if (role === 'attacker') {
         if (modCtx.request.tier === 'small') {

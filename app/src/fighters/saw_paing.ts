@@ -14,13 +14,22 @@ export const sawPaingFighter: FighterDefinition = {
     {
       name: '咆哮的斗魂',
       flavor: '啊啊啊啊啊啊啊啊啊啊啊啊啊！！！！！！！！！！',
-      description: '自身受到的所有伤害 -1；自身受到对手打击系或投系技能攻击后（含护甲吸收）获得 1 点护甲；自身造成的小伤害 +1。',
+      description: [
+        '自身受到的所有伤害 -1。',
+        '自身受到对手打击系或投系技能攻击后（含护甲吸收）获得 1 点护甲。',
+        '自身造成的小伤害 +1。',
+      ].join('\n'),
     },
     {
       name: '缅甸里卫·萨帕因',
       flavor: '超级狂热！！！！！！！！！！！！！',
-      description:
-        '开场拥有 2 点护甲；自身免疫头部肢体破坏与敌方造成的眩晕；自身受到的小伤害、中伤害、大伤害均视为特大伤害；对手攻击被自身护甲吸收时，对手下回合 ATK -5；自身造成的大伤害视为特大伤害，造成的中伤害视为小伤害。',
+      description: [
+        '开场拥有 2 点护甲。',
+        '自身免疫头部肢体破坏与敌方造成的眩晕。',
+        '自身受到的小伤害、中伤害、大伤害均视为特大伤害。',
+        '对手攻击被自身护甲吸收时，对手下回合 ATK -5。',
+        '自身造成的大伤害视为特大伤害，造成的中伤害视为小伤害。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -31,7 +40,10 @@ export const sawPaingFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 5,
-      description: '对手进行 1d100 察觉判定，若 ≥ 60 则本次技能释放失败；释放成功时自身本回合获得 +20 额外 ATK，并对对手造成 2+1d2 点打击伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 60 则释放失败。',
+        '释放成功时本回合获得 +20 额外 ATK，并造成 2+1d2 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'saw_paing_front_kick', name: '快速前踢！', category: 'strike' }, 60, '>=')) {
           return;
@@ -54,7 +66,7 @@ export const sawPaingFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 6,
-      description: '自身本回合获得 +20 额外 ATK，且本回合自身造成的所有普通打击均视为特大伤害。',
+      description: '本回合获得 +20 额外 ATK，且本回合自身造成的所有普通打击均视为特大伤害。',
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 20, '飞膝踢击');
         self.turnForcedDamageTier = 'xlarge';
@@ -69,8 +81,11 @@ export const sawPaingFighter: FighterDefinition = {
       ct: 7,
       unblockable: true,
       priority: 7,
-      description:
-        '无法被封锁；对手进行 1d100 察觉判定，若 ≥ 70 则本次技能释放失败，自身受到 2 点真实伤害并陷入【眩晕】；释放成功时对对手造成 7 点打击伤害并使对手陷入【眩晕】。',
+      description: [
+        '无法被封锁。',
+        '对手进行 1d100 察觉判定，≥ 70 则释放失败，自身受到 2 点真实伤害并陷入【眩晕】。',
+        '造成 7 点打击伤害并使对手陷入【眩晕】。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'saw_paing_burma', name: '缅甸的铁槌！', category: 'strike' }, 70, '>=')) {
           ctx.log('skill', `【缅甸的铁槌！】落空砸地！${self.def.name} 自伤 2 HP 并陷入眩晕！`);
@@ -106,7 +121,10 @@ export const sawPaingFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '首次受组技影响时触发（一场1次）',
-      description: '每场限一次，首次即将遭到对手组技控制前自动触发：对对手反击造成 4 点打击伤害并直接阻止该次组技。',
+      description: [
+        '一场比赛只能使用一次。',
+        '首次即将遭到对手组技控制前自动触发：对对手反击造成 4 点打击伤害并直接阻止该次组技。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

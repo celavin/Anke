@@ -13,17 +13,28 @@ export const juliusFighter: FighterDefinition = {
     {
       name: '怪物',
       flavor: '极致的强大',
-      description: '自身造成的所有普通打击伤害固定为 5 点；对抗组技时，基础察觉值保底视为 40 点；每次受到打击伤害（普通打击或打击技能）前，自身获得 1 点护甲。',
+      description: [
+        '自身造成的所有普通打击伤害固定为 5 点。',
+        '对抗组技时，基础察觉值保底视为 40 点。',
+        '每次受到打击伤害（普通打击或打击技能）前，自身获得 1 点护甲。',
+      ].join('\n'),
     },
     {
       name: '德意志肌肉科学',
       flavor: '科学奇迹塑造的肉体',
-      description: '最大 HP +10、基础 ATK -5（均已计入面板）；自身受到的技能伤害与组技每回合伤害均 +1；自身受到的所有小伤害格视为中伤害，所有大伤害格视为特大伤害。',
+      description: [
+        '最大 HP +10、基础 ATK -5（均已计入面板）。',
+        '自身受到的技能伤害与组技每回合伤害均 +1。',
+        '自身受到的所有小伤害格视为中伤害，所有大伤害格视为特大伤害。',
+      ].join('\n'),
     },
     {
       name: '傲慢',
       flavor: '强者，不需要防御！！',
-      description: '自身受到的所有伤害均 +1；自身受击表中的回避格视为小伤害。',
+      description: [
+        '自身受到的所有伤害均 +1。',
+        '自身受击表中的回避格视为小伤害。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -34,7 +45,10 @@ export const juliusFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 2,
-      description: '对手进行 1d100 察觉判定，若 > 75 则本次技能释放失败；成功则对对手造成 5 点打击伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，> 75 则释放失败。',
+        '造成 5 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -60,7 +74,10 @@ export const juliusFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 4,
-      description: '对手进行 1d100 察觉判定，若 ≥ 80 则本次技能释放失败；成功则本回合自身获得 40 点额外 ATK，且本回合普通打击命中造成伤害后使对手眩晕。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 80 则释放失败。',
+        '成功则本回合自身获得 40 点额外 ATK，且本回合普通打击命中造成伤害后使对手眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -83,8 +100,11 @@ export const juliusFighter: FighterDefinition = {
       oncePerMatch: true,
       passiveOnly: true,
       triggerLabel: '被动触发·对手眩晕时（限一次）',
-      description:
-        '一场限一次，在对手陷入眩晕时立即自动发动；对对手造成 8 点真实伤害，并附加重伤与面部肢体破坏，随后自身下回合无法行动。',
+      description: [
+        '一场比赛只能使用一次。',
+        '在对手陷入眩晕时立即自动发动。',
+        '造成 8 点真实伤害，并附加重伤与面部肢体破坏，随后自身下回合无法行动。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

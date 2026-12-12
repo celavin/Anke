@@ -28,12 +28,20 @@ export const mokichiFighter: FighterDefinition = {
     {
       name: '灭杀的牧师',
       flavor: '为了守护美好的事，美好的人',
-      description: '自身造成的特大伤害视为小伤害；自身造成的普通打击与打击技能伤害 +1；自身受到打击系技能伤害 -1。',
+      description: [
+        '自身造成的特大伤害视为小伤害。',
+        '自身造成的普通打击与打击技能伤害 +1。',
+        '自身受到打击系技能伤害 -1。',
+      ].join('\n'),
     },
     {
       name: '古巴顿术',
       flavor: '绅士做派',
-      description: '自身成功回避对手攻击后，立即反击对手 1 次普通中伤害；自身受到的 1 个小伤害视为回避；自身造成的 1 个中伤害视为释放组技【极·外·折】。',
+      description: [
+        '自身成功回避对手攻击后，立即反击对手 1 次普通中伤害。',
+        '自身受到的 1 个小伤害视为回避。',
+        '自身造成的 1 个中伤害视为释放组技【极·外·折】。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: () => createSotoOriSpec(),
@@ -48,7 +56,7 @@ export const mokichiFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 4,
-      description: '对对手造成 2d3 点打击技能伤害，随后自身基础 ATK -5。',
+      description: '造成 2d3 点打击技能伤害，随后自身基础 ATK -5。',
       execute: (ctx, self, opponent) => {
         const d1 = ctx.rng.d(3);
         const d2 = ctx.rng.d(3);
@@ -70,7 +78,10 @@ export const mokichiFighter: FighterDefinition = {
       category: 'throw',
       ct: 5,
       priority: 5,
-      description: '对手进行 1d100 察觉判定，若 ≥ 80 则本次技能释放失败；成功时对对手造成 3+1d7 点投技伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 80 则释放失败。',
+        '造成 3+1d7 点投技伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'mokichi_ippon', name: '一本过肩摔', category: 'throw' }, 80, '>=')) {
           return;
@@ -92,8 +103,10 @@ export const mokichiFighter: FighterDefinition = {
       category: 'strike',
       ct: 7,
       priority: 7,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥ 75 则改为双方进行 ATK 拼点（自身落败则技能中断且自身受到 5 点真实伤害）；命中时对对手造成 3+3d2 点打击技能伤害，并使对手陷入面部肢体破坏。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 75 则改为双方进行 ATK 拼点（自身落败则技能中断且自身受到 5 点真实伤害）。',
+        '命中时造成 3+3d2 点打击技能伤害，并使对手陷入面部肢体破坏。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -139,8 +152,10 @@ export const mokichiFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '默认组技 / 中伤害格替换',
-      description:
-        '持续 2 回合（对手察觉判定 ≥ 60 可挣脱）：每回合对对手造成 1 点伤害并使其基础 ATK -3；完整终结时对对手造成右臂小型肢体破坏。',
+      description: [
+        '持续 2 回合（对手察觉判定 ≥ 60 可挣脱）：每回合造成 1 点伤害并使对手基础 ATK -3。',
+        '完整终结时造成右臂小型肢体破坏。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

@@ -41,14 +41,20 @@ export const murobuchiFighter: FighterDefinition = {
     {
       name: '无法测定',
       flavor: '不会被常理束缚的男人',
-      description:
-        '自身受到伤害时，伤害判定出目 -1（在伤害表中上移 1 格，最低为 1）；自身造成伤害时，伤害判定出目 +1（在伤害表中下移 1 格，最高为 9）；均不影响出目 10 的大成功/大失败。',
+      description: [
+        '自身受到伤害时，伤害判定出目 -1（在伤害表中上移 1 格，最低为 1）。',
+        '自身造成伤害时，伤害判定出目 +1（在伤害表中下移 1 格，最高为 9）。',
+        '均不影响出目 10 的大成功/大失败。',
+      ].join('\n'),
     },
     {
       name: '超级·奥林匹克精神',
       flavor: '越战越勇',
-      description:
-        '自身受到对手伤害后，记录本次实际受伤数值，并在下一次对对手造成伤害时附加该数值；自身造成的大伤害视为释放组技【自学组技】；自身造成特大伤害后，自身下一次眩晕判定自动失败。',
+      description: [
+        '自身受到对手伤害后，记录本次实际受伤数值，并在下一次造成伤害时附加该数值。',
+        '自身造成的大伤害视为释放组技【自学组技】。',
+        '自身造成特大伤害后，自身下一次眩晕判定自动失败。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: () => createSelfTaughtGrapple(),
@@ -64,8 +70,11 @@ export const murobuchiFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 2,
-      description:
-        '一场限一次：对手进行 1d100 察觉判定，若 > 30 则本次技能释放失败；成功时进入持续 3 回合的组技（对手挣脱要求 > 45），每回合使对手基础 ATK -3，完整终结时对对手造成右臂肢体破坏。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 1d100 察觉判定，> 30 则释放失败。',
+        '成功时进入持续 3 回合的组技（对手挣脱要求 > 45），每回合使对手基础 ATK -3，完整终结时造成右臂肢体破坏。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -85,7 +94,10 @@ export const murobuchiFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 5,
-      description: '对手进行 1d100 察觉判定，若 > 80 则本次技能释放失败；成功时对对手造成 2d4 点打击技能伤害，并使自身本回合获得 +80 额外 ATK。',
+      description: [
+        '对手进行 1d100 察觉判定，> 80 则释放失败。',
+        '造成 2d4 点打击技能伤害，并使本回合获得 +80 额外 ATK。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -114,8 +126,10 @@ export const murobuchiFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技 / 大伤害触发',
-      description:
-        '持续 3 回合（对手察觉判定 > 40 可挣脱）：每回合使对手基础 ATK -2；完整终结时使对手陷入肢体破坏。',
+      description: [
+        '持续 3 回合（对手察觉判定 > 40 可挣脱）：每回合使对手基础 ATK -2。',
+        '完整终结时使对手陷入肢体破坏。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

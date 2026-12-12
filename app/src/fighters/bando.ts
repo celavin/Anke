@@ -13,12 +13,20 @@ export const bandoFighter: FighterDefinition = {
     {
       name: '血染的象牙',
       flavor: '高材生的泪水',
-      description: '最大 HP +4（已计入面板）；自身受到真实伤害时依然享受自身减伤效果；免疫肢体破坏。',
+      description: [
+        '最大 HP +4（已计入面板）。',
+        '自身受到真实伤害时依然享受自身减伤效果。',
+        '免疫肢体破坏。',
+      ].join('\n'),
     },
     {
       name: '无法被绞死的男人',
       flavor: '庆幸吧小宇宙',
-      description: '自身受到的小伤害与中伤害均 -1；免疫组技终结直接败北，且对手组技的每回合伤害、削弱与终结伤害均 -3；对抗组技时基础察觉值 +50。',
+      description: [
+        '自身受到的小伤害与中伤害均 -1。',
+        '免疫组技终结直接败北，且对手组技的每回合伤害、削弱与终结伤害均 -3。',
+        '对抗组技时基础察觉值 +50。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -30,8 +38,14 @@ export const bandoFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 7,
-      description:
-        '一场限一次；对手进行 3 次 1d100 察觉判定（每次 ≥ 80 为通过）：通过 3 次则本次技能释放失败；通过 2 次则使对手基础察觉 -3 并重置本技能（下回合可再次使用）；通过 1 次则本回合自身拼点自动胜利且普通打击伤害固定为 4+2d2 点；0 次通过则直接造成 16 点真实伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 3 次 1d100 察觉判定，每次 ≥ 80 算通过。',
+        '通过 3 次，技能失败。',
+        '通过 2 次，对手基础察觉 -3，下回合可再次使用本技能。',
+        '通过 1 次，本回合拼点自动胜利，普通打击伤害固定为 4+2d2 点。',
+        '全部未通过，造成 16 点真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (!opponent.seenSkillIds.includes('bando_whip_arm')) {
           opponent.seenSkillIds.push('bando_whip_arm');

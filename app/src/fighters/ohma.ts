@@ -57,14 +57,26 @@ export const ohmaFighter: FighterDefinition = {
     {
       name: '阿修罗',
       flavor: '地狱中的战神',
-      description:
-        '自身造成的所有小伤害视为中伤害；自身造成大伤害时本次伤害 +1；自身造成特大伤害时恢复 1 点 HP；对手本场首次大成功时强制重判。',
+      description: [
+        '自身造成的所有小伤害视为中伤害。',
+        '自身造成大伤害时本次伤害 +1。',
+        '自身造成特大伤害时恢复 1 点 HP。',
+        '对手本场首次大成功时强制重判。',
+      ].join('\n'),
     },
     {
       name: '二虎流·王马',
       flavor: '谢谢你，二虎',
-      description:
-        '金刚：对手本回合获得额外 ATK 时，自身获得（对手额外 ATK - 10，最低 0）点本回合额外 ATK，且本回合自身受伤 -1；极·抱骨：肢体破坏伤害减半且免疫直接败北；水天：对手 HP ≤ 14 时，对手回避自身攻击改为发动【水天型组技】；极·水镜：察觉挣脱对手组技时，立刻反手以对手同招反绞并当回合结算第 1 回合；操流：自身受到对手打击系或投系技能伤害时减免（1+1d3）点；极·傀儡：每场首次濒死时自身 HP 锁定为 1 并强行续战 1 回合（续战期间不倒下，下下回合开始判负）；火天：自身受到的 1 个大伤害视为回避，且释放可升级技能时自身察觉判定 ≥ 50 则升级；极·缩地：回避本场首次受到的打击系技能，且本场首次释放可升级技能必定升级。',
+      description: [
+        '金刚：技能阶段结束时，若对手本回合获得额外 ATK，发动【二虎流·金刚】。',
+        '极·抱骨：肢体破坏伤害减半，不会因此直接败北。',
+        '水天：对手 HP ≤ 14 时，若对手回避，改为发动【水天型组技】。',
+        '极·水镜：察觉挣脱组技时，用同一招反绞，当回合结算第 1 回合。',
+        '操流：受到打击或投技技能伤害时发动【二虎流·操流】。',
+        '极·傀儡：首次濒死时保留 1 点 HP，撑到下回合结束，期间不会倒下。再下一回合开始时判负。',
+        '火天：受到的 1 个大伤害格视为回避。施放可升级技能时，若自身察觉判定 ≥ 50，则升级。',
+        '极·缩地：回避本场首次来袭的打击技能。本场首次施放可升级技能必定升级。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: (_ctx, self) => createWaterSkyGrapple(self),
@@ -81,8 +93,15 @@ export const ohmaFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       priority: 9,
-      description:
-        '每场限一次，无法被破解或封锁（自身 HP > 5，且自身已受伤或与对手基础 ATK 差值 ≤ 10 时可用）：自身基础 ATK +10，普通打击伤害 ×1.5，打击系与投系技能伤害 +1，【水天型组技】持续回合 -1；每回合开始自身受到 1 点非致命真实伤害，自身 HP ≤ 5 时状态解除并移除基础 ATK 加成。',
+      description: [
+        '一场比赛只能使用一次。',
+        '无法被封锁/破解。',
+        'HP > 5，且已受伤或双方基础 ATK 相差 ≤ 10 时可用。',
+        '基础 ATK +10，普通打击伤害 ×1.5，打击与投技技能伤害 +1。',
+        '【水天型组技】持续回合 -1。',
+        '每回合开始时受到 1 点非致命真实伤害。',
+        'HP ≤ 5 时立即解除，移除上述加成。',
+      ].join('\n'),
       canUse: (_ctx, self, opponent) =>
         self.hp > 5 && (self.hp < self.maxHp || Math.abs(self.baseAtk - opponent.baseAtk) <= 10),
       execute: (ctx, self) => {
@@ -98,8 +117,10 @@ export const ohmaFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 4,
-      description:
-        '本回合自身获得 +10 额外 ATK，且本回合自身造成的所有伤害 +2；自身火天察觉判定 ≥ 50 时升级为【金刚型·瞬铁碎】，改为本回合 +20 额外 ATK 且造成的所有伤害 +3。',
+      description: [
+        '本回合获得 +10 额外 ATK，且本回合自身造成的所有伤害 +2。',
+        '升级为【金刚型·瞬铁碎】后，改为本回合 +20 额外 ATK 且造成的所有伤害 +3。',
+      ].join('\n'),
       execute: (ctx, self) => {
         const upgraded = rollOhmaFireHeaven(ctx, self, '金刚型·瞬铁碎');
         ctx.addTurnBonusAtk(self, upgraded ? 20 : 10, upgraded ? '金刚型·瞬铁碎' : '金刚型·铁碎');
@@ -114,8 +135,10 @@ export const ohmaFighter: FighterDefinition = {
       category: 'throw',
       ct: 4,
       priority: 5,
-      description:
-        '本回合拼点自动胜利；自身火天察觉判定 ≥ 50 时升级为【操流型·不知火】，额外对对手造成 2+1d5 点投技伤害。',
+      description: [
+        '本回合拼点自动胜利。',
+        '升级为【操流型·不知火】后，额外造成 2+1d5 点投技伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         self.flags.autoWinClashThisTurn = true;
         const upgraded = rollOhmaFireHeaven(ctx, self, '操流型·不知火');
@@ -142,8 +165,13 @@ export const ohmaFighter: FighterDefinition = {
       phase: 'status',
       ct: 6,
       priority: 7,
-      description:
-        '回合开始优先发动；触发火天升级为【炎水·捻切地藏】时免除对手察觉判定且本回合组技不可反制，未升级时对手进行 1d100 察觉判定，若 ≥ 60 则本次技能释放失败。若对手为打击系，对对手造成 2 点打击伤害并发动【水天型组技】；若对手为非打击系，使对手基础察觉永久 -3，且自身本回合获得 +30 额外 ATK。',
+      description: [
+        '回合开始优先发动。',
+        '对手进行 1d100 察觉判定，≥ 60 则释放失败。',
+        '升级为【炎水·捻切地藏】后，免除对手察觉判定，本回合组技不可反制。',
+        '对手为打击系时，造成 2 点打击伤害并发动【水天型组技】。',
+        '否则对手基础察觉永久 -3，自身本回合额外 ATK +30。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const upg = rollOhmaFireHeaven(ctx, self, '炎水·捻切地藏');
         if (!upg) {
@@ -176,7 +204,10 @@ export const ohmaFighter: FighterDefinition = {
       category: 'throw',
       ct: 7,
       priority: 6,
-      description: '对手进行 1d100 察觉判定，若 ≥ 65 则本次技能释放失败且自身受到 2 点真实伤害；释放成功时对对手造成 1d12 点投技伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 65 则释放失败且自身受到 2 点真实伤害。',
+        '造成 1d12 点投技伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'ohma_stardrop', name: '操流型·星落', category: 'throw' }, 65, '>=')) {
           ctx.dealDamage({
@@ -206,8 +237,11 @@ export const ohmaFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技 / 对手HP≤14回避替换',
-      description:
-        '常态持续 4 回合，【凭神】状态下持续 3 回合（对手察觉判定 > 70 可挣脱）；每回合对对手造成 1 点伤害并降低对手 4 点基础 ATK；完整终结时造成 6 点伤害并附加【肢体破坏】。',
+      description: [
+        '持续 4 回合。对手察觉判定 > 70 时挣脱。',
+        '每回合造成 1 点伤害，对手基础 ATK -4。',
+        '完整终结时造成 6 点伤害并附加【肢体破坏】。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -226,8 +260,10 @@ export const ohmaFighter: FighterDefinition = {
       category: 'status',
       passiveOnly: true,
       triggerLabel: '被动触发·技能阶段后',
-      description:
-        '技能阶段结束后，若对手本回合获得了额外 ATK，自身获得（对手本回合额外 ATK - 10，最低 0）点本回合额外 ATK，且本回合自身受到的敌方非流血伤害 -1。',
+      description: [
+        '本回合获得（对手额外 ATK - 10）点额外 ATK，最低为 0。',
+        '本回合受到的敌方非流血伤害 -1。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -236,7 +272,7 @@ export const ohmaFighter: FighterDefinition = {
       category: 'status',
       passiveOnly: true,
       triggerLabel: '被动触发·受技能伤',
-      description: '自身受到对手打击系或投系技能伤害时，本次伤害降低（1+1d3）点。',
+      description: '本次伤害减少 1+1d3 点。',
       execute: () => {},
     },
     {
@@ -246,8 +282,11 @@ export const ohmaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动反击（一场1次）',
-      description:
-        '每场限一次，对手使用其冷却时间 > 5 的最高冷却打击系技能，或自身即将受到致命伤害时触发：完全抵消本次来袭伤害，并对对手反击造成（原伤害 + 2）点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手以冷却最长的打击技能命中自身且该技能 CT > 5，或自身即将受到致命伤害时发动。',
+        '抵消本次伤害，反击造成原伤害 +2 点打击伤害。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
@@ -276,6 +315,7 @@ export const ohmaFighter: FighterDefinition = {
         });
       }
     },
+    // 金刚只读技能阶段结束时对手的本回合额外 ATK。正值不足 10 时加攻为 0，减伤仍生效。
     onPostSkillPhase: (ctx, self, opponent) => {
       if (opponent.turnBonusAtk > 0) {
         const gain = Math.max(0, opponent.turnBonusAtk - 10);
@@ -345,6 +385,8 @@ export const ohmaFighter: FighterDefinition = {
       ctx.log('info', `【阿修罗】生效，强制重判对手本场比赛首次大成功！`);
       return true;
     },
+    // 【鬼鏖】先处理极·缩地等直接回避。以本次实际来袭的打击技能 ID 检查最高 CT，并列均可。
+    // 技能未命中时不把反击资格留给下一击。致命判定计入当前护甲，真伤或无视护甲时除外。
     onBeforeDamageApply: (ctx, self, opponent, modCtx, role) => {
       if (role === 'attacker') {
         if (modCtx.request.tier === 'large') {
@@ -432,6 +474,7 @@ export const ohmaFighter: FighterDefinition = {
         ctx.log('info', `【阿修罗】特大伤害回血 +1（当前 HP ${self.hp}）`);
       }
     },
+    // 极·傀儡与二虎同样保留完整的下一回合，重复濒死不延长时限。
     onLethal: (ctx, self) => {
       if (
         self.counters.loseAtTurnStart !== undefined &&

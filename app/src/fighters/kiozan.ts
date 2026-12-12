@@ -13,12 +13,20 @@ export const kiozanFighter: FighterDefinition = {
     {
       name: '土俵的打架王',
       flavor: '犯规的恶劣行径',
-      description: '自身触发回避时改为对双方各造成 1 次小伤害；自身造成大伤害后，追加对对手造成 1 次小伤害；自身 HP 每减少 2 点，ATK +1。',
+      description: [
+        '自身触发回避时改为对双方各造成 1 次小伤害。',
+        '自身造成大伤害后，追加造成 1 次小伤害。',
+        '自身 HP 每减少 2 点，ATK +1。',
+      ].join('\n'),
     },
     {
       name: '古相扑流',
       flavor: '啊啊，想踢就踢好了',
-      description: '自身受到打击系技能伤害 -1，且实际受到该伤害后立即反击对手 1 次小伤害；自身受到特大伤害 -1；本场首次成功命中的打击系技能伤害 ×2。',
+      description: [
+        '自身受到打击系技能伤害 -1，且实际受到该伤害后立即反击对手 1 次小伤害。',
+        '自身受到特大伤害 -1。',
+        '本场首次成功命中的打击系技能伤害 ×2。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -30,7 +38,11 @@ export const kiozanFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 4,
-      description: '一场限一次：对手进行 1d100 察觉判定，若 > 65 则本次技能释放失败；成功时对对手造成 1d5 点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 1d100 察觉判定，> 65 则释放失败。',
+        '造成 1d5 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'kiozan_tachi_ai', name: '冲突', category: 'strike' }, 65, '>')) {
           return;
@@ -52,7 +64,10 @@ export const kiozanFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 5,
-      description: '对手进行 1d100 察觉判定，若 > 75 则本次技能释放失败；成功时对对手造成 3 点打击技能伤害，随后再追加 1 次普通小伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，> 75 则释放失败。',
+        '造成 3 点打击技能伤害，随后再追加 1 次普通小伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'kiozan_palm', name: '爆裂推掌', category: 'strike' }, 75, '>')) {
           return;
@@ -83,8 +98,11 @@ export const kiozanFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 6,
-      description:
-        '自身本回合获得 +50 额外 ATK；对手进行 1d100 察觉判定，若 > 65 则连击被识破（仅保留额外 ATK 效果），若 ≤ 65 则对对手造成 4 点打击技能伤害并使其陷入眩晕（下回合须通过 2 次意志判定方能解除眩晕）。',
+      description: [
+        '本回合额外 ATK +50。',
+        '对手进行 1d100 察觉判定，> 65 时仅保留 ATK 加成。',
+        '若 ≤ 65，造成 4 点打击技能伤害，使对手眩晕。下回合须通过 2 次意志判定才能解除。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.addTurnBonusAtk(self, 50, '痛殴');
         if (ctx.checkSkillPerception(self, opponent, { id: 'kiozan_pummel', name: '痛殴', category: 'strike' }, 65, '>')) {
@@ -115,8 +133,12 @@ export const kiozanFighter: FighterDefinition = {
       ct: 7,
       oncePerMatch: true,
       priority: 9,
-      description:
-        '一场限一次：本回合自身拼点自动胜利、造成的小伤害视为中伤害且本回合造成的伤害 ×3；对手进行 1d100 察觉判定，若 > 85 则对手本回合无法大失败，且自身本回合造成的特大伤害视为被对手回避；若本回合攻击被对手回避，则自身陷入眩晕并受到 4 点真实伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '本回合自身拼点自动胜利、造成的小伤害视为中伤害且本回合造成的伤害 ×3。',
+        '对手进行 1d100 察觉判定，> 85 则对手本回合无法大失败，且自身本回合造成的特大伤害视为被对手回避。',
+        '若本回合攻击被对手回避，则自身陷入眩晕并受到 4 点真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,

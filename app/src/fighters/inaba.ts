@@ -39,12 +39,18 @@ export const inabaFighter: FighterDefinition = {
     {
       name: '黑咒的亡灵',
       flavor: '如果他有正常的走路姿势，留着正常的发型，会是一个小帅哥。',
-      description: '自身受到的特大伤害 -1；自身进攻时，受击表中的 1 个大伤害格视为特大伤害。',
+      description: [
+        '自身受到的特大伤害 -1。',
+        '自身进攻时，受击表中的 1 个大伤害格视为特大伤害。',
+      ].join('\n'),
     },
     {
       name: '因番流',
       flavor: '学习这个流派的人很少染头发',
-      description: '自身受到的所有中伤害格均视为特大伤害；自身造成或受到特大伤害时，若场上无组技且【因番流·发锁】被挣脱次数不足 3 次，则对对手发动【因番流·发锁】。',
+      description: [
+        '自身受到的所有中伤害格均视为特大伤害。',
+        '自身造成或受到特大伤害时，若场上无组技且【因番流·发锁】被挣脱次数不足 3 次，则对对手发动【因番流·发锁】。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: (_ctx, self, opp) => createHairLockSpec(self, opp),
@@ -61,7 +67,10 @@ export const inabaFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 8,
-      description: '一场限一次；发动后直至自身受到伤害（不含自伤与流血）前，自身 ATK +15，且受击表中的所有大伤害格均视为回避。',
+      description: [
+        '一场比赛只能使用一次。',
+        '发动后直至自身受到伤害（不含自伤与流血）前，自身 ATK +15，且受击表中的所有大伤害格均视为回避。',
+      ].join('\n'),
       execute: (ctx, self) => {
         self.flags.inabaEdgingActive = true;
         ctx.log('skill', `${self.def.name} 踏出【躪步】鬼步！受伤前 ATK +15，大伤害视为回避！`);
@@ -74,7 +83,10 @@ export const inabaFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 5,
-      description: '对手进行 1d100 察觉判定，若 ≥ 75 则本次技能释放失败；成功则造成 2+2d2 点打击伤害，并使下回合自身受到的 1 个小伤害格视为回避。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 75 则释放失败。',
+        '造成 2+2d2 点打击伤害，并使下回合自身受到的 1 个小伤害格视为回避。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'inaba_whirlwind', name: '因幡流·风驰电卷', category: 'strike' }, 75, '>=')) {
           return;
@@ -98,8 +110,12 @@ export const inabaFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '造成/受到特大伤害触发',
-      description:
-        '以长发强行束缚对手，无法通过组技反绞，仅能每回合通过 1d100 察觉判定挣脱（对手基础 ATK ≥ 260 时需 ≥ 55，否则需 ≥ 90；每次被挣脱后察觉阈值永久 -10）；束缚期间每回合造成 2 点伤害并降低对手 1 点基础 ATK，持续至挣脱；本场累计被挣脱 3 次后失效。',
+      description: [
+        '对手无法反绞，束缚持续至挣脱。',
+        '每回合造成 2 点伤害，对手基础 ATK -1。',
+        '对手每回合进行 1d100 察觉判定。基础 ATK ≥ 260 时，判定值 ≥ 55 即可挣脱，否则需 ≥ 90。',
+        '每次被挣脱后，挣脱阈值永久 -10。本场累计被挣脱 3 次后失效。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

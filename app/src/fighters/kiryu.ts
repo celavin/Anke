@@ -28,19 +28,29 @@ export const kiryuFighter: FighterDefinition = {
     {
       name: '美兽',
       flavor: '丑陋与美丽的二象性',
-      description:
-        '自身造成的所有伤害 +1；自身受到的 1 个中伤害视为回避；当前 HP ≤ 8 时自动开启【降魔】并永久升级【虎狐之交】与【真·罗刹掌】；首次受到致命伤害时回避致命并锁定 1 HP（若尚未开启则同步触发【降魔】）。',
+      description: [
+        '自身造成的所有伤害 +1。',
+        '自身受到的 1 个中伤害视为回避。',
+        '当前 HP ≤ 8 时自动开启【降魔】并永久升级【虎狐之交】与【真·罗刹掌】。',
+        '首次受到致命伤害时回避致命并锁定 1 HP（若尚未开启则同步触发【降魔】）。',
+      ].join('\n'),
     },
     {
       name: '狐影流·刹那',
       flavor: '两招就足够了',
-      description: '自身受到的 1 个大伤害视为回避；自身造成的小伤害与大伤害均视为中伤害。',
+      description: [
+        '自身受到的 1 个大伤害视为回避。',
+        '自身造成的小伤害与大伤害均视为中伤害。',
+      ].join('\n'),
     },
     {
       name: '虎狐之交',
       flavor: '虎与狐的交融',
-      description:
-        '操流：自身受到打击系或投系技能伤害时减免 1d2 点；火天：释放【瞬】或【真·罗刹掌】时自身进行一次 1d100 察觉判定，≥ 55 则升级该技能。',
+      description: [
+        '操流：受到的打击和投技技能伤害 -1d2。',
+        '火天：施放【瞬】或【真·罗刹掌】时，自身进行 1d100 察觉判定。',
+        '判定值 ≥ 55 时，分别升级为【瞬·火走】或【极·罗刹掌】。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -52,8 +62,11 @@ export const kiryuFighter: FighterDefinition = {
       phase: 'status',
       ct: 1,
       priority: 8,
-      description:
-        '自身本回合造成的中伤害 +1，且拼点落后时可重掷 1 次；激活【虎狐之交】后释放时自身进行察觉判定，若 ≥ 55 则升级为【瞬·火走】，额外获得本回合察觉 +5 且拼点最多可重掷 2 次。受到对手伤害后须间隔 1 回合方能再次使用。',
+      description: [
+        '受到对手伤害后须间隔 1 回合才能再次使用。',
+        '本回合中伤害 +1，拼点落后时可重掷 1 次。',
+        '【瞬·火走】另使本回合察觉 +5，拼点最多可重掷 2 次。',
+      ].join('\n'),
       canUse: (ctx, self) => (self.counters.blinkBlockedUntilTurn ?? 0) <= ctx.state.turn,
       execute: (ctx, self) => {
         self.flags.blinkActiveThisTurn = true;
@@ -76,8 +89,12 @@ export const kiryuFighter: FighterDefinition = {
       category: 'strike',
       ct: 1,
       priority: 6,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥ 75 则本次技能释放失败（升级为【真·罗刹掌】后为 ≥ 85 失败）；成功时自身本回合获得 +10 额外 ATK，本回合普通打击伤害 +1 并转为真实伤害，命中造成伤害后使对手陷入【肢体破坏】；激活【虎狐之交】后释放时自身察觉判定 ≥ 55 则升级为【极·罗刹掌】，本回合额外 ATK 再 +5、伤害再 +1。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 75 则释放失败。【真·罗刹掌】的失败阈值为 ≥ 85。',
+        '本回合额外 ATK +10，普通打击伤害 +1 并转为真实伤害。',
+        '普通打击造成伤害后，附加【肢体破坏】。',
+        '升级为【极·罗刹掌】后，本回合额外 ATK 再 +5，伤害再 +1。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const upgraded = Boolean(self.flags.kiryuUpgraded);
         const thresh = upgraded ? 85 : 75;
@@ -104,8 +121,12 @@ export const kiryuFighter: FighterDefinition = {
       category: 'status',
       passiveOnly: true,
       triggerLabel: 'HP ≤ 8 自动开启（持续 5 回合）',
-      description:
-        '自身基础 ATK +10，受击判定表中额外将最多 3 个小伤害或中伤害格转化为回避，自身造成与受到的所有伤害各 +1，且自身无法触发大成功（大成功/大失败格强制视为大失败）；持续 5 回合后结束，失去该 10 点基础 ATK 并使自身受到 2 点真实伤害。',
+      description: [
+        '持续 5 回合。基础 ATK +10，造成与受到的伤害各 +1。',
+        '受击表中再将最多 3 个小伤害或中伤害格改为回避。',
+        '掷出大成功/大失败格时必定大失败。',
+        '结束时移除 10 点基础 ATK 加成，并受到 2 点真实伤害。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

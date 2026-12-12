@@ -49,14 +49,29 @@ export const kurokiFighter: FighterDefinition = {
     {
       name: '怪腕流宗师·黑木',
       flavor: '十年如一日重复的刻苦。',
-      description:
-        '自身受到打击技能、投技技能及组技每回合伤害时 -1；免疫除面部外的肢体破坏；本场首次 HP 归零时保留 1 点 HP。自身即将受到特大伤害时发动【三战】。对手施放可破解的主动技能时，若自身能行动，发动【拆招】。自身受到打击或投技技能伤害后发动【维持】（护甲吸收也算，完全减免不算）。对手的组技结束时，若该组技曾削减自身基础 ATK，也发动【维持】。',
+      description: [
+        '受到打击技能、投技技能和组技每回合伤害时，伤害 -1。',
+        '除面部外，免疫肢体破坏。',
+        '本场首次 HP 归零时，保留 1 点 HP。',
+        '即将受到特大伤害时发动【三战】。',
+        '对手施放可破解的主动技能时，若自身能行动，发动【拆招】。',
+        '受到打击或投技技能伤害后发动【维持】。',
+        '对手的组技结束时，若曾被该组技削减基础 ATK，也发动【维持】。',
+      ].join('\n'),
     },
     {
       name: '魔枪',
       flavor: '魔枪未死，焉能言败？',
-      description:
-        '自身攻击时，将受击表中的第 1 个小伤害格视为特大伤害，再将所有特大伤害格改为发动【魔枪】；自身造成的中伤害 +1；自身造成大伤害时使对手陷入眩晕；对手闪避自身攻击时与自身进行察觉对拼，若对手察觉更低则陷入眩晕。对手陷入眩晕时，若自身技能未被封锁，立即发动【正拳六连击】。第 10 回合开始时及自身挣脱组技时，立即发动【魔枪】（挣脱反刺后自身本回合无法行动）。',
+      description: [
+        '攻击时，将第 1 个小伤害格视为特大伤害。',
+        '中伤害 +1。',
+        '大伤害使对手眩晕。',
+        '所有特大伤害格改为发动【魔枪】。',
+        '对手回避时，双方进行察觉对拼。对手点数较低则陷入眩晕。',
+        '对手陷入眩晕时发动【正拳六连击】，技能被封锁时除外。',
+        '第 10 回合开始时发动【魔枪】。',
+        '挣脱组技时立即发动【魔枪】，随后本回合无法行动。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -66,7 +81,10 @@ export const kurokiFighter: FighterDefinition = {
       flavor: '我没有死角',
       category: 'status',
       passiveOnly: true,
-      description: '自身受到的中伤害视为小伤害；自身成功闪避对手攻击后，立即对对手发动一次无法回避的打击反击。',
+      description: [
+        '受到的中伤害视为小伤害。',
+        '回避成功后，立即发动一次无法回避的打击反击。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -75,8 +93,11 @@ export const kurokiFighter: FighterDefinition = {
       flavor: '武术的完全体',
       category: 'status',
       passiveOnly: true,
-      description:
-        '对本场已经见过一次的对手技能，自身察觉 +20；若对手本回合获得额外 ATK，自身复制获得等额本回合额外 ATK；拼点前掷 1d100，若出目与自身或对手任一方的拼点出目相差 ≤ 12，则本回合拼点自动胜利。',
+      description: [
+        '对本场见过的技能，察觉 +20。',
+        '对手本回合获得额外 ATK 时，自身获得等额的本回合额外 ATK。',
+        '拼点前掷 1d100。若与任一方的拼点出目相差 ≤ 12，本回合拼点自动胜利。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -94,8 +115,10 @@ export const kurokiFighter: FighterDefinition = {
       flavor: '看穿了！',
       category: 'status',
       passiveOnly: true,
-      description:
-        '自身进行一次 1d100 察觉判定，判定值 > 65 时破解该技能，> 90 时再对对手发动一次打击反击。',
+      description: [
+        '自身进行 1d100 察觉判定。',
+        '判定值 > 65 时破解对手技能，> 90 时再反击一次。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -104,8 +127,10 @@ export const kurokiFighter: FighterDefinition = {
       flavor: '最大化损伤。',
       category: 'strike',
       passiveOnly: true,
-      description:
-        '对对手造成 6 点打击技能伤害（每触发 1 次，后续再次触发的伤害递减 1 点，最低 1 点），并解除对手的眩晕状态。',
+      description: [
+        '造成 6 点打击技能伤害，随后解除对手的眩晕。',
+        '本场每次再发动时伤害 -1，最低 1 点。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -114,8 +139,10 @@ export const kurokiFighter: FighterDefinition = {
       flavor: '魔枪未死，焉能言败？',
       category: 'strike',
       passiveOnly: true,
-      description:
-        '对对手造成 5 点真实伤害；命中后若对手剩余 HP 为单数，则使对手陷入 2 回合流血状态（若自身技能处于封锁中，则改为造成普通特大伤害）。',
+      description: [
+        '造成 5 点真实伤害。命中后若对手剩余 HP 为单数，使其流血 2 回合。',
+        '技能被封锁时，改为造成普通特大伤害。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -124,7 +151,10 @@ export const kurokiFighter: FighterDefinition = {
       flavor: '高级空手道家总是能维持好自己的状态',
       category: 'status',
       passiveOnly: true,
-      description: '受击后获得 1 点护甲；组技结束后第 3 回合开始时，恢复该组技削减的全部基础 ATK。',
+      description: [
+        '受击后获得 1 点护甲。',
+        '组技结束后第 3 回合开始时，恢复该组技削减的全部基础 ATK。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
@@ -160,6 +190,8 @@ export const kurokiFighter: FighterDefinition = {
       ctx.log('info', `【先之先】预测骰【1d100：${pred}】未命中（${rollA} / ${rollB}）`);
       return { hit: false, diff };
     },
+    // 【拆招】只拦截 runSkillPhase 交给防守方的主动技能。不可破解技能跳过此钩子。
+    // 判定取修正后的总值。首次见招先登记，本次不加 20，后续才加。自身技能封锁不阻止拆招。
     onBeforeSkillCast: (ctx, caster, self, skill) => {
       if (self.stunned || self.cannotActThisTurn) return true;
       ctx.observeSkill(self, 'kuroki_parry');
@@ -270,6 +302,7 @@ export const kurokiFighter: FighterDefinition = {
         ctx.resolveStrikeAttack(self, attacker, { isCounter: true, unavoidable: true });
       }
     },
+    // 【三战】检查来袭伤害档位，在护甲吸收前加甲，本击即可用。技能封锁不阻止三战。
     onBeforeDamageApply: (ctx, self, opponent, modCtx, role) => {
       if (role === 'defender') {
         if (
@@ -290,6 +323,7 @@ export const kurokiFighter: FighterDefinition = {
         modCtx.addBonus(1, '魔枪·中伤加伤');
       }
     },
+    // 【维持】打击或投技技能实际扣血与护甲吸收之和须大于 0。完全吸收算受击，完全减免或取消不算。
     onAfterDamageApply: (ctx, self, _opp, finalDamage, request, role, absorbed) => {
       if (
         role === 'defender' &&
@@ -307,6 +341,7 @@ export const kurokiFighter: FighterDefinition = {
         ctx.applyStun(opponent, 'strike');
       }
     },
+    // 【正拳六连击】由成功施加眩晕的事件触发，不轮询状态。封锁时跳过连击，也不解除对手眩晕。
     onOpponentStunned: (ctx, self, opponent) => {
       if (ctx.state.finished) return;
       if (ctx.areSkillsSealed(self)) {
@@ -331,6 +366,7 @@ export const kurokiFighter: FighterDefinition = {
       castDevilLance(ctx, self, controller);
       self.cannotActThisTurn = true;
     },
+    // 【维持】只返还本次组技累计削减的 ATK。结束回合为 T，恢复在 T+3 回合初，和受击加甲独立。
     onGrappleEnded: (ctx, self, _controller, atkLost) => {
       if (atkLost > 0) {
         self.scheduledEffects.push({

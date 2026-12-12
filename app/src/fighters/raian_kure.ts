@@ -39,14 +39,24 @@ export const raianKureFighter: FighterDefinition = {
     {
       name: '禁忌的末裔',
       flavor: '这次就让你见识一下，真正的吴一族吧',
-      description:
-        '自身单次受到的伤害上限为 5 点；自身造成的小伤害 +1；自身造成大伤害时，自身进行一次 1d100 察觉判定，≥80 则对手下回合无法发动技能；自身造成特大伤害时，对手进行一次 1d100 抗异常察觉判定，≤70 则陷入眩晕；对手回避自身攻击时，视为对对手发动【无明】。',
+      description: [
+        '自身单次受到的伤害上限为 5 点。',
+        '自身造成的小伤害 +1。',
+        '自身造成大伤害时，自身进行一次 1d100 察觉判定，≥80 则对手下回合无法发动技能。',
+        '自身造成特大伤害时，对手进行一次 1d100 抗异常察觉判定，≤70 则陷入眩晕。',
+        '对手回避自身攻击时，视为对对手发动【无明】。',
+      ].join('\n'),
     },
     {
       name: '吴一族传承',
       flavor: '基因与暗杀术的顶点',
-      description:
-        '最大 Hp +2（已计入面板），受到的所有伤害 -1；自身造成的中伤害视为大伤害；不会因肢体破坏而直接失败，眩晕时不会因 Hp 减少而增加察觉需求；自身首次施放每个主动打击系或投系技能时，对手察觉识破阈值 +15；对手陷入眩晕时，视为对对手发动【狮子咬】。',
+      description: [
+        '最大 Hp +2（已计入面板），受到的所有伤害 -1。',
+        '自身造成的中伤害视为大伤害。',
+        '不会因肢体破坏而直接失败，眩晕时不会因 Hp 减少而增加察觉需求。',
+        '自身首次施放每个主动打击系或投系技能时，对手察觉识破阈值 +15。',
+        '对手陷入眩晕时，视为对对手发动【狮子咬】。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -60,8 +70,14 @@ export const raianKureFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       priority: 10,
-      description:
-        '无法被破解/封锁。\n一场比赛只能使用一次。\n自身受到 3 点非致命真实伤害，随后自身基础 ATK +20、基础察觉 +10、抗组技察觉额外 +20，自身造成的普通打击伤害×2。\n在第 9 回合开始时或自身 Hp 即将归零时失效，恢复 6 点 Hp 并移除解放属性加成。',
+      description: [
+        '无法被封锁/破解。',
+        '一场比赛只能使用一次。',
+        '自身受到 3 点非致命真实伤害。',
+        '基础 ATK +20，基础察觉 +10，抗组技察觉额外 +20。',
+        '普通打击伤害 ×2。',
+        '第 9 回合开始时或自身 HP 即将归零时解除，恢复 6 点 HP 并移除解放加成。',
+      ].join('\n'),
       execute: (ctx, self) => {
         ctx.dealDamage({
           attackerId: self.side,
@@ -88,8 +104,11 @@ export const raianKureFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 6,
-      description:
-        '对手进行一次 1d100 察觉判定，≥75 则释放失败。\n对对手造成 3 点打击伤害，本回合自身获得 +15 额外 ATK；若对手本回合获得了额外 ATK，则本次伤害改为真实伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '造成 3 点打击伤害，本回合获得 +15 额外 ATK。',
+        '若对手本回合获得了额外 ATK，则本次伤害改为真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const { threshold, firstCast } = getKureSkillThreshold(self, 'raian_kure_buddha_killer', 75);
         const perceived = ctx.checkSkillPerception(
@@ -123,8 +142,11 @@ export const raianKureFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 5,
-      description:
-        '对手进行一次 1d100 察觉判定，≥70 则释放失败。\n对对手造成 2+1d3 点打击伤害，并使对手下回合 ATK -15；若自身处于【百分百解放】状态，额外移除对手至多 2 点护甲。',
+      description: [
+        '对手进行 1d100 察觉判定，≥70 则释放失败。',
+        '造成 2+1d3 点打击伤害，并使对手下回合 ATK -15。',
+        '若自身处于【百分百解放】状态，额外移除对手至多 2 点护甲。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const { threshold, firstCast } = getKureSkillThreshold(self, 'raian_kure_hard_slam', 70);
         const perceived = ctx.checkSkillPerception(
@@ -163,8 +185,10 @@ export const raianKureFighter: FighterDefinition = {
       category: 'throw',
       ct: 7,
       priority: 5,
-      description:
-        '对手进行一次 1d100 察觉判定，≥75 则释放失败。\n对对手造成 5 点真实伤害，并使对手进行一次 1d100 抗异常察觉判定，≤65 则陷入眩晕。',
+      description: [
+        '对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '造成 5 点真实伤害，并使对手进行一次 1d100 抗异常察觉判定，≤65 则陷入眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const { threshold, firstCast } = getKureSkillThreshold(self, 'raian_kure_mount_tai', 75);
         const perceived = ctx.checkSkillPerception(
@@ -203,7 +227,10 @@ export const raianKureFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '判定触发·对手回避',
-      description: '无法被回避。\n对对手造成 2 点真实伤害，并使自身下回合 ATK +10。',
+      description: [
+        '无法被回避。',
+        '造成 2 点真实伤害，并使自身下回合 ATK +10。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -214,8 +241,11 @@ export const raianKureFighter: FighterDefinition = {
       passiveOnly: true,
       unblockable: true,
       triggerLabel: '判定触发·对手眩晕',
-      description:
-        '无法被回避/封锁/破解。\n对对手造成 4 点真实伤害并解除对手的眩晕；若对手当前 Hp ≤ 8，本次伤害额外 +2。',
+      description: [
+        '无法被回避/封锁/破解。',
+        '造成 4 点真实伤害并解除对手的眩晕。',
+        '若对手当前 Hp ≤ 8，本次伤害额外 +2。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

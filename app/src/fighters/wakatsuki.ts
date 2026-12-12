@@ -29,14 +29,21 @@ export const wakatsukiFighter: FighterDefinition = {
     {
       name: '猛虎',
       flavor: '大开大合如狂风暴雨',
-      description:
-        '自身受到的普通打击伤害减半（向上取整），受到的打击系技能伤害 -2，受到的投系技能伤害 +2；自身攻击时，对手受击表中的 1 个大伤害视为回避；开场使对手基础察觉永久 +10。',
+      description: [
+        '自身受到的普通打击伤害减半（向上取整），受到的打击系技能伤害 -2，受到的投系技能伤害 +2。',
+        '自身攻击时，对手受击表中的 1 个大伤害视为回避。',
+        '开场使对手基础察觉永久 +10。',
+      ].join('\n'),
     },
     {
       name: '打击之极·武士',
       flavor: '极致的打击威力',
-      description:
-        '自身造成小伤害时伤害 +3；造成中伤害时伤害 +2，且进行 1d5 判定，掷出 1 时使对手陷入【眩晕】；造成大伤害时伤害 +1，并在未处于组技状态时发动【六真流组技】；造成特大伤害时伤害 +4，且自身下回合无法行动。',
+      description: [
+        '自身造成小伤害时伤害 +3。',
+        '造成中伤害时伤害 +2，且进行 1d5 判定，掷出 1 时使对手陷入【眩晕】。',
+        '造成大伤害时伤害 +1，并在未处于组技状态时发动【六真流组技】。',
+        '造成特大伤害时伤害 +4，且自身下回合无法行动。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: () => createRokushinGrapple(),
@@ -48,8 +55,10 @@ export const wakatsukiFighter: FighterDefinition = {
       category: 'strike',
       ct: 8,
       priority: 10,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥ 60 则本次技能释放失败且本技能冷却时间改为 3 回合；释放成功时自身受到 3 点非致命真实伤害，并对对手造成 10 点打击伤害，同时附加【肢体破坏】、【眩晕】与【重伤】。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 60 则释放失败且本技能冷却时间改为 3 回合。',
+        '释放成功时自身受到 3 点非致命真实伤害，并造成 10 点打击伤害，同时附加【肢体破坏】、【眩晕】与【重伤】。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -91,7 +100,11 @@ export const wakatsukiFighter: FighterDefinition = {
       category: 'grapple',
       ct: 6,
       priority: 6,
-      description: '未处于组技状态时可用。对手进行 1d100 察觉判定，若 ≥ 40 则本次技能释放失败；释放成功时立即对对手进行 1 次普通打击并发动【六真流组技】。',
+      description: [
+        '未处于组技状态时可用。',
+        '对手进行 1d100 察觉判定，≥ 40 则释放失败。',
+        '释放成功时立即对对手进行 1 次普通打击并发动【六真流组技】。',
+      ].join('\n'),
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -116,7 +129,10 @@ export const wakatsukiFighter: FighterDefinition = {
       phase: 'post_buff',
       ct: 5,
       priority: 4,
-      description: '清除对手本回合获得的全部额外 ATK；若本回合攻击结算时自身有效 ATK 高于对手，则本回合普通攻击改为对对手造成 4+1d5 点打击伤害。',
+      description: [
+        '清除对手本回合获得的全部额外 ATK。',
+        '若本回合攻击结算时自身有效 ATK 高于对手，则本回合普通攻击改为造成 4+1d5 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (opponent.turnBonusAtk > 0) {
           ctx.log('skill', `【高鞭腿】清除了 ${opponent.def.name} 本回合的 ${opponent.turnBonusAtk} 点额外 ATK！`);
@@ -150,7 +166,11 @@ export const wakatsukiFighter: FighterDefinition = {
       ct: 2,
       oncePerMatch: true,
       priority: 5,
-      description: '每场限一次。自身本回合获得 +50 额外 ATK 且本回合造成的所有伤害 ×2；若本回合结束时自身未能对对手造成伤害，则自身下回合无法行动。',
+      description: [
+        '一场比赛只能使用一次。',
+        '本回合获得 +50 额外 ATK 且本回合造成的所有伤害 ×2。',
+        '若本回合结束时自身未能造成伤害，则自身下回合无法行动。',
+      ].join('\n'),
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 50, '蓄力打击');
         ctx.addTurnDamageMultiplier(self, 2, '蓄力打击');
@@ -165,8 +185,10 @@ export const wakatsukiFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技 / 大伤害触发',
-      description:
-        '持续 4 回合（对手察觉判定 > 75 可挣脱），每回合对对手造成 2 点真实伤害并降低对手 3 点基础 ATK；完整终结时对对手附加【肢体破坏】。',
+      description: [
+        '持续 4 回合（对手察觉判定 > 75 可挣脱），每回合造成 2 点真实伤害并降低对手 3 点基础 ATK。',
+        '完整终结时对对手附加【肢体破坏】。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

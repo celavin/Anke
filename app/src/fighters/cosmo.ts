@@ -108,13 +108,21 @@ export const cosmoFighter: FighterDefinition = {
     {
       name: '绞杀王',
       flavor: '绞技，就是要以弱胜强呀！',
-      description:
-        '自身造成小伤害时使对手基础察觉 -2；自身造成中伤害后发动随机组技；自身造成大伤害时使自身基础察觉与基础 ATK 各 +2；自身造成特大伤害时发动首回合不可察觉的随机组技（若场上已有组技则转为 3 点大伤害）。',
+      description: [
+        '自身造成小伤害时使对手基础察觉 -2。',
+        '自身造成中伤害后发动随机组技。',
+        '自身造成大伤害时使自身基础察觉与基础 ATK 各 +2。',
+        '自身造成特大伤害时发动首回合不可察觉的随机组技（若场上已有组技则转为 3 点大伤害）。',
+      ].join('\n'),
     },
     {
       name: '我是绞杀王啊啊啊啊啊啊啊！！！！',
       flavor: '神秘的力量',
-      description: '一场限一次；自身 HP 归零时触发，HP 恢复至 3 点并觉醒【绝处逢生】：自身组技效果永久 +1，并立刻对对手发动一次首回合不可察觉的随机组技。',
+      description: [
+        '一场比赛只能使用一次。',
+        'HP 归零时恢复至 3 点，并觉醒【绝处逢生】，组技效果永久 +1。',
+        '立即发动一次随机组技，首回合不可察觉。',
+      ].join('\n'),
     },
     {
       name: '暮石流综合技',
@@ -135,7 +143,10 @@ export const cosmoFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 1,
-      description: '一场限一次；对对手造成 3 点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '造成 3 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.dealDamage({
           attackerId: self.side,
@@ -153,7 +164,11 @@ export const cosmoFighter: FighterDefinition = {
       category: 'grapple',
       ct: 5,
       priority: 3,
-      description: '场上无组技时可用；对手进行 1d100 察觉判定，若 ≥ 60 则本次技能释放失败；成功则发动一次首回合不可察觉的随机组技。',
+      description: [
+        '场上无组技时可用。',
+        '对手进行 1d100 察觉判定，≥ 60 则释放失败。',
+        '成功则发动一次首回合不可察觉的随机组技。',
+      ].join('\n'),
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -176,7 +191,11 @@ export const cosmoFighter: FighterDefinition = {
       category: 'status',
       ct: 7,
       priority: 5,
-      description: '场上无组技时可用；对手进行 1d100 察觉判定，若 ≥ 75 则本次技能释放失败；成功则立刻发动一次首回合不可察觉的随机组技，且该组技持续回合数 -1。',
+      description: [
+        '场上无组技时可用。',
+        '对手进行 1d100 察觉判定，≥ 75 则释放失败。',
+        '成功则立刻发动一次首回合不可察觉的随机组技，且该组技持续回合数 -1。',
+      ].join('\n'),
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -213,8 +232,11 @@ export const cosmoFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技池·1 / 10',
-      description:
-        '察觉要求 75。\n持续 6 回合：每回合使对手降低 2 点基础察觉与 2 点基础 ATK（察觉可降至负数）；完整终结时直接获胜。',
+      description: [
+        '察觉要求 75。',
+        '持续 6 回合：每回合使对手降低 2 点基础察觉与 2 点基础 ATK（察觉可降至负数）。',
+        '完整终结时直接获胜。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -234,7 +256,10 @@ export const cosmoFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技池·6~9',
-      description: '察觉要求 70。\n持续 4 回合：每回合对对手造成 1 点伤害并降低 2 点基础 ATK。',
+      description: [
+        '察觉要求 70。',
+        '持续 4 回合：每回合造成 1 点伤害并降低 2 点基础 ATK。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

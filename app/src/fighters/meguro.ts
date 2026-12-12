@@ -9,6 +9,7 @@ function createJudoMountGrapple(): GrappleSpec {
     escapeThreshold: 50,
     escapeCompare: '>',
     damagePerTurn: 1,
+    // 【柔道骑乘】通过判定后由受控方反击，计数按反击次数递增，不按目黑实际损失的 HP 递增。
     onEscapeCheckPassed: (ctx: CombatContext, controller: FighterState, victim: FighterState) => {
       ctx.log('grapple', `${victim.def.name} 挣扎反击，对 ${controller.def.name} 造成 1 点伤害！`);
       ctx.dealDamage({
@@ -47,14 +48,24 @@ export const meguroFighter: FighterDefinition = {
     {
       name: '哭泣者',
       flavor: '嘻嘻……嘻',
-      description:
-        '免疫所有肢体破坏；自身处于流血状态时，ATK +10；HP 归零后不会立即败北，此后自身受到的伤害改为削减基础 ATK（小伤害 -15、中伤害随机 -15 或 -20、大伤害 -20、特大伤害进行 1d2 判定：掷出 1 时 -30，掷出 2 时直接败北），当自身基础 ATK ≤ 200 时判负。',
+      description: [
+        '免疫肢体破坏。',
+        '流血时 ATK +10。',
+        'HP 归零后继续战斗，受伤改扣基础 ATK。基础 ATK ≤ 200 时败北。',
+        '小伤害扣 15 点。',
+        '中伤害掷 1d2，掷出 1 扣 15 点，掷出 2 扣 20 点。',
+        '大伤害扣 20 点。',
+        '特大伤害掷 1d2，掷出 1 扣 30 点，掷出 2 立即败北。',
+      ].join('\n'),
     },
     {
       name: '狂躁柔道',
       flavor: '杀死过柔道奥运冠军的技巧',
-      description:
-        '自身受到投技技能伤害 -2，自身造成的投技技能伤害 +1；释放投技【柔道·投】后，若对手抗组技察觉判定 ≤ 60，则立即带入组技【柔道骑乘】。',
+      description: [
+        '受到的投技技能伤害 -2，造成的投技技能伤害 +1。',
+        '默认组技为【柔道骑乘】。',
+        '【柔道·投】成功后，若场上没有组技且对手抗组技察觉判定 ≤ 60，立即发动【柔道骑乘】。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: (_ctx, self) => {
@@ -69,8 +80,10 @@ export const meguroFighter: FighterDefinition = {
       category: 'throw',
       ct: 3,
       priority: 4,
-      description:
-        '对手进行 1d100 察觉判定，若 > 85 则本次技能释放失败；成功时对对手造成 1+2d3 点投技伤害，若实际造成伤害 ≥ 6 点，则自身本回合攻击拼点自动胜利。',
+      description: [
+        '对手进行 1d100 察觉判定，> 85 则释放失败。',
+        '造成 1+2d3 点投技伤害，若实际造成伤害 ≥ 6 点，则自身本回合攻击拼点自动胜利。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -111,8 +124,11 @@ export const meguroFighter: FighterDefinition = {
       category: 'throw',
       ct: 5,
       priority: 6,
-      description:
-        '自身本回合获得 +25 额外 ATK；对手进行 1d100 察觉判定，若 ≤ 80，则在本回合结束时先对对手造成 2 点投技伤害，随后再对对手与自身各造成 1 次特大伤害 ×2（基础 8 点伤害）。',
+      description: [
+        '本回合额外 ATK +25。',
+        '对手进行 1d100 察觉判定，> 80 时只保留 ATK 加成。',
+        '若 ≤ 80，回合末先对对手造成 2 点投技伤害，再对双方各造成一次特大伤害 ×2。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.addTurnBonusAtk(self, 25, '痛苦击打');
         ctx.log('skill', `${self.def.name}【痛苦击打】获得 +25 本回合额外 ATK`);
@@ -135,8 +151,11 @@ export const meguroFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技 / 投技追击',
-      description:
-        '发动默认组技或投技追击时（对手抗组技察觉 ≤ 60）进入，持续至解除：每回合对对手造成 1 点伤害；每回合对手进行抗组技察觉判定，若 > 50 不会立刻挣脱，而是对自身造成 1 点伤害，累计受到 3 点伤害后解除【柔道骑乘】。',
+      description: [
+        '目黑每回合对对手造成 1 点伤害，持续至骑乘解除。',
+        '对手每回合进行抗组技察觉判定，> 50 时反击目黑，造成 1 点伤害。',
+        '对手累计反击 3 次后解除骑乘。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
@@ -152,6 +171,8 @@ export const meguroFighter: FighterDefinition = {
       }
       return currentValue;
     },
+    // 【哭泣者】归零后的档位转换也适用于带档位自伤。引擎以固定值 ×5 扣 ATK，未标档位的伤害按实际点数换算。
+    // 特大伤害的 1d2 是对原帖受击表第 8、9 格的项目裁定，原帖未明示自伤如何套表。
     onBeforeDamageApply: (ctx, self, opponent, modCtx, role) => {
       if (role === 'defender' && modCtx.request.source === 'throw_skill') {
         modCtx.addReduction(2, '狂躁柔道·投技抗性');

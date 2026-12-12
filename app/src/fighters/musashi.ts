@@ -101,8 +101,12 @@ export const musashiFighter: FighterDefinition = {
       id: 'musashi_niten',
       category: 'strike',
       ct: 5,
-      description:
-        '发动时自身本回合额外 ATK +30。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n对对手连续造成 2 次 4+1d3 点打击伤害。\n若对手拥有【斩击幻象】，或自上次成功释放本技能后对手曾达到 3 层【斩击幻象】，则第二次伤害变为真实伤害。',
+      description: [
+        '发动时自身本回合额外 ATK +30。',
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '对对手连续造成 2 次 4+1d3 点打击伤害。',
+        '若对手拥有【斩击幻象】，或自上次成功释放本技能后对手曾达到 3 层【斩击幻象】，则第二次伤害变为真实伤害。',
+      ].join('\n'),
       execute(c, s, o) {
         c.addTurnBonusAtk(s, 30, '二天一流');
         if (
@@ -153,8 +157,13 @@ export const musashiFighter: FighterDefinition = {
       id: 'musashi_illusion',
       category: 'status',
       passiveOnly: true,
-      description:
-        '对手进行一次 1d100 察觉判定，≥80 则释放失败。\n释放成功时，对手获得 1 层【斩击幻象】，最多叠加 3 层。\n每层【斩击幻象】使对手 ATK -10、察觉 -5。\n对手每次拼点胜利后，解除 1 层【斩击幻象】。\n【斩击幻象】达到 3 层时，立即解除全部层数，并使对手陷入眩晕。',
+      description: [
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '释放成功时，对手获得 1 层【斩击幻象】，最多叠加 3 层。',
+        '每层【斩击幻象】使对手 ATK -10、察觉 -5。',
+        '对手每次拼点胜利后，解除 1 层【斩击幻象】。',
+        '【斩击幻象】达到 3 层时，立即解除全部层数，并使对手陷入眩晕。',
+      ].join('\n'),
       triggerLabel: '开场、拼点大胜、见切或成功察觉',
       execute(c, _s, o) {
         illusion(c, o);

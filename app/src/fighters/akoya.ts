@@ -31,13 +31,21 @@ export const akoyaFighter: FighterDefinition = {
     {
       name: '处刑人',
       flavor: '所有邪恶，都将受到残忍的折磨',
-      description:
-        '自身造成中伤害时附加 1 回合流血；自身造成大伤害时进行 1d100 判定，若 > 30 则触发小型肢体破坏；自身 HP ≥ 8 时，受到的小伤害与技能伤害（打击技/投技）均 -1；第 8 回合开始时或自身 HP ≤ 8 时进入【杀戮模式】：基础 ATK -15，自身造成的所有伤害 +2，并重置 1 次【Ripper】的使用次数与冷却。',
+      description: [
+        '自身造成中伤害时附加 1 回合流血。',
+        '自身造成大伤害时进行 1d100 判定，> 30 则触发小型肢体破坏。',
+        '自身 HP ≥ 8 时，受到的小伤害与技能伤害（打击技/投技）均 -1。',
+        '第 8 回合开始时或自身 HP ≤ 8 时进入【杀戮模式】。',
+        '进入时基础 ATK -15，自身造成的所有伤害 +2，并重置 1 次【Ripper】的使用次数与冷却。',
+      ].join('\n'),
     },
     {
       name: '极限反应',
       flavor: '人体极限的反应速度',
-      description: '自身受到的 1 个小伤害格与 1 个特大伤害格均视为回避；回合 ATK 拼点低于对手时，可重掷一次 1d100 拼点骰。',
+      description: [
+        '自身受到的 1 个小伤害格与 1 个特大伤害格均视为回避。',
+        '回合 ATK 拼点低于对手时，可重掷一次 1d100 拼点骰。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -49,7 +57,11 @@ export const akoyaFighter: FighterDefinition = {
       ct: 2,
       oncePerMatch: true,
       priority: 3,
-      description: '一场限一次（进入【杀戮模式】时重置 1 次）；对手进行 1d100 察觉判定，若 > 75 则本次技能释放失败；成功则造成 2 点打击伤害并附加 2 回合流血。',
+      description: [
+        '一场限一次（进入【杀戮模式】时重置 1 次）。',
+        '对手进行 1d100 察觉判定，> 75 则释放失败。',
+        '造成 2 点打击伤害并附加 2 回合流血。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -78,7 +90,10 @@ export const akoyaFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 4,
-      description: '本回合自身获得 20 点额外 ATK，对对手造成 1d2+2+1d3 点打击伤害；若对手处于流血状态，则直接造成满额 7 点打击伤害。',
+      description: [
+        '本回合自身获得 20 点额外 ATK，造成 1d2+2+1d3 点打击伤害。',
+        '若对手处于流血状态，则直接造成满额 7 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         castExecutionCombo(ctx, self, opponent);
       },
@@ -90,7 +105,10 @@ export const akoyaFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 5,
-      description: '对手进行 1d100 察觉判定，若 > 70 则本次技能释放失败；成功则本回合自身拼点自动胜利，并在回合结束时使对手眩晕。',
+      description: [
+        '对手进行 1d100 察觉判定，> 70 则释放失败。',
+        '成功则本回合自身拼点自动胜利，并在回合结束时使对手眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -112,7 +130,10 @@ export const akoyaFighter: FighterDefinition = {
       category: 'strike',
       ct: 8,
       priority: 8,
-      description: '对手进行 1d100 察觉判定，若 > 60 则本次技能释放失败；若对手当前 HP ≤ 5 则造成 5 点真实伤害，否则造成 2 点打击伤害并追加释放一次【处刑连打】。',
+      description: [
+        '对手进行 1d100 察觉判定，> 60 则释放失败。',
+        '若对手当前 HP ≤ 5 则造成 5 点真实伤害，否则造成 2 点打击伤害并追加释放一次【处刑连打】。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,

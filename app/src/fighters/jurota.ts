@@ -107,14 +107,23 @@ export const jurotaFighter: FighterDefinition = {
     {
       name: '柔和之极·振',
       flavor: '无需抓襟的柔道终极形态',
-      description:
-        '自身投系技能伤害 +1，受到投系与组系技能伤害 -2。\n自身普通攻击不结算常规打击伤害，第 2~5 格视为发动【触肤投】，第 6~9 格视为发动【扣摔】；对手掷出第 1 格（回避）时须进行一次 1d100 察觉判定，≤65 则仍视为对其发动【触肤投】。\n每当对手通过常规拼点或打击系/投系主动技能命中自身并造成非流血伤害后（每回合限 1 次），对手须进行一次 1d100 抗组技察觉判定，≤55 则对其发动一次无法回避的【触肤投】。',
+      description: [
+        '投技伤害 +1，受到的投技和组技技能伤害 -2。',
+        '普通攻击改为投技。第 2~5 格发动【触肤投】，第 6~9 格发动【扣摔】。',
+        '若掷出第 1 格，对手进行 1d100 察觉判定，≤ 65 时仍发动【触肤投】。',
+        '对手通过常规拼点或主动打击、投技技能造成非流血伤害后，进行 1d100 抗组技察觉判定。',
+        '若对手判定值 ≤ 55，立即对其发动无法回避的【触肤投】，每回合限 1 次。',
+      ].join('\n'),
     },
     {
       name: '柔和的矜持',
       flavor: '十五年深山独修，只为这一招。',
-      description:
-        '自身不使用常规打击技与主动组系技能；面对具有投技减伤或基础 HP ≥ 28 的对手时，自身【触肤投】伤害额外 -1（最低为 1）。\n当自身当前 HP ≤ 12，或本场主动投系技能累计被对手识破 2 次时，开启【柔打结合】：此后每当自身主动投系技能被对手识破失败时，改为对对手造成 3 点打击伤害，并使对手下回合 ATK -10。',
+      description: [
+        '不使用常规打击技与主动组技。',
+        '对手有投技减伤或基础 HP ≥ 28 时，【触肤投】伤害 -1，最低 1 点。',
+        '自身 HP ≤ 12 或本场主动投技累计被识破 2 次时，开启【柔打结合】。',
+        '此后主动投技被识破时，改为造成 3 点打击伤害，使对手下回合 ATK -10。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -127,8 +136,11 @@ export const jurotaFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       priority: 9,
-      description:
-        '无法被封锁，免除对手察觉判定。\n一场比赛只能使用一次。\n对对手造成 3 点投技伤害，并使对手下回合 ATK -15。',
+      description: [
+        '无法被封锁，免除对手察觉判定。',
+        '一场比赛只能使用一次。',
+        '造成 3 点投技伤害，并使对手下回合 ATK -15。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.log('skill', `${self.def.name} 开场发动【无拍子起手】！瞬间扣摔对手，造成 3 点基础投技伤害并使对手下回合 ATK -15！`);
         const dealt = ctx.dealDamage({
@@ -150,8 +162,11 @@ export const jurotaFighter: FighterDefinition = {
       category: 'throw',
       ct: 3,
       priority: 7,
-      description:
-        '本场首次施放免除对手察觉判定；后续施放时对手进行一次 1d100 察觉判定，≥85 则释放失败。\n释放成功时本回合自身获得 +10 额外 ATK，并对对手造成 2+1d4 点投技伤害。',
+      description: [
+        '本场首次施放免除对手察觉判定。',
+        '后续施放时对手进行 1d100 察觉判定，≥85 则释放失败。',
+        '释放成功时本回合获得 +10 额外 ATK，并造成 2+1d4 点投技伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const firstCast = !self.flags.jurotaSwingCastOnce;
         self.flags.jurotaSwingCastOnce = true;
@@ -191,8 +206,12 @@ export const jurotaFighter: FighterDefinition = {
       category: 'throw',
       ct: 5,
       priority: 6,
-      description:
-        '对手进行一次 1d100 察觉判定，≥80 则释放失败；若在未开启【柔打结合】时释放失败，自身下回合受到的第一次伤害 +1。\n释放成功对对手造成 4+1d4 点投技伤害；若实际伤害 ≥6，对手抗异常察觉 ≤60 时陷入眩晕。',
+      description: [
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '若在未开启【柔打结合】时释放失败，自身下回合受到的第一次伤害 +1。',
+        '释放成功造成 4+1d4 点投技伤害。',
+        '若实际伤害 ≥6，对手抗异常察觉 ≤60 时陷入眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -231,7 +250,7 @@ export const jurotaFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '被动触发·2~5 格 / 反回避 / 触肤反摔',
-      description: '对对手造成 2 点无法回避的投技伤害。',
+      description: '造成 2 点无法回避的投技伤害。',
       execute: () => {},
     },
     {
@@ -241,8 +260,11 @@ export const jurotaFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '被动触发·6~9 格',
-      description:
-        '对对手造成 4 点投技伤害；随后对手进行一次 1d100 抗异常察觉判定，≤55 则陷入眩晕；若未眩晕，永久降低对手 3 点基础 ATK。',
+      description: [
+        '造成 4 点投技伤害。',
+        '随后对手进行一次 1d100 抗异常察觉判定，≤55 则陷入眩晕。',
+        '若未眩晕，永久降低对手 3 点基础 ATK。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

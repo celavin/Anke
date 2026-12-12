@@ -25,12 +25,21 @@ export const haruoFighter: FighterDefinition = {
     {
       name: '破坏神',
       flavor: '这里指的是输掉游戏后对死物发泄的破坏神',
-      description: '最大 HP +2（已计入面板）；自身造成的小伤害 +1、中伤害 +1、特大伤害 -1。',
+      description: [
+        '最大 HP +2（已计入面板）。',
+        '自身造成的小伤害 +1、中伤害 +1、特大伤害 -1。',
+      ].join('\n'),
     },
     {
       name: '因陀罗',
       flavor: '真正的“哈虏”觉醒了……',
-      description: '免疫组技造成的肢体破坏；自身受伤后 HP ≤ 5（且未阵亡）时觉醒：获得 2 点护甲、基础 ATK 永久 +10、自身造成的所有伤害 +1、升级【杀熊拳】并重置其冷却、可格挡首次致命伤害（锁定 1 点 HP），并解锁【狂躁压制】。',
+      description: [
+        '免疫组技造成的肢体破坏。',
+        '受伤后若仍存活且 HP ≤ 5，立即觉醒。',
+        '觉醒时获得 2 点护甲，基础 ATK 永久 +10，造成的所有伤害 +1。',
+        '升级【杀熊拳】并重置冷却，解锁【狂躁压制】。',
+        '觉醒后首次受到致命伤害时保留 1 点 HP。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -41,7 +50,11 @@ export const haruoFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 6,
-      description: '常态：对手进行 1d100 察觉判定，若 ≥ 70 则本次技能释放失败；成功则造成 2+2d2 点打击伤害并使对手眩晕。【因陀罗】觉醒后：察觉失败阈值提升至 ≥ 75，造成 3+2d3 点打击伤害并使对手眩晕。',
+      description: [
+        '常态：对手进行 1d100 察觉判定，≥ 70 则释放失败。',
+        '造成 2+2d2 点打击伤害并使对手眩晕。',
+        '【因陀罗】觉醒后：察觉失败阈值提升至 ≥ 75，造成 3+2d3 点打击伤害并使对手眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const awakened = Boolean(self.flags.indraAwakened);
         const thresh = awakened ? 75 : 70;
@@ -71,7 +84,11 @@ export const haruoFighter: FighterDefinition = {
       phase: 'status',
       oncePerMatch: true,
       priority: 8,
-      description: '一场限一次（【因陀罗】觉醒后或第 8 回合起可用）：本回合自身获得 30 点额外 ATK，且本回合自身造成的伤害 ×2。',
+      description: [
+        '一场比赛只能使用一次。',
+        '【因陀罗】觉醒后或第 8 回合起可用。',
+        '本回合额外 ATK +30，造成的伤害 ×2。',
+      ].join('\n'),
       canUse: (ctx, self) => Boolean(self.flags.indraAwakened) || ctx.state.turn >= 8,
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 30, '狂躁压制');

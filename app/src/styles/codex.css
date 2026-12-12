@@ -239,6 +239,7 @@
 
 .codex-passive-card p,
 .codex-skill-card p {
+  white-space: pre-line;
   color: var(--text-1);
   font-size: var(--fs-sm);
   line-height: var(--lh-relaxed);

@@ -479,6 +479,12 @@
   color: var(--text-1);
 }
 
+.passive-item > span,
+.skill-desc {
+  display: block;
+  white-space: pre-line;
+}
+
 /* 受击表预览 */
 .mini-table-grid {
   display: grid;

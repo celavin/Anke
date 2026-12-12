@@ -20,14 +20,21 @@ export const kanedaFighter: FighterDefinition = {
     {
       name: '强豪杀手',
       flavor: '越是强敌，越容易受束缚',
-      description:
-        '自身造成的所有伤害 -1；开场时，对手基础 ATK 每高于自身 5 点，自身基础 ATK +3，并额外进行赛前调查获得 1d15 点基础 ATK；面对基础察觉高于自身的对手时，自身察觉同步至对手的基础察觉，面对基础察觉低于自身的对手时，自身察觉 +15。',
+      description: [
+        '自身造成的所有伤害 -1。',
+        '开场时，对手基础 ATK 每高于自身 5 点，自身基础 ATK +3。',
+        '赛前调查另加 1d15 点基础 ATK。',
+        '面对基础察觉高于自身的对手时，自身察觉同步至对手的基础察觉，面对基础察觉低于自身的对手时，自身察觉 +15。',
+      ].join('\n'),
     },
     {
       name: '极限预读',
       flavor: '将军~',
-      description:
-        '攻击拼点前掷 1d100，若出目与自身或对手任一方的拼点出目相差 ≤ 10，则本回合拼点自动胜利，自身本回合造成的所有伤害 +1，并累计 1 次【极限预读】成功次数（每回合最多累计 1 次）。',
+      description: [
+        '拼点前掷 1d100，若与任一方的拼点出目相差 ≤ 10，则预读成功。',
+        '成功时本回合拼点自动胜利，所有伤害 +1。',
+        '每回合最多累计 1 次【极限预读】成功次数。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -38,8 +45,10 @@ export const kanedaFighter: FighterDefinition = {
       category: 'throw',
       ct: 3,
       priority: 6,
-      description:
-        '与对手进行察觉对拼：若自身察觉点数高于对手，则本回合拼点自动胜利且本回合自身造成的所有伤害 +2；若未高于对手，则自身受到 2 点真实伤害。',
+      description: [
+        '与对手进行察觉对拼：若自身察觉点数高于对手，则本回合拼点自动胜利且本回合自身造成的所有伤害 +2。',
+        '若未高于对手，则自身受到 2 点真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const sCheck = ctx.rollPerceptionFor(self, 'normal');
         const oCheck = ctx.rollPerceptionFor(opponent, 'normal');
@@ -68,8 +77,11 @@ export const kanedaFighter: FighterDefinition = {
       category: 'throw',
       ct: 5,
       priority: 7,
-      description:
-        '自身本回合获得 +100 额外 ATK；若本回合触发【极限预读】，则反判本回合拼点失败；若未触发【极限预读】，则本回合拼点必胜，并计为成功触发 1 次【极限预读】。',
+      description: [
+        '本回合获得 +100 额外 ATK。',
+        '若本回合触发【极限预读】，则反判本回合拼点失败。',
+        '若未触发【极限预读】，则本回合拼点必胜，并计为成功触发 1 次【极限预读】。',
+      ].join('\n'),
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 100, '红人流·断延子');
         self.flags.organBreakerActiveThisTurn = true;
@@ -82,8 +94,11 @@ export const kanedaFighter: FighterDefinition = {
       category: 'strike',
       ct: 6,
       priority: 5,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥ 75 则本次技能释放失败；成功时对对手造成 4 点打击伤害；若本回合拼点胜利，则计为成功触发 1 次【极限预读】。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 75 则释放失败。',
+        '造成 4 点打击伤害。',
+        '若本回合拼点胜利，则计为成功触发 1 次【极限预读】。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'kaneda_low_sweep', name: '红人流·下弦扫腿', category: 'strike' }, 75, '>=')) {
           return;
@@ -106,7 +121,11 @@ export const kanedaFighter: FighterDefinition = {
       phase: 'status',
       oncePerMatch: true,
       priority: 9,
-      description: '一场限一次（需累计成功触发 4 次【极限预读】后方可使用）：自身基础 ATK +30，此后自身造成的所有伤害 ×2。',
+      description: [
+        '一场比赛只能使用一次。',
+        '【极限预读】累计成功 4 次后可用。',
+        '基础 ATK 永久 +30，此后造成的所有伤害 ×2。',
+      ].join('\n'),
       canUse: (_ctx, self) => (self.counters.kanedaForesightCount ?? 0) >= 4,
       execute: (ctx, self) => {
         self.flags.kanedaCrossStance = true;

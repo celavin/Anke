@@ -18,7 +18,10 @@ export const adamFighter: FighterDefinition = {
     {
       name: '皇帝',
       flavor: '德克萨斯地下格斗帝皇',
-      description: '自身受到小伤害时，使其伤害-1；自身造成特大伤害时，使其伤害+2。',
+      description: [
+        '自身受到小伤害时，使其伤害-1。',
+        '自身造成特大伤害时，使其伤害+2。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -29,7 +32,10 @@ export const adamFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 1,
-      description: '对对手造成 1d6 点打击伤害；回合结束时，若本回合累计对对手造成了至少 6 点伤害，则使对手眩晕。',
+      description: [
+        '造成 1d6 点打击伤害。',
+        '回合结束时，若本回合累计造成了至少 6 点伤害，则使对手眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const dmg = ctx.rng.d(6);
         ctx.log('skill', `【美式重拳！】掷出【1d6：${dmg}】`);
@@ -50,7 +56,10 @@ export const adamFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 2,
-      description: '本回合自身获得 50 点额外 ATK；回合结束时，若本回合对对手造成了伤害，则追加一次普通打击。',
+      description: [
+        '本回合自身获得 50 点额外 ATK。',
+        '回合结束时，若本回合造成了伤害，则追加一次普通打击。',
+      ].join('\n'),
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 50, '无情连打');
         self.flags.relentlessFlurry = true;
@@ -64,8 +73,10 @@ export const adamFighter: FighterDefinition = {
       category: 'strike',
       ct: 7,
       priority: 3,
-      description:
-        '本回合自身获得 100 点额外 ATK，本回合自身造成的所有伤害视为特大伤害且伤害 ×2，对手闪避时视为对手大成功；回合结束时若本回合造成了伤害，则使对手眩晕。',
+      description: [
+        '本回合自身获得 100 点额外 ATK，本回合自身造成的所有伤害视为特大伤害且伤害 ×2，对手闪避时视为对手大成功。',
+        '回合结束时若本回合造成了伤害，则使对手眩晕。',
+      ].join('\n'),
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 100, '死神镰刀');
         ctx.addTurnDamageMultiplier(self, 2, '死神镰刀');

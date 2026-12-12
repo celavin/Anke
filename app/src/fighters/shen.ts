@@ -36,14 +36,23 @@ export const shenFighter: FighterDefinition = {
     {
       name: '连接者的“原理”',
       flavor: '数千年记忆沉淀出的「正确答案」',
-      description:
-        '对手获得的本回合额外 ATK 增益仅生效一半（向下取整），且对手造成的伤害倍率全部无效（按 1 倍结算）。\n自身受到单次伤害 ≥ 3 点时，该次伤害 -1（对真实伤害同样生效）。\n拼点打平或落后且差值 ≤ 15 时，本回合获得恰好足以反超 1 点的额外 ATK。\n自身造成的 1 个小伤害与 1 个中伤害视为对对手发动【轻拂】；自身受到的 1 个大伤害视为回避。',
+      description: [
+        '对手获得的本回合额外 ATK 增益仅生效一半（向下取整），且对手造成的伤害倍率全部无效（按 1 倍结算）。',
+        '自身受到单次伤害 ≥ 3 点时，该次伤害 -1（对真实伤害同样生效）。',
+        '拼点打平或落后且差值 ≤ 15 时，本回合获得恰好足以反超 1 点的额外 ATK。',
+        '自身造成的 1 个小伤害与 1 个中伤害视为对对手发动【轻拂】。',
+        '自身受到的 1 个大伤害视为回避。',
+      ].join('\n'),
     },
     {
       name: '手下留情',
       flavor: '这样应该就差不多了吧？',
-      description:
-        '每次常规拼点最终落败后，自身基础 ATK 永久 +10，本场最多 3 次。\n以【原理】反超后不计为落败。组技对抗和直接指定拼点胜负均不计入。\n第一次解除限制后解锁【再来一次】。',
+      description: [
+        '每次常规拼点最终落败后，自身基础 ATK 永久 +10，本场最多 3 次。',
+        '以【原理】反超后不计为落败。',
+        '组技对抗和直接指定拼点胜负均不计入。',
+        '第一次解除限制后解锁【再来一次】。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -54,8 +63,14 @@ export const shenFighter: FighterDefinition = {
       category: 'throw',
       ct: 3,
       priority: 6,
-      description:
-        '仅在上一次常规拼点最终落败后可用。每次落败只提供一次机会，不累积。再次常规拼点获胜时机会消失。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。被察觉同样消耗机会。\n对对手造成 3+1d3 点投技伤害，使对手下回合 ATK -10。',
+      description: [
+        '仅在上一次常规拼点最终落败后可用。',
+        '每次落败只提供一次机会，不累积。',
+        '再次常规拼点获胜时机会消失。',
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '被察觉同样消耗机会。',
+        '造成 3+1d3 点投技伤害，使对手下回合 ATK -10。',
+      ].join('\n'),
       canUse: (_ctx, self) =>
         (self.counters.shenLimitBreaks ?? 0) >= 1 && Boolean(self.flags.shenRetryReady),
       execute: (ctx, self, opponent) => {
@@ -91,8 +106,13 @@ export const shenFighter: FighterDefinition = {
       ct: 5,
       oncePerMatch: true,
       priority: 8,
-      description:
-        '一场比赛只能使用一次。仅在解除至少 2 次限制后可用。\n对手进行一次 1d100 察觉判定，≥85 则释放失败。\n对对手造成 5+1d3 点打击伤害。已解除 3 次限制时改为无视护甲。',
+      description: [
+        '一场比赛只能使用一次。',
+        '仅在解除至少 2 次限制后可用。',
+        '对手进行 1d100 察觉判定，≥85 则释放失败。',
+        '造成 5+1d3 点打击伤害。',
+        '已解除 3 次限制时改为无视护甲。',
+      ].join('\n'),
       canUse: (_ctx, self) => (self.counters.shenLimitBreaks ?? 0) >= 2,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -127,7 +147,10 @@ export const shenFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·受击表替换',
-      description: '免除对手察觉判定。对对手造成 4 点真实伤害，并永久降低对手 3 点基础 ATK。',
+      description: [
+        '免除对手察觉判定。',
+        '造成 4 点真实伤害，并永久降低对手 3 点基础 ATK。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

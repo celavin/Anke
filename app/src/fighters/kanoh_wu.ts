@@ -48,6 +48,7 @@ function getTierLabel(tier: DamageTier): string {
   }
 }
 
+// 只比较主动技能的剩余冷却。并列时按技能列表顺序取第一项，无候选则跳过。
 function advanceNextSkillCooldown(ctx: CombatContext, self: FighterState): void {
   const candidates = self.def.skills
     .filter((s) => !s.passiveOnly && (self.skillCooldowns[s.id] ?? 0) > 0)
@@ -128,14 +129,33 @@ export const kanohWuFighter: FighterDefinition = {
     {
       name: '第五代灭堂之牙',
       flavor: '最强之牙',
-      description:
-        '最大 HP +4；自身造成的所有伤害 +1，受到的所有伤害 -1；当前 HP ≥ 16 时，每次受击前获得 1 点护甲；首次陷入眩晕时直接解除；首次即将受到致命伤害前获得 4 点护甲，随后每次受到致命伤害前获得 1 点护甲；每次因对手组技降低 ATK 时，自身基础 ATK +2；受到打击或投技技能伤害时，伤害额外 -1 并在受击后获得 1 点护甲。',
+      description: [
+        '最大 HP +4（已计入面板）。',
+        '自身造成的所有伤害 +1，受到的所有伤害 -1。',
+        '当前 HP ≥ 16 时，每次受击前获得 1 点护甲。',
+        '首次陷入眩晕时直接解除。',
+        '首次即将受到致命伤害前获得 4 点护甲，随后每次受到致命伤害前获得 1 点护甲。',
+        '每次因对手组技降低 ATK 时，自身基础 ATK +2。',
+        '受到打击或投技技能伤害时，伤害额外 -1 并在受击后获得 1 点护甲。',
+      ].join('\n'),
     },
     {
       name: '武·无形',
       flavor: '本为同心',
-      description:
-        '受到打击或投技技能影响 3 回合后，基础 ATK +3（首次适应额外对技能察觉 +10）；拼点胜利时下回合获得本回合溢出的 ATK，拼点失败时使对手下回合 ATK -10；每次攻击前掷 1d2 切换形态：1 进入【武】（小伤 +1 并使下个技能冷却 -1；中伤 +2 并永久削减对手 2 点察觉与 ATK；大伤 +3 并使下回合【先之先】范围扩至 15；特大伤视为【战垒·无形】），2 进入【无形】（小伤【复合流打击】、中伤【综合组技】、大伤【投摔】、特大伤 +1 且察觉 < 65 眩晕）。',
+      description: [
+        '受到打击或投技技能影响 3 回合后，基础 ATK +3。首次适应时另获对技能察觉 +10。',
+        '拼点胜利时，下回合 ATK 加上本次拼点的胜负差值。',
+        '拼点失败时，对手下回合 ATK -10。',
+        '每次攻击前掷 1d2，掷出 1 进入【武】，掷出 2 进入【无形】。',
+        '【武】下，小伤害 +1，并使冷却中最先就绪的主动技能提前 1 回合。',
+        '中伤害 +2，对手基础察觉和基础 ATK 永久 -2。',
+        '大伤害 +3，下回合【先之先】的判定范围扩大至 15。',
+        '特大伤害改为发动【战垒·无形】。',
+        '【无形】下，小伤害改为发动【复合流打击】。',
+        '中伤害改为发动【综合组技】。',
+        '大伤害改为发动【投摔】。',
+        '特大伤害 +1，若对手察觉判定 < 65，使其眩晕。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: () => createKanohWuGrapple(),
@@ -151,8 +171,11 @@ export const kanohWuFighter: FighterDefinition = {
       passiveOnly: true,
       unblockable: true,
       triggerLabel: '常驻被动·无法封锁',
-      description:
-        '对看过一次的对手技能，自身察觉 +10；拼点前掷 1d100，若出目与任一方 ATK 出目相差 ≤ 12（【武】大伤害后下回合扩至 15）则自动胜利；当对手本回合获得额外 ATK 时，自身获得 +20 额外 ATK。',
+      description: [
+        '对看过一次的对手技能，自身察觉 +10。',
+        '拼点前掷 1d100，若出目与任一方 ATK 出目相差 ≤ 12（【武】大伤害后下回合扩至 15）则自动胜利。',
+        '当对手本回合获得额外 ATK 时，获得 +20 额外 ATK。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -163,8 +186,10 @@ export const kanohWuFighter: FighterDefinition = {
       phase: 'status',
       ct: 5,
       priority: 6,
-      description:
-        '降低对手本回合 40 点 ATK；本回合成功打击对手后，使对手本场后续受到该档位打击的伤害永久 +1（可叠加）。',
+      description: [
+        '降低对手本回合 40 点 ATK。',
+        '本回合成功打击对手后，使对手本场后续受到该档位打击的伤害永久 +1（可叠加）。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.addTurnBonusAtk(opponent, -40, '弱点抓捕·无形');
         self.flags.weakpointCaptureThisTurn = true;
@@ -198,8 +223,11 @@ export const kanohWuFighter: FighterDefinition = {
       phase: 'main',
       ct: 9,
       priority: 8,
-      description:
-        '首次发动时无法被察觉（后续需对手察觉 ≥ 80 识破）；本场首次受到投/组系技能影响时可被动反击造成 6 点伤害并中断对手技能；主动发动造成 9 点真实伤害。',
+      description: [
+        '首次发动时无法被察觉（后续需对手察觉 ≥ 80 识破）。',
+        '本场首次受到投/组系技能影响时可被动反击造成 6 点伤害并中断对手技能。',
+        '主动发动造成 9 点真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const isFirstEver = !self.flags.kanohWuDragonShotUsedOnce;
         self.flags.kanohWuDragonShotUsedOnce = true;
@@ -239,8 +267,12 @@ export const kanohWuFighter: FighterDefinition = {
       phase: 'main',
       oncePerMatch: true,
       priority: 9,
-      description:
-        '一场限一次，第 10 回合起可用：随机封锁对手一个非被动技能，自身基础 ATK +20，并对对手造成 3+1d6 点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '第 10 回合起可用。',
+        '随机封锁对手 1 个可封锁的主动技能。',
+        '自身基础 ATK +20，造成 3+1d6 点打击伤害。',
+      ].join('\n'),
       canUse: (ctx) => ctx.state.turn >= 10,
       execute: (ctx, self, opponent) => {
         const sealable = opponent.def.skills.filter(
@@ -271,8 +303,11 @@ export const kanohWuFighter: FighterDefinition = {
       passiveOnly: true,
       unblockable: true,
       triggerLabel: '【武】判定·特大伤害',
-      description:
-        '使对手基础 ATK -5；若自身 HP > 对手，对对手造成 4 点打击技能伤害；否则自身获得 4 点护甲。',
+      description: [
+        '使对手基础 ATK -5。',
+        '若自身 HP > 对手，造成 4 点打击技能伤害。',
+        '否则自身获得 4 点护甲。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -282,7 +317,7 @@ export const kanohWuFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '【无形】判定·小伤害',
-      description: '对对手造成 2+1d2 点打击伤害。',
+      description: '造成 2+1d2 点打击伤害。',
       execute: () => {},
     },
     {
@@ -291,8 +326,11 @@ export const kanohWuFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技 / 【无形】中伤害',
-      description:
-        '持续 5 回合（对手察觉判定 > 70 可挣脱）：每回合对对手造成 2 点伤害并使其基础 ATK -3；完整终结时对对手造成 8 点伤害并使其基础 ATK -10。',
+      description: [
+        '持续 5 回合。对手察觉判定 > 70 时挣脱。',
+        '每回合造成 2 点伤害，对手基础 ATK -3。',
+        '完整终结时造成 8 点伤害，对手基础 ATK -10。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -302,7 +340,7 @@ export const kanohWuFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '【无形】判定·大伤害',
-      description: '对对手造成 1+1d4 点投技伤害。',
+      description: '造成 1+1d4 点投技伤害。',
       execute: () => {},
     },
   ],

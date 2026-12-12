@@ -13,25 +13,38 @@ export const gaolangFighter: FighterDefinition = {
     {
       name: '泰国的斗神',
       flavor: '帝王之剑，威震四海',
-      description:
-        '对抗负面状态时基础察觉值 +15；面对基础 ATK ≥ 自身的对手时，自身每次造成的伤害 +1；自身受到的所有小伤害格均视为回避；对手面对自身攻击时的所有回避格均视为小伤害；受到肢体破坏时伤害减半且不会因此直接败北；自身 HP 首次归零时保留 1 点 HP 并立刻反击一次，于下回合开始时判负。',
+      description: [
+        '对抗负面状态时察觉 +15。',
+        '若对手基础 ATK 不低于自身，每次造成的伤害 +1。',
+        '防守时，所有小伤害格视为回避。',
+        '攻击时，对手的所有回避格视为小伤害。',
+        '肢体破坏伤害减半，不会因此直接败北。',
+        '首次 HP 归零时保留 1 点 HP，立即反击一次，下回合开始时判负。',
+      ].join('\n'),
     },
     {
       name: '打击之极·加奥朗',
       flavor: '极致的打击技术',
-      description:
-        '自身造成小伤害后追加一次普通打击；自身造成中伤害后，使对手下回合 ATK 降低本回合双方拼点差值；自身造成大伤害时进行 1d2 判定：掷出 1 时使对手眩晕，掷出 2 时本次伤害 +2；自身造成特大伤害时本次伤害 +1，且对手下回合无法使用技能。',
+      description: [
+        '造成小伤害后追加一次普通打击。',
+        '造成中伤害后，对手下回合 ATK 减去本回合的拼点差值。',
+        '造成大伤害时掷 1d2，掷出 1 使对手眩晕，掷出 2 本次伤害 +2。',
+        '特大伤害 +1，对手下回合无法使用技能。',
+      ].join('\n'),
     },
     {
       name: '自傲',
       flavor: '平庸者，不配战斗',
-      description: '在 HP ≤ 8 前，不会解放【加奥朗流新式泰拳】。',
+      description: 'HP ≤ 8 时解放【加奥朗流新式泰拳】。',
     },
     {
       name: '加奥朗流新式泰拳',
       flavor: '不是越古越强，而是新式的改良',
-      description:
-        '解锁【肘击切割】与【关节侧踢】，自身普通打击与打击技能伤害均 +1，且【无呼吸连打】即使对手闪避骰高于自身攻击骰也会造成两者差值的伤害。',
+      description: [
+        '解锁【肘击切割】与【关节侧踢】。',
+        '普通打击与打击技能伤害 +1。',
+        '【无呼吸连打】的攻击骰低于闪避骰时，也按差值造成伤害。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -44,7 +57,11 @@ export const gaolangFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 6,
-      description: '一场限一次；对手进行 1d100 察觉判定，若 > 70 则本次技能释放失败；成功则封锁对手全部技能，此后对手每回合可进行 1d100 察觉判定，若 > 70 则解除封锁。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 1d100 察觉判定，> 70 则释放失败。',
+        '成功则封锁对手全部技能，此后对手每回合可进行 1d100 察觉判定，> 70 则解除封锁。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -68,7 +85,10 @@ export const gaolangFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 3,
-      description: '对手进行 1d100 察觉判定，若 > 80 则本次技能释放失败；成功则造成必中的 3d3 点打击伤害，并使自身下回合伤害表中的回避格数量翻倍。',
+      description: [
+        '对手进行 1d100 察觉判定，> 80 则释放失败。',
+        '造成必中的 3d3 点打击伤害，并使自身下回合伤害表中的回避格数量翻倍。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -97,7 +117,10 @@ export const gaolangFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 4,
-      description: '自身进行 1d13 攻击判定，对手进行 1d13 闪避判定，若攻击大于闪避则造成两者差值的打击伤害；解放【加奥朗流新式泰拳】后改为按两者绝对差值造成伤害。',
+      description: [
+        '自身掷 1d13 攻击，对手掷 1d13 闪避。',
+        '攻击高于闪避时，造成两者差值的打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const atk = ctx.rng.d(13);
         const def = ctx.rng.d(13);
@@ -125,7 +148,10 @@ export const gaolangFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 5,
-      description: '本回合自身获得 35 点额外 ATK，并造成 3d2 点打击伤害；回合结束时，若本回合累计对对手造成 ≥ 8 点伤害，则使对手眩晕。',
+      description: [
+        '本回合自身获得 35 点额外 ATK，并造成 3d2 点打击伤害。',
+        '回合结束时，若本回合累计造成 ≥ 8 点伤害，则使对手眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.addTurnBonusAtk(self, 35, '王之剑');
         self.flags.kingsSwordActive = true;
@@ -147,7 +173,12 @@ export const gaolangFighter: FighterDefinition = {
       category: 'strike',
       oncePerMatch: true,
       priority: 8,
-      description: '自身 HP ≤ 8 且第 8 回合起可用，一场限一次；对手进行 1d100 察觉判定，若 ≥ 70 则本次技能释放失败；成功则造成 1+1d3 点真实伤害，并使对手永久流血。',
+      description: [
+        '一场比赛只能使用一次。',
+        '第 8 回合起，HP ≤ 8 时可用。',
+        '对手进行 1d100 察觉判定，≥ 70 则释放失败。',
+        '造成 1+1d3 点真实伤害，使对手永久流血。',
+      ].join('\n'),
       canUse: (ctx, self) => self.hp <= 8 && ctx.state.turn >= 8,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -180,8 +211,10 @@ export const gaolangFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·HP≤8落后≤10',
-      description:
-        '自身 HP ≤ 8 解放【加奥朗流新式泰拳】后，若回合拼点落后对手且差值 ≤ 10，立即获得 +10 本回合额外 ATK（差值恰好为 10 时获得 +11 以反超）；且本回合自身造成的所有伤害视为大伤害 +2（完整享受大伤害特性与后效）。',
+      description: [
+        '解放新式泰拳后，拼点落后 1~9 点时，本回合 ATK +10。恰好落后 10 点时改为 +11。',
+        '反超后，本回合造成的所有伤害视为大伤害 +2。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
@@ -213,6 +246,7 @@ export const gaolangFighter: FighterDefinition = {
       }
       return currentValue;
     },
+    // 【关节侧踢】强制按大伤害档位结算，保留打击之极的 1d2 判定。落后 10 时加 11 以避免平局。
     onAfterClashRoll: (ctx, self, _opp, selfTotal, oppTotal) => {
       if (self.hp <= 8 && selfTotal < oppTotal && oppTotal - selfTotal <= 10) {
         const diff = oppTotal - selfTotal;

@@ -95,7 +95,10 @@ export const sawadaFighter: FighterDefinition = {
     {
       name: '芭蕾舞者',
       flavor: '千万千万千万别和芭蕾舞者战斗',
-      description: '自身造成的打击系技能伤害 +1；自身回避对手攻击后，随机释放 1 个可用技能（每回合通过被动最多随机释放 1 次）。',
+      description: [
+        '自身造成的打击系技能伤害 +1。',
+        '自身回避对手攻击后，随机释放 1 个可用技能（每回合通过被动最多随机释放 1 次）。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -107,7 +110,10 @@ export const sawadaFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 6,
-      description: '每场限一次，自身本回合获得 +30 额外 ATK，并对对手造成 4 点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '本回合获得 +30 额外 ATK，并造成 4 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.addTurnBonusAtk(self, 30, '2G飞踢');
         ctx.dealDamage({
@@ -127,7 +133,10 @@ export const sawadaFighter: FighterDefinition = {
       ct: 2,
       oncePerMatch: true,
       priority: 5,
-      description: '每场限一次，对对手造成 1+3d2 点打击伤害并使对手陷入【眩晕】。',
+      description: [
+        '一场比赛只能使用一次。',
+        '造成 1+3d2 点打击伤害并使对手陷入【眩晕】。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const r1 = ctx.rng.d(2);
         const r2 = ctx.rng.d(2);
@@ -152,8 +161,12 @@ export const sawadaFighter: FighterDefinition = {
       ct: 4,
       oncePerMatch: true,
       priority: 5,
-      description:
-        '每场限一次；主动释放时进入反击姿态，在下次受到对手非流血伤害（实际扣血 > 0）后反击造成 8-1d4 点打击伤害；若由被动随机触发，则直接对对手造成 8-1d4 点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '主动施放时进入反击姿态。下次因对手攻击损失 HP 时反击，流血不触发。',
+        '被动随机发动时立即反击。',
+        '反击造成 8-1d4 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self) => {
         self.flags.sawadaCounterReady = true;
         ctx.log('skill', `${self.def.name} 蓄力【暗黑·飞鸟展翅】，待敌近身一击制敌！`);
@@ -166,8 +179,10 @@ export const sawadaFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 6,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥ 70 则本次技能释放失败；释放成功时对对手造成 2 点打击伤害，随后对手再次进行 1d100 察觉判定，若 < 70 则追加造成 1+1d6 点打击伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 70 则释放失败。',
+        '造成 2 点打击伤害，随后对手再次进行 1d100 察觉判定，若 < 70 则追加造成 1+1d6 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'sawada_fatal_kick', name: '致命加速回旋踢', category: 'strike' }, 70, '>=')) {
           return;
@@ -229,6 +244,7 @@ export const sawadaFighter: FighterDefinition = {
         modCtx.addBonus(1, '芭蕾舞者');
       }
     },
+    // 反击姿态要求实际扣血，护甲完全吸收、流血及自伤不触发。
     onAfterDamageApply: (ctx, self, opponent, finalDamage, request, role) => {
       if (
         role === 'defender' &&

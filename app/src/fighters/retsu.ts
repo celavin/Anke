@@ -44,8 +44,10 @@ export const retsuFighter: FighterDefinition = {
       id: 'retsu_lotus',
       category: 'throw',
       ct: 3,
-      description:
-        '对手进行一次 1d100 察觉判定，≥75 则释放失败。\n对对手造成 5 点投技伤害，并使对手下回合 ATK -15。',
+      description: [
+        '对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '造成 5 点投技伤害，并使对手下回合 ATK -15。',
+      ].join('\n'),
       execute(c, s, o) {
         if (
           c.checkSkillPerception(
@@ -87,8 +89,11 @@ export const retsuFighter: FighterDefinition = {
       id: 'retsu_chain',
       category: 'strike',
       ct: 4,
-      description:
-        '对手进行一次 1d100 察觉判定，≥75 则释放失败。\n对对手连续造成 2 次 3 点打击伤害。\n【中国武术四千年】提供的基础 ATK 加成达到 +15 时，追加 3 点真实伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '对对手连续造成 2 次 3 点打击伤害。',
+        '【中国武术四千年】提供的基础 ATK 加成达到 +15 时，追加 3 点真实伤害。',
+      ].join('\n'),
       execute(c, s, o) {
         if (
           c.checkSkillPerception(
@@ -120,8 +125,11 @@ export const retsuFighter: FighterDefinition = {
       id: 'retsu_inch',
       category: 'strike',
       ct: 6,
-      description:
-        '发动时自身本回合额外 ATK +20。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n对对手造成 5+1d5 点真实伤害，并移除对手至多 5 点护甲。',
+      description: [
+        '发动时自身本回合额外 ATK +20。',
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '造成 5+1d5 点真实伤害，并移除对手至多 5 点护甲。',
+      ].join('\n'),
       execute(c, s, o) {
         c.addTurnBonusAtk(s, 20, '无寸劲');
         if (

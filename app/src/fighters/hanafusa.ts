@@ -31,7 +31,13 @@ export const hanafusaFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       priority: 9,
-      description: '自身 HP ≤ 12 时可用，一场限一次（无法被破解或封锁）：自身基础 ATK 永久 +10，普通打击伤害转为真实伤害且伤害 ×2，并将【绝刺】升级为【绝刺·剑】。',
+      description: [
+        '一场比赛只能使用一次。',
+        '无法被封锁/破解。',
+        '自身 HP ≤ 12 时可用。',
+        '基础 ATK 永久 +10，普通打击转为真实伤害且伤害 ×2。',
+        '【绝刺】升级为【绝刺·剑】。',
+      ].join('\n'),
       canUse: (_ctx, self) => self.hp <= 12,
       execute: (ctx, self) => {
         self.flags.boneBladesActive = true;
@@ -46,7 +52,10 @@ export const hanafusaFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 6,
-      description: '对手进行 1d100 察觉判定，若 ≥ 70 则本次技能释放失败；成功则造成 1+1d3 点打击伤害，并点穴使对手本回合无法行动。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 70 则释放失败。',
+        '造成 1+1d3 点打击伤害，并点穴使对手本回合无法行动。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'hanafusa_acupoint', name: '灵枢擒拿术', category: 'strike' }, 70, '>=')) {
           return;
@@ -72,8 +81,16 @@ export const hanafusaFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 7,
-      description:
-        '常态：对手进行 1d100 察觉判定，若 ≥ 75 则释放失败；成功则造成 4 点真实伤害并使对手本回合无法行动。【骨剑】激活后升级为【绝刺·剑】：对手依次进行 3 次 1d100 察觉判定（阈值分别为 ≥ 75 / ≥ 65 / ≥ 45）：通过 3 次则释放失败；通过 2 次造成 4 点真实伤害；通过 1 次造成 4+1d4 点真实伤害；0 次通过造成 8+1d4 点真实伤害。',
+      description: [
+        '常态下，对手进行 1d100 察觉判定，≥ 75 则释放失败。',
+        '成功时造成 4 点真实伤害，使对手本回合无法行动。',
+        '开启【骨剑】后改为【绝刺·剑】，对手依次进行 3 次 1d100 察觉判定。',
+        '三次判定分别需 ≥ 75、≥ 65、≥ 45 才算通过。',
+        '通过 3 次，技能失败。',
+        '通过 2 次，造成 4 点真实伤害。',
+        '通过 1 次，造成 4+1d4 点真实伤害。',
+        '全部未通过，造成 8+1d4 点真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (!self.flags.boneBladesActive) {
           if (ctx.checkSkillPerception(self, opponent, { id: 'hanafusa_lethal_stab', name: '绝刺', category: 'strike' }, 75, '>=')) {
@@ -148,7 +165,10 @@ export const hanafusaFighter: FighterDefinition = {
       category: 'strike',
       ct: 8,
       priority: 5,
-      description: '对手进行 1d100 察觉判定，若 > 80 则本次技能释放失败；成功则造成 4+1d5 点打击伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，> 80 则释放失败。',
+        '造成 4+1d5 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'hanafusa_heel_kick', name: '高压气爆踢', category: 'strike' }, 80, '>')) {
           return;

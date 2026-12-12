@@ -27,12 +27,18 @@ export const karoFighter: FighterDefinition = {
     {
       name: '日本的海坊主',
       flavor: '他不是日本海的大光头',
-      description: '最大 HP +4；自身造成的普通打击与打击技能伤害 +1（组技对抗按打击系选手处理）。',
+      description: [
+        '最大 HP +4。',
+        '自身造成的普通打击与打击技能伤害 +1（组技对抗按打击系选手处理）。',
+      ].join('\n'),
     },
     {
       name: '捕鱼达人',
       flavor: '你有打过冰球吗？',
-      description: '自身免疫普通打击造成的眩晕；首次陷入其他来源的眩晕时，自身基础 ATK +10。',
+      description: [
+        '自身免疫普通打击造成的眩晕。',
+        '首次陷入其他来源的眩晕时，自身基础 ATK +10。',
+      ].join('\n'),
     },
   ],
   customGrapples: {
@@ -48,7 +54,10 @@ export const karoFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 8,
-      description: '一场限一次：自身本回合获得 +50 额外 ATK，且本回合自身造成的伤害 ×2。',
+      description: [
+        '一场比赛只能使用一次。',
+        '本回合获得 +50 额外 ATK，且本回合自身造成的伤害 ×2。',
+      ].join('\n'),
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 50, '鲸葬');
         ctx.addTurnDamageMultiplier(self, 2, '鲸葬');
@@ -61,8 +70,10 @@ export const karoFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 6,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥ 70 则本次技能释放失败；成功时对对手造成 1+1d5 点打击伤害，若实际造成伤害 ≥ 3 点，则使对手陷入眩晕并造成面部轻度肢体破坏。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 70 则释放失败。',
+        '造成 1+1d5 点打击伤害，若实际造成伤害 ≥ 3 点，则使对手陷入眩晕并造成面部轻度肢体破坏。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'karo_ikejime', name: '活缔', category: 'strike' }, 70, '>=')) {
           return;
@@ -89,8 +100,14 @@ export const karoFighter: FighterDefinition = {
       ct: 8,
       oncePerMatch: true,
       priority: 5,
-      description:
-        '一场限一次（无法在已有组技进行时用来反制其他组技）：对手进行 1d100 察觉判定，若 ≥ 65 则本次技能释放失败；成功时首回合对对手造成 4 点伤害并使其基础察觉 -3，随后进入持续至对手挣脱的组技，每回合造成 2 点伤害并使对手基础 ATK -2（对手仅能通过每回合察觉判定 ≥ 65 挣脱）。',
+      description: [
+        '一场比赛只能使用一次。',
+        '场上已有组技时不可用。',
+        '对手进行 1d100 察觉判定，≥ 65 则释放失败。',
+        '首回合造成 4 点伤害，对手基础察觉 -3。',
+        '随后每回合造成 2 点伤害，对手基础 ATK -2，持续至对手挣脱。',
+        '对手只能通过每回合的察觉判定挣脱，判定值须 ≥ 65。',
+      ].join('\n'),
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'karo_sabaori', name: '鯖折', category: 'grapple' }, 65, '>=')) {

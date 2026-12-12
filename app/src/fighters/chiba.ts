@@ -1,5 +1,6 @@
 import type { CombatContext, FighterDefinition, FighterState, GrappleSpec } from '../engine/types';
 
+// 模仿判定按对手 ID 加成，不按抽到的招式寻找原主。加纳的两个进化版本不在名单中。
 const STYLE_ORIGINALS = new Set(['gaolang', 'hatsumi', 'kuroki', 'wakatsuki', 'kanoh', 'ohma']);
 
 function createHybridGrapple(): GrappleSpec {
@@ -36,12 +37,16 @@ export const chibaFighter: FighterDefinition = {
     {
       name: '无颜之男',
       flavor: '恐怖片主角，吓人的那一方',
-      description: '最大 HP +2（已计入面板）；释放所有模仿技能前，对手进行 1d100 察觉判定，若 > 65 则本次技能释放失败；对流派原主使用模仿技能时，对手本次察觉判定额外 +15。',
+      description: [
+        '最大 HP +2（已计入面板）。',
+        '模仿前，对手进行 1d100 察觉判定，> 65 则模仿失败。',
+        '对手为加奥朗、初见泉、黑木、若槻、原版加纳或王马时，本次察觉 +15。',
+      ].join('\n'),
     },
     {
       name: '完美演绎',
       flavor: '杂七杂八的技能，够用了。应该吧？',
-      description: '所有模仿技能均无冷却回合（CT），每回合随机释放 1 个模仿技能。',
+      description: '每回合发动一次【完美演绎·随机模仿】，模仿的招式没有冷却时间。',
     },
   ],
   defaultGrapple: () => createHybridGrapple(),
@@ -57,7 +62,7 @@ export const chibaFighter: FighterDefinition = {
       ct: 1,
       unblockable: true,
       priority: 6,
-      description: '每回合从【复合系组技 / 闪击刺拳 / 合气道·投 / 空手道飞踢】中随机发动 1 项；发动前对手进行 1d100 察觉判定，若 > 65 则本次技能释放失败。',
+      description: '从【复合系组技】【闪击刺拳】【合气道·投】【空手道飞踢】中等概率选一招发动。',
       execute: (ctx, self, opponent) => {
         const pick = ctx.rng.d(4);
         const mimicDefs = [
@@ -134,7 +139,12 @@ export const chibaFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '完美演绎随机 / 默认组技',
-      description: '持续 3 回合，每回合造成 1 点伤害并降低对手 1 点基础 ATK（对手每回合察觉 > 55 挣脱），终结时造成 3 点伤害；若场上已存在组技，则改为造成 2 点打击伤害。',
+      description: [
+        '持续 3 回合。对手每回合察觉判定 > 55 时挣脱。',
+        '每回合造成 1 点伤害，对手基础 ATK -1。',
+        '完整终结时造成 3 点伤害。',
+        '若场上已存在组技，则改为造成 2 点打击伤害。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -144,7 +154,7 @@ export const chibaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '完美演绎随机（无CT）',
-      description: '对对手造成 2d2 点打击伤害，下回合自身受到的 1 个小伤害格视为回避。',
+      description: '造成 2d2 点打击伤害，下回合自身受到的 1 个小伤害格视为回避。',
       execute: () => {},
     },
     {
@@ -154,7 +164,7 @@ export const chibaFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '完美演绎随机（无CT）',
-      description: '对对手造成 1+1d3 点投技伤害。',
+      description: '造成 1+1d3 点投技伤害。',
       execute: () => {},
     },
     {
@@ -164,7 +174,7 @@ export const chibaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '完美演绎随机（无CT）',
-      description: '对对手造成 3 点打击伤害，自身下回合 ATK -3。',
+      description: '造成 3 点打击伤害，自身下回合 ATK -3。',
       execute: () => {},
     },
   ],

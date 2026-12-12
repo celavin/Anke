@@ -50,8 +50,16 @@ export const nikoFighter: FighterDefinition = {
     {
       name: '二虎流·二虎',
       flavor: '看好了啊，小子',
-      description:
-        '金刚：对手本回合获得额外 ATK 时，自身复制等额本回合额外 ATK，且本回合自身受到的敌方非流血伤害 -1；极·抱骨：自身受到的肢体破坏伤害减半，且免疫因肢体破坏直接败北；水天：自身攻击被对手回避时，改为对对手发动【水天型组技】；极·水镜：自身进行反组技察觉判定时，若对手基础组技值高于自身当前察觉，则改用对手基础组技值。\n操流：自身受到对手打击系或投系技能伤害时，本次伤害 -1d3；极·傀儡：每场首次受到致命伤害时，自身 HP 锁定为 1 并强行续战 1 回合（下回合开始时判负）；火天：自身受到的 1 个大伤害视为回避，且释放可升级技能时自身察觉判定 ≥ 50 则升级；极·缩地：回避本场首次受到的对手打击系技能，且本场首次释放可升级技能必定升级。',
+      description: [
+        '金刚：对手本回合获得额外 ATK 时，自身复制等额本回合额外 ATK，且本回合自身受到的敌方非流血伤害 -1。',
+        '极·抱骨：自身受到的肢体破坏伤害减半，且免疫因肢体破坏直接败北。',
+        '水天：自身攻击被对手回避时，改为对对手发动【水天型组技】。',
+        '极·水镜：自身进行反组技察觉判定时，若对手基础组技值高于自身当前察觉，则改用对手基础组技值。',
+        '操流：自身受到对手打击系或投系技能伤害时，本次伤害 -1d3。',
+        '极·傀儡：首次濒死时保留 1 点 HP，撑到下回合结束，期间不会倒下。再下一回合开始时判负。',
+        '火天：自身受到的 1 个大伤害视为回避，且释放可升级技能时自身察觉判定 ≥ 50 则升级。',
+        '极·缩地：回避本场首次受到的对手打击系技能，且本场首次释放可升级技能必定升级。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: () => createNikoWaterSky(),
@@ -66,8 +74,10 @@ export const nikoFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 6,
-      description:
-        '本回合自身获得 +15 额外 ATK，且本回合自身造成的所有伤害 +3；触发火天升级为【瞬铁碎】时，改为本回合 +25 额外 ATK 且造成的所有伤害 +4。',
+      description: [
+        '本回合获得 +15 额外 ATK，且本回合自身造成的所有伤害 +3。',
+        '触发火天升级为【瞬铁碎】时，改为本回合 +25 额外 ATK 且造成的所有伤害 +4。',
+      ].join('\n'),
       execute: (ctx, self) => {
         const upg = rollFireHeavenUpgrade(ctx, self, '瞬铁碎');
         self.flags.nikoIronbreakerThisTurn = true;
@@ -82,8 +92,7 @@ export const nikoFighter: FighterDefinition = {
       category: 'throw',
       ct: 4,
       priority: 7,
-      description:
-        '本回合拼点自动胜利，完全抵挡对手本回合造成的普通打击、打击系技能及投系技能伤害，并对对手造成 3 点投技伤害。',
+      description: '本回合拼点自动胜利，完全抵挡对手本回合造成的普通打击、打击系技能及投系技能伤害，并造成 3 点投技伤害。',
       execute: (ctx, self, opponent) => {
         self.flags.autoWinClashThisTurn = true;
         self.flags.nikoBlockDirectThisTurn = true;
@@ -104,8 +113,13 @@ export const nikoFighter: FighterDefinition = {
       phase: 'status',
       ct: 6,
       priority: 8,
-      description:
-        '回合开始优先发动；触发火天升级为【炎水】时免除对手察觉判定且本回合组技不可反制，未升级时对手进行 1d100 察觉判定，若 ≥ 60 则本次技能释放失败。若对手为打击系，对对手造成 2 点打击伤害并发动【水天型组技】；若对手为非打击系，使对手基础察觉永久 -3，且自身本回合获得 +30 额外 ATK。',
+      description: [
+        '回合开始优先发动。',
+        '对手进行 1d100 察觉判定，≥ 60 则释放失败。',
+        '升级为【炎水】后，免除对手察觉判定，本回合组技不可反制。',
+        '对手为打击系时，造成 2 点打击伤害并发动【水天型组技】。',
+        '否则对手基础察觉永久 -3，自身本回合额外 ATK +30。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const upg = rollFireHeavenUpgrade(ctx, self, '炎水');
         if (!upg) {
@@ -138,8 +152,10 @@ export const nikoFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '默认组技 / 攻击回避替换',
-      description:
-        '持续 4 回合，每回合降低对手 4 点基础 ATK 并对对手造成 2 点伤害（对手察觉判定 > 75 可挣脱）；完整终结时对对手造成 6 点伤害并附加【肢体破坏】。',
+      description: [
+        '持续 4 回合，每回合降低对手 4 点基础 ATK 并造成 2 点伤害（对手察觉判定 > 75 可挣脱）。',
+        '完整终结时造成 6 点伤害并附加【肢体破坏】。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -159,8 +175,12 @@ export const nikoFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动反击（一场1次）',
-      description:
-        '每场限一次，对手使用其冷却时间 > 5 的最高冷却打击系或投系技能，或自身即将受到致命伤害时触发：完全抵消本次来袭伤害，并对对手反击造成（原伤害 + 4）点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手使用其主动技能中 CT 最长的一招时，若为打击或投技且 CT > 5，发动本技能。',
+        '自身即将受到致命伤害时也可发动。',
+        '抵消本次伤害，反击造成原伤害 +4 点打击伤害。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
@@ -302,6 +322,7 @@ export const nikoFighter: FighterDefinition = {
         }
       }
     },
+    // T 回合触发后，T 和 T+1 的致命伤害都保留 1 HP。引擎在 T+2 回合开始时判负。
     onLethal: (ctx, self) => {
       if (
         self.counters.loseAtTurnStart !== undefined &&

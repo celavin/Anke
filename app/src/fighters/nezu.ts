@@ -13,12 +13,20 @@ export const nezuFighter: FighterDefinition = {
     {
       name: '来自梦之国的男人',
       flavor: '怀念的不是梦，而是童年的自己',
-      description: '最大 HP +5；每次受到对手实际伤害后，自身基础 ATK +3；自身受到普通打击与打击技能伤害 -1。',
+      description: [
+        '最大 HP +5。',
+        '每次受到对手实际伤害后，自身基础 ATK +3。',
+        '自身受到普通打击与打击技能伤害 -1。',
+      ].join('\n'),
     },
     {
       name: '昆沙门帝王',
       flavor: '第三赛区的冠军',
-      description: '自身造成的小伤害视为特大伤害；自身造成的中伤害 +1；直接破解本场首次对自身发动的组技。',
+      description: [
+        '自身造成的小伤害视为特大伤害。',
+        '自身造成的中伤害 +1。',
+        '直接破解本场首次对自身发动的组技。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -29,7 +37,7 @@ export const nezuFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 5,
-      description: '对对手造成 2+2d2 点打击技能伤害，随后掷 1d100 进行判定，若出目 > 70 则使对手陷入眩晕。',
+      description: '造成 2+2d2 点打击技能伤害，随后掷 1d100 进行判定，若出目 > 70 则使对手陷入眩晕。',
       execute: (ctx, self, opponent) => {
         const d1 = ctx.rng.d(2);
         const d2 = ctx.rng.d(2);
@@ -56,7 +64,10 @@ export const nezuFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 4,
-      description: '自身本回合获得 +25 额外 ATK，对对手造成 4 点打击技能伤害；本回合自身造成的大伤害视为小伤害。',
+      description: [
+        '本回合获得 +25 额外 ATK，造成 4 点打击技能伤害。',
+        '本回合自身造成的大伤害视为小伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.addTurnBonusAtk(self, 25, '高踢腿');
         self.flags.nezuHighKickThisTurn = true;

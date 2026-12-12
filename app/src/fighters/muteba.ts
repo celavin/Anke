@@ -13,14 +13,20 @@ export const mutebaFighter: FighterDefinition = {
     {
       name: '虐杀者',
       flavor: '只是工作需要',
-      description:
-        '自身造成小伤害时使对手陷入 3 回合流血，造成特大伤害时使对手陷入轻度肢体破坏；自身受到面部肢体破坏时的负面效果翻倍；每次受到对手实际伤害后，自身基础察觉 -3（最低为 0）。',
+      description: [
+        '自身造成小伤害时使对手陷入 3 回合流血，造成特大伤害时使对手陷入轻度肢体破坏。',
+        '自身受到面部肢体破坏时的负面效果翻倍。',
+        '每次受到对手实际伤害后，自身基础察觉 -3（最低为 0）。',
+      ].join('\n'),
     },
     {
       name: '暗黑界最强佣兵',
       flavor: '其实他可以领取残疾人补贴',
-      description:
-        '自身受到打击系技能伤害 -1；遭遇对手组技时与对手进行抗组技察觉对拼，若自身点数更高则破解该组技并反击对手 2 点伤害；对手释放投技技能时与对手进行察觉对拼，若自身点数更高则直接反制并使其释放失败。',
+      description: [
+        '自身受到打击系技能伤害 -1。',
+        '遭遇对手组技时与对手进行抗组技察觉对拼，若自身点数更高则破解该组技并反击对手 2 点伤害。',
+        '对手释放投技技能时与对手进行察觉对拼，若自身点数更高则直接反制并使其释放失败。',
+      ].join('\n'),
     },
     {
       name: '知难而退',
@@ -37,8 +43,11 @@ export const mutebaFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 6,
-      description:
-        '一场限一次：自身本回合获得 +30 额外 ATK，且本回合自身造成的中伤害、大伤害与特大伤害均视为小伤害；普通打击命中并造成伤害后，追加对对手造成 4 点打击技能伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '本回合获得 +30 额外 ATK，且本回合自身造成的中伤害、大伤害与特大伤害均视为小伤害。',
+        '普通打击命中并造成伤害后，追加造成 4 点打击技能伤害。',
+      ].join('\n'),
       execute: (ctx, self) => {
         ctx.addTurnBonusAtk(self, 30, '上冲踢击');
         self.flags.mutebaUpwardKickThisTurn = true;
@@ -52,7 +61,11 @@ export const mutebaFighter: FighterDefinition = {
       ct: 3,
       oncePerMatch: true,
       priority: 5,
-      description: '一场限一次：对手进行 1d100 察觉判定，若 ≥ 80 则本次技能释放失败；成功时对对手造成 4 点真实伤害，并使对手陷入面部轻度肢体破坏。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 1d100 察觉判定，≥ 80 则释放失败。',
+        '造成 4 点真实伤害，并使对手陷入面部轻度肢体破坏。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'muteba_eye_poke', name: '处分', category: 'strike' }, 80, '>=')) {
           return;
@@ -78,7 +91,11 @@ export const mutebaFighter: FighterDefinition = {
       ct: 8,
       oncePerMatch: true,
       priority: 7,
-      description: '一场限一次：对手进行 1d100 察觉判定，若 ≥ 75 则本次技能释放失败；成功时对对手造成 7 点真实伤害，并使对手陷入眩晕与 3 回合流血状态。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 1d100 察觉判定，≥ 75 则释放失败。',
+        '造成 7 点真实伤害，并使对手陷入眩晕与 3 回合流血状态。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'muteba_heart_jab', name: '心脏打击', category: 'strike' }, 75, '>=')) {
           return;

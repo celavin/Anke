@@ -29,14 +29,20 @@ export const hatsumiFighter: FighterDefinition = {
     {
       name: '浮云',
       flavor: '状态可是战斗力的基本啊~~',
-      description:
-        '初始拥有 2 点护甲，战斗拼点骰为 1d140；自身进攻时，受击表中的 1 个小伤害格视为对手大成功，1 个特大伤害格视为对手大失败；自身未受到过伤害前，仅中伤害格与大成功/大失败格可命中自身（其余格均视为回避）。',
+      description: [
+        '初始拥有 2 点护甲，战斗拼点骰为 1d140。',
+        '自身进攻时，受击表中的 1 个小伤害格视为对手大成功，1 个特大伤害格视为对手大失败。',
+        '自身未受到过伤害前，仅中伤害格与大成功/大失败格可命中自身（其余格均视为回避）。',
+      ].join('\n'),
     },
     {
       name: '初见流合气道',
       flavor: '以小博大',
-      description:
-        '面对对手直接伤害技能时，自身进行一次 1d100 察觉判定，≥ 80 则直接回避；自身造成中伤害时使对手基础察觉 -3；自身进攻时，受击表中的所有大伤害格均视为对对手发动【百汇投】。',
+      description: [
+        '面对对手直接伤害技能时，自身进行一次 1d100 察觉判定，≥ 80 则直接回避。',
+        '自身造成中伤害时使对手基础察觉 -3。',
+        '自身进攻时，受击表中的所有大伤害格均视为对对手发动【百汇投】。',
+      ].join('\n'),
     },
     {
       name: '消力',
@@ -53,7 +59,10 @@ export const hatsumiFighter: FighterDefinition = {
       category: 'strike',
       ct: 2,
       priority: 3,
-      description: '自身与对手进行 1d100 察觉对拼：若自身察觉 ≥ 对手察觉，对对手造成 3d3 点真实伤害；若自身察觉低于对手，则自身受到 2 点真实伤害反噬，且本技能冷却回合改为 8。',
+      description: [
+        '自身与对手进行 1d100 察觉对拼：若自身察觉 ≥ 对手察觉，造成 3d3 点真实伤害。',
+        '若自身察觉低于对手，则自身受到 2 点真实伤害反噬，且本技能冷却回合改为 8。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const myCheck = ctx.rollPerceptionFor(self, 'normal');
         const oppCheck = ctx.rollPerceptionFor(opponent, 'anti_skill');
@@ -93,7 +102,10 @@ export const hatsumiFighter: FighterDefinition = {
       phase: 'status',
       ct: 5,
       priority: 5,
-      description: '本回合自身 ATK 拼点骰保底为 70；本回合自身攻击命中时，改为对对手释放【百汇投】并施加 1 次随机肢体破坏。',
+      description: [
+        '本回合自身 ATK 拼点骰保底为 70。',
+        '本回合自身攻击命中时，改为对对手释放【百汇投】并施加 1 次随机肢体破坏。',
+      ].join('\n'),
       execute: (ctx, self) => {
         self.turnClashRollFloor = 70;
         self.customAttackOverride = (innerCtx, attacker, defender) => {
@@ -114,7 +126,12 @@ export const hatsumiFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       priority: 8,
-      description: '一场限一次（无法被破解、反制或封锁）；对手进行 1d100 察觉判定，若 ≥ 80 则本次技能释放失败；成功则造成 1d18 点投技伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '无法被破解、反制或封锁。',
+        '对手进行 1d100 察觉判定，≥ 80 则释放失败。',
+        '造成 1d18 点投技伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -142,7 +159,7 @@ export const hatsumiFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '判定触发·大伤害',
-      description: '对对手造成 3+1d3 点投技伤害。',
+      description: '造成 3+1d3 点投技伤害。',
       execute: () => {},
     },
   ],

@@ -37,14 +37,20 @@ export const mikazuchiFighter: FighterDefinition = {
     {
       name: '雷神',
       flavor: '不是像，而是化身雷电。',
-      description:
-        '每回合进行 2 轮 ATK 拼点判定：第一轮为雷速突袭，对手获得察觉加成，若自身胜出则直接发动【雷闪】并结束本回合；若自身未能胜出，则进入第二轮正常技能与 ATK 拼点环节。',
+      description: [
+        '双方先发动状态技能，再进行第一轮拼点。对手将察觉值加到本轮 ATK 上。',
+        '若自身胜出，立即发动【雷闪】并结束本回合。',
+        '否则双方才发动其余技能，并按正常规则进行第二轮拼点。',
+      ].join('\n'),
     },
     {
       name: '雷心流·杀人拳',
       flavor: '……我知道了，如果这是你所希望的话。',
-      description:
-        '基础 ATK +5；本场首次发动的【雷闪】伤害 ×2；自身造成的普通打击与【雷闪】伤害 +1；自身造成的大伤害视为特大伤害，中伤害视为发动【雷闪】。',
+      description: [
+        '基础 ATK +5（已计入面板）。',
+        '普通打击与【雷闪】伤害 +1。',
+        '造成的大伤害视为特大伤害，中伤害改为发动【雷闪】。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -56,8 +62,12 @@ export const mikazuchiFighter: FighterDefinition = {
       phase: 'status',
       ct: 6,
       priority: 5,
-      description:
-        '自身获得 2 点护甲与本回合 +15 额外 ATK；本回合自身造成的打击技能伤害 -1；若本回合第一轮雷速突袭胜出，则改为连续发动 3 次【雷闪】，全部完成后结束回合并使对手陷入眩晕且追加 3 点打击伤害。',
+      description: [
+        '自身获得 2 点护甲与本回合 +15 额外 ATK。',
+        '本回合自身造成的打击技能伤害 -1。',
+        '第一轮突袭胜出时，改为连续发动 3 次【雷闪】。',
+        '三次打完后使对手眩晕，追加 3 点打击伤害，结束本回合。',
+      ].join('\n'),
       execute: (ctx, self) => {
         self.armor += 2;
         ctx.addTurnBonusAtk(self, 15, '雷心流·梦幻步法');
@@ -74,7 +84,10 @@ export const mikazuchiFighter: FighterDefinition = {
       ct: 8,
       oncePerMatch: true,
       priority: 6,
-      description: '一场限一次：从本回合起至战斗结束，自身在第二轮中造成的普通打击伤害与【雷闪】伤害均视为真实伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '从本回合起至战斗结束，自身在第二轮中造成的普通打击伤害与【雷闪】伤害均视为真实伤害。',
+      ].join('\n'),
       execute: (ctx, self) => {
         self.flags.kageroActive = true;
         ctx.log('skill', `【雷心流·阳炎】激活！此后第二轮打击伤害全数视为真实伤害！`);
@@ -87,11 +100,15 @@ export const mikazuchiFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·突袭/中伤害',
-      description: '对对手造成 6 点打击技能伤害；本场首次发动时伤害 ×2。',
+      description: [
+        '造成 6 点打击技能伤害。',
+        '本场首次发动时伤害 ×2。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
   hooks: {
+    // 双方 status 阶段先结算。第一轮只把对手当前察觉加入其拼点，不永久提高 ATK。未取胜才进入 main 与 post_buff。
     onCustomTurnPhase: (ctx, self, opponent) => {
       // Status skills fire before Round 1
       ctx.runSkillPhaseFor(self, opponent, 'status');

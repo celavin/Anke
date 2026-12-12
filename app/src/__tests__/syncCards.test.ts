@@ -69,6 +69,23 @@ afterEach(() => {
 });
 
 describe('E3 sync-cards multi-agent workflow', () => {
+  it('卡文逐条换行，导出时保留原有分行且不带代码注释', () => {
+    for (const fighter of Object.values(FIGHTER_MAP)) {
+      const card = formatFighterCardText(fighter);
+      for (const entry of [...fighter.passives, ...fighter.skills]) {
+        const label = `${fighter.name}【${entry.name}】`;
+        expect(card, label).toContain(entry.description);
+        expect(entry.description, label).not.toMatch(/^\s*\/\/|\/\*|^\s*$/m);
+      }
+    }
+    const kuroki = formatFighterCardText(FIGHTER_MAP.kuroki);
+    expect(kuroki).toContain('即将受到特大伤害时发动【三战】。\n');
+    expect(kuroki).toContain('若自身能行动，发动【拆招】。\n');
+    expect(kuroki).toContain('对手陷入眩晕时发动【正拳六连击】');
+    expect(kuroki).toContain('受到打击或投技技能伤害后发动【维持】。\n');
+    expect(kuroki).not.toContain('runSkillPhase');
+  });
+
   it('角色规则不得用模糊占位语代替触发条件', () => {
     for (const fighter of Object.values(FIGHTER_MAP)) {
       for (const entry of [...fighter.passives, ...fighter.skills]) {

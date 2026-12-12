@@ -14,12 +14,18 @@ export const nikaidoFighter: FighterDefinition = {
     {
       name: '番人',
       flavor: '他的国籍始终是一个谜',
-      description: '自身受到的大伤害 -1；对手回避自身普通打击时，对对手造成 1 点小伤害。',
+      description: [
+        '自身受到的大伤害 -1。',
+        '对手回避自身普通打击时，造成 1 点小伤害。',
+      ].join('\n'),
     },
     {
       name: '天狼拳',
       flavor: '真正的村炮拳法',
-      description: '自身造成的 1 个小伤害视为特大伤害；自身造成中伤害时，本次伤害 +1。',
+      description: [
+        '自身造成的 1 个小伤害视为特大伤害。',
+        '自身造成中伤害时，本次伤害 +1。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -32,8 +38,13 @@ export const nikaidoFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 8,
-      description:
-        '每场限一次，对手进行 1d100 察觉判定，若 > 80 则本次技能释放失败；释放成功时本回合拼点自动胜利，随后对手进行 1d100 抵抗判定：掷出 > 80 时对手基础 ATK 永久 -10，掷出 ≤ 80 时对手基础 ATK 永久 -15 且对对手造成 3 点打击伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 1d100 察觉判定，> 80 则释放失败。',
+        '本回合拼点自动胜利，对手再掷 1d100 抵抗。',
+        '掷出 81~100，对手基础 ATK 永久 -10。',
+        '掷出 1~80，对手基础 ATK 永久 -15，并受到 3 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'nikaido_qilong', name: '天狼拳奥义·奇龙', category: 'status' }, 80, '>')) {
           return;
@@ -63,7 +74,7 @@ export const nikaidoFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 5,
-      description: '对对手造成 2+1d4 点打击伤害。',
+      description: '造成 2+1d4 点打击伤害。',
       execute: (ctx, self, opponent) => {
         const d4 = ctx.rng.d(4);
         ctx.dealDamage({
@@ -82,7 +93,7 @@ export const nikaidoFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 6,
-      description: '进入反击姿态，在下次受到对手非流血伤害（实际扣血 > 0）后，立即反击对手造成 6-1d2 点打击伤害。',
+      description: '进入反击姿态。下次因对手攻击损失 HP 时，立即反击，造成 6-1d2 点打击伤害。流血不触发。',
       execute: (ctx, self) => {
         self.flags.nikaidoCounterReady = true;
         ctx.log('skill', `${self.def.name} 摆出【背地背水脚】反击姿态！`);
@@ -106,6 +117,7 @@ export const nikaidoFighter: FighterDefinition = {
         modCtx.addReduction(1, '番人');
       }
     },
+    // 反击姿态要求实际扣血，护甲完全吸收、流血及自伤不触发。
     onAfterDamageApply: (ctx, self, opponent, finalDamage, request, role) => {
       if (
         role === 'defender' &&

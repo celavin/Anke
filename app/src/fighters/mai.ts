@@ -132,8 +132,14 @@ export const maiFighter: FighterDefinition = {
     {
       name: '不知火流忍术',
       flavor: '日本第一！',
-      description:
-        '自身受到的 1 个小伤害与 1 个中伤害视为回避。\n自身造成的小伤害视为对对手发动【花蝶扇】。\n自身造成中伤害后，获得 1 层【焰】；自身回避后，下回合 ATK +10，并获得 1 层【焰】。\n【焰】最多叠加 5 层；部分技能可消耗【焰】触发强化效果。',
+      description: [
+        '自身受到的 1 个小伤害与 1 个中伤害视为回避。',
+        '自身造成的小伤害视为对对手发动【花蝶扇】。',
+        '自身造成中伤害后，获得 1 层【焰】。',
+        '自身回避后，下回合 ATK +10，并获得 1 层【焰】。',
+        '【焰】最多叠加 5 层。',
+        '部分技能可消耗【焰】触发强化效果。',
+      ].join('\n'),
     },
     {
       name: '魅惑之舞',
@@ -149,8 +155,11 @@ export const maiFighter: FighterDefinition = {
       flavor: '燃起来吧！',
       category: 'strike',
       ct: 3,
-      description:
-        '对手进行一次 1d100 察觉判定，≥70 则释放失败。\n对对手造成 3 点打击伤害，并使对手下回合 ATK -10。\n若拥有【焰】，消耗 1 层【焰】，改为对对手造成 5 点打击伤害，并使对手下回合 ATK -10、对手所有冷却中技能的冷却时间 +1 回合。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 70 则释放失败。',
+        '造成 3 点打击伤害，使对手下回合 ATK -10。',
+        '若有【焰】，消耗 1 层，伤害改为 5 点，另使对手所有冷却中的技能延长 1 回合。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -219,8 +228,11 @@ export const maiFighter: FighterDefinition = {
       ct: 5,
       oncePerMatch: true,
       unblockable: true,
-      description:
-        '无法被回避/封锁/破解。\n一场比赛只能使用一次。\n自身立即获得 5 层【焰】，对对手造成 3 点真实伤害，并使自身接下来 3 回合的本回合额外 ATK +15。',
+      description: [
+        '无法被回避/封锁/破解。',
+        '一场比赛只能使用一次。',
+        '自身立即获得 5 层【焰】，造成 3 点真实伤害，并使自身接下来 3 回合的本回合额外 ATK +15。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         gainFlame(ctx, self, MAX_FLAME, '阳炎之舞');
         ctx.addTurnBonusAtk(self, 15, '阳炎之舞');
@@ -246,8 +258,13 @@ export const maiFighter: FighterDefinition = {
       flavor: '这就是不知火流的奥义！',
       category: 'strike',
       ct: 7,
-      description:
-        '发动时自身本回合额外 ATK +30。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n对对手造成 6 点打击伤害；若拥有【焰】，消耗全部【焰】，每消耗 1 层使本次伤害 +2；若本次消耗的【焰】≥3 层，本次伤害变为真实伤害，并使对手陷入眩晕。',
+      description: [
+        '发动时自身本回合额外 ATK +30。',
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '造成 6 点打击伤害。',
+        '若拥有【焰】，消耗全部【焰】，每消耗 1 层使本次伤害 +2。',
+        '若本次消耗的【焰】≥3 层，本次伤害变为真实伤害，并使对手陷入眩晕。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         ctx.addTurnBonusAtk(self, 30, '超必杀忍蜂');
         ctx.log('skill', `【超必杀忍蜂】发动！${self.def.name} 本回合额外 ATK +30`);
@@ -293,8 +310,10 @@ export const maiFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '受击表·小伤害',
-      description:
-        '对对手造成 2 点打击伤害，并使对手下回合察觉 -10。\n若拥有【焰】，消耗 1 层【焰】，改为连续造成两次 2 点打击伤害，且第二次伤害无法被回避。',
+      description: [
+        '造成 2 点打击伤害，并使对手下回合察觉 -10。',
+        '若拥有【焰】，消耗 1 层【焰】，改为连续造成两次 2 点打击伤害，且第二次伤害无法被回避。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -305,8 +324,11 @@ export const maiFighter: FighterDefinition = {
       passiveOnly: true,
       unblockable: true,
       triggerLabel: '被动触发·对手技能失败',
-      description:
-        '无法被回避。\n对对手造成 3 点打击伤害。\n若拥有【焰】，消耗 1 层【焰】，改为对对手造成 5 点打击伤害，并附加 1 回合流血。',
+      description: [
+        '无法被回避。',
+        '造成 3 点打击伤害。',
+        '若拥有【焰】，消耗 1 层【焰】，改为造成 5 点打击伤害，并附加 1 回合流血。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

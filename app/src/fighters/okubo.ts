@@ -42,6 +42,7 @@ function createOkuboHeelHook(): GrappleSpec {
   };
 }
 
+// 连携排除来源技能、已用的脚跟锁和当前不能发动的组技。先消耗本回合连携次数，再从候选中等概率抽取。
 function triggerOkuboChain(
   ctx: CombatContext,
   self: FighterState,
@@ -122,13 +123,21 @@ export const okuboFighter: FighterDefinition = {
     {
       name: '格斗王',
       flavor: '打赢狮子老虎？不，我是格斗家，而不是马戏团的小丑呀。',
-      description:
-        '最大 HP +2（已计入面板）；自身组系技能的每回合伤害与降 ATK 均 +1；自身造成的打击系与投系技能伤害 +1；自身受到的大伤害视为中伤害。',
+      description: [
+        '最大 HP +2（已计入面板）。',
+        '自身组系技能的每回合伤害与降 ATK 均 +1。',
+        '自身造成的打击系与投系技能伤害 +1。',
+        '自身受到的大伤害视为中伤害。',
+      ].join('\n'),
     },
     {
       name: '打·投·绞·极',
       flavor: '这就是我大久保的流派！',
-      description: '自身成功发动技能后或自身组技被对手挣脱时，每回合限 1 次无视冷却时间，随机连携发动另一项强化版技能。',
+      description: [
+        '技能成功后或组技被挣脱时，随机连携另一招的强化版，无视冷却。每回合限 1 次。',
+        '可选招式包括【综合流组系技】和四项主动技能。',
+        '已用过的【脚跟锁】不能再选，场上有组技时不能选组技。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: () => createOkuboMmaGrapple(),
@@ -145,8 +154,13 @@ export const okuboFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 5,
-      description:
-        '一场比赛只能使用一次。\n发动当回合即开始结算，持续 3 回合（连携触发时为 2 回合，对手察觉判定 > 70 可挣脱）：每回合对对手造成 1 点伤害并降低 2 点基础 ATK；完整终结时造成对手腿部肢体破坏；被挣脱时触发【打·投·绞·极】连携。',
+      description: [
+        '一场比赛只能使用一次。',
+        '发动当回合开始结算，持续 3 回合，连携时改为 2 回合。',
+        '对手察觉判定 > 70 时挣脱。',
+        '每回合造成 1 点伤害，对手基础 ATK -2。',
+        '完整终结时造成腿部肢体破坏。',
+      ].join('\n'),
       canUse: (ctx) => !ctx.state.activeGrapple,
       execute: (ctx, self, opponent) => {
         ctx.startGrapple(self, opponent, createOkuboHeelHook(), { resolveFirstTickImmediately: true });
@@ -159,7 +173,7 @@ export const okuboFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 4,
-      description: '对对手造成 1d3 点打击伤害（连携触发时强化为 1+1d4 点打击伤害），命中后触发【打·投·绞·极】连携。',
+      description: '造成 1d3 点打击伤害。连携时改为 1+1d4 点打击伤害。',
       execute: (ctx, self, opponent) => {
         const d3 = ctx.rng.d(3);
         ctx.dealDamage({
@@ -179,7 +193,7 @@ export const okuboFighter: FighterDefinition = {
       category: 'throw',
       ct: 4,
       priority: 5,
-      description: '对对手造成 2 点投技伤害（连携触发时强化为 3 点真实伤害），命中后触发【打·投·绞·极】连携。',
+      description: '造成 2 点投技伤害。连携时改为 3 点真实伤害。',
       execute: (ctx, self, opponent) => {
         ctx.dealDamage({
           attackerId: self.side,
@@ -198,8 +212,11 @@ export const okuboFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       priority: 6,
-      description:
-        '对手进行 1d100 察觉判定，若 ≥ 80 则本次技能释放失败；释放成功时对对手造成 2+1d5 点打击伤害并触发连携（连携触发时免除察觉判定且强化为 5+1d2 点打击伤害）。',
+      description: [
+        '对手进行 1d100 察觉判定，≥ 80 则释放失败。',
+        '造成 2+1d5 点打击伤害。',
+        '连携时免除察觉判定，改为造成 5+1d2 点打击伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'okubo_soccer_kick', name: '足球踢', category: 'strike' }, 80, '>=')) {
           return;
@@ -222,12 +239,17 @@ export const okuboFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '默认组技 / 技能连携',
-      description:
-        '持续 3 回合（对手察觉判定 > 70 可挣脱），每回合对对手造成 1+1 点伤害并降低 3 点基础 ATK；连携触发时首回合不可被反制；完整终结时造成 4 点伤害；被挣脱时触发【打·投·绞·极】连携。',
+      description: [
+        '持续 3 回合。对手察觉判定 > 70 时挣脱。',
+        '每回合造成 1 点伤害，对手基础 ATK -2。',
+        '连携发动时，首回合不可反制。',
+        '完整终结时造成 4 点伤害。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
   hooks: {
+    // 脚跟锁与综合流组系技均填基础值。引擎在每回合伤害和降 ATK 上各加一次格斗王加成，不加到终结伤害。
     onBattleStart: (_ctx, self) => {
       self.counters.grappleEffectBonus = 1;
     },

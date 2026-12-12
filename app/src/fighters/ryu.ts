@@ -213,8 +213,11 @@ export const ryuFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 7,
-      description:
-        '对手进行一次 1d100 察觉判定，≥70 则释放失败。\n释放成功时，立即使对手陷入眩晕；释放失败时，使对手本回合 ATK -5。',
+      description: [
+        '对手进行 1d100 察觉判定，≥70 则释放失败。',
+        '释放成功时，立即使对手陷入眩晕。',
+        '释放失败时，使对手本回合 ATK -5。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -238,8 +241,12 @@ export const ryuFighter: FighterDefinition = {
       category: 'strike',
       ct: 7,
       priority: 5,
-      description:
-        '发动时自身本回合额外 ATK +50。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n释放成功时，对对手造成 7+1d7 点打击伤害。\n处于【电刃炼气】状态时升级为【真·升龙拳】：造成的伤害变为真实伤害。',
+      description: [
+        '发动时自身本回合额外 ATK +50。',
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '释放成功时，造成 7+1d7 点打击伤害。',
+        '处于【电刃炼气】状态时升级为【真·升龙拳】：造成的伤害变为真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const upgraded = Boolean(self.flags.denjinCharge);
         if (upgraded) {
@@ -280,8 +287,10 @@ export const ryuFighter: FighterDefinition = {
       category: 'status',
       passiveOnly: true,
       triggerLabel: '被动触发·大伤害/连击/无甲',
-      description:
-        '自身进入【电刃炼气】状态；处于该状态时可升级部分技能，升级一次后解除【电刃炼气】状态。',
+      description: [
+        '自身进入【电刃炼气】状态。',
+        '处于该状态时可升级部分技能，升级一次后解除【电刃炼气】状态。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -291,8 +300,12 @@ export const ryuFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '受击表·小伤害',
-      description:
-        '先移除对手至多 2 点护甲，再对对手造成 2d2 点打击伤害；若对手原本没有护甲，则发动【电刃炼气】。\n处于【电刃炼气】状态时升级为【电刃波动拳】：先移除对手所有护甲，再对对手造成 3d2 点打击伤害；若对手原本没有护甲，则发动【电刃炼气】。',
+      description: [
+        '先移除对手至多 2 点护甲，再造成 2d2 点打击伤害。',
+        '若对手原本没有护甲，则发动【电刃炼气】。',
+        '处于【电刃炼气】状态时升级为【电刃波动拳】：先移除对手所有护甲，再造成 3d2 点打击伤害。',
+        '若对手原本没有护甲，则发动【电刃炼气】。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -302,8 +315,13 @@ export const ryuFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '受击表·中伤害',
-      description:
-        '对对手造成 2+1d3 点打击伤害，使对手下回合 ATK -5；随后对手进行一次 1d100 察觉判定，≥60 则中止连击，否则再次对对手发动【波掌击】（最多连续发动 3 次）；若连续发动满 3 次，则发动【电刃炼气】。\n处于【电刃炼气】状态时升级为【电刃波掌击】：对对手造成 5 点打击伤害，使对手下回合 ATK -7；随后同样触发上述察觉判定与连击效果，后续连击视为普通【波掌击】。',
+      description: [
+        '造成 2+1d3 点打击伤害，使对手下回合 ATK -5。',
+        '随后对手进行 1d100 察觉判定，≥60 则中止连击，否则再次对对手发动【波掌击】（最多连续发动 3 次）。',
+        '若连续发动满 3 次，则发动【电刃炼气】。',
+        '处于【电刃炼气】状态时升级为【电刃波掌击】：造成 5 点打击伤害，使对手下回合 ATK -7。',
+        '随后同样触发上述察觉判定与连击效果，后续连击视为普通【波掌击】。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -313,8 +331,10 @@ export const ryuFighter: FighterDefinition = {
       category: 'throw',
       passiveOnly: true,
       triggerLabel: '被动触发·回避后',
-      description:
-        '对手进行一次 1d100 察觉判定，≥75 则释放失败。\n释放成功时，对对手造成 4 点投技伤害，并使自身下回合 ATK +7。',
+      description: [
+        '对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '释放成功时，造成 4 点投技伤害，并使自身下回合 ATK +7。',
+      ].join('\n'),
       execute: () => {},
     },
     {

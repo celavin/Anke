@@ -6,8 +6,11 @@ const rush = skill(
     id: 'ken_dragonlash',
     name: '龙尾脚',
     flavor: '躲到哪里去啊？',
-    description:
-      '发动时自身本回合额外 ATK +15。\n对手进行一次 1d100 察觉判定，≥70 则释放失败。\n对对手造成 4 点打击伤害，并使对手下回合 ATK -15。',
+    description: [
+      '发动时自身本回合额外 ATK +15。',
+      '对手进行 1d100 察觉判定，≥70 则释放失败。',
+      '造成 4 点打击伤害，并使对手下回合 ATK -15。',
+    ].join('\n'),
   },
   3,
   70,
@@ -22,8 +25,12 @@ const gamble = skill(
     id: 'ken_shoryuken',
     name: '升龙拳',
     flavor: 'Shoryuken！',
-    description:
-      '发动时自身本回合额外 ATK +30。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n释放成功时，对对手造成 5+1d5 点打击伤害。\n释放失败时，自身下回合 ATK -30。',
+    description: [
+      '发动时自身本回合额外 ATK +30。',
+      '对手进行 1d100 察觉判定，≥80 则释放失败。',
+      '释放成功时，造成 5+1d5 点打击伤害。',
+      '释放失败时，自身下回合 ATK -30。',
+    ].join('\n'),
   },
   5,
   80,
@@ -66,8 +73,13 @@ export const kenFighter: FighterDefinition = {
         id: 'ken_shinryureppa',
         name: '神龙烈破',
         flavor: '这才是我的升龙拳！',
-        description:
-          '一场比赛只能使用一次。\n发动时自身本回合额外 ATK +50。\n对手进行一次 1d100 察觉判定，≥85 则释放失败。\n对对手连续造成 3 次 4 点打击伤害，最后一次伤害为真实伤害。\n自身 Hp ≤ 8 时，改为连续造成 3 次 5 点真实伤害。',
+        description: [
+          '一场比赛只能使用一次。',
+          '发动时自身本回合额外 ATK +50。',
+          '对手进行 1d100 察觉判定，≥85 则释放失败。',
+          '对对手连续造成 3 次 4 点打击伤害，最后一次伤害为真实伤害。',
+          '自身 Hp ≤ 8 时，改为连续造成 3 次 5 点真实伤害。',
+        ].join('\n'),
       },
       7,
       85,
@@ -82,7 +94,7 @@ export const kenFighter: FighterDefinition = {
       id: 'ken_hadoken',
       name: '波动拳',
       flavor: '这个我也会啊',
-      description: '对对手造成 2 点打击伤害，并使自身下回合 ATK +10。',
+      description: '造成 2 点打击伤害，并使自身下回合 ATK +10。',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '小伤害',
@@ -92,8 +104,12 @@ export const kenFighter: FighterDefinition = {
       id: 'ken_jinrai',
       name: '迅雷脚',
       flavor: '上段？下段？猜猜看吧！',
-      description:
-        '对对手造成 3 点打击伤害，随后进行一次 1d3 判定：\n1：额外造成 3 点打击伤害。\n2：使对手下回合 ATK -20。\n3：对手进行一次 1d100 察觉判定，＜65 则陷入眩晕。',
+      description: [
+        '造成 3 点打击伤害，随后进行一次 1d3 判定：',
+        '1：额外造成 3 点打击伤害。',
+        '2：使对手下回合 ATK -20。',
+        '3：对手进行 1d100 察觉判定，＜65 则陷入眩晕。',
+      ].join('\n'),
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '中伤害',

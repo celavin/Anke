@@ -28,14 +28,25 @@ export const feiFighter: FighterDefinition = {
     {
       name: '虎之器·新派生二虎流',
       flavor: '二虎流也是会与时俱进的嘛。',
-      description:
-        '仅常态生效。受到打击系与投系技能伤害 -2，自身受到的 1 个大伤害视为小伤害。\n普通打击造成中伤害时，使对手下回合 ATK -10。造成特大伤害时，追加 2 点投技伤害。',
+      description: [
+        '仅常态生效。',
+        '受到打击系与投系技能伤害 -2，自身受到的 1 个大伤害视为小伤害。',
+        '普通打击造成中伤害时，使对手下回合 ATK -10。',
+        '造成特大伤害时，追加 2 点投技伤害。',
+      ].join('\n'),
     },
     {
       name: '神魔',
       flavor: '好慢啊……所有的一切。',
-      description:
-        '存活且 Hp ≤ 14 时立即开启，最迟在第 5 回合开始时开启，持续至比赛结束。\n失去【虎之器·新派生二虎流】的全部效果，自身受击表第 1 格回避改为小伤害。\n基础 ATK +25，基础察觉 +10。自身普通打击的小、中伤害视为大伤害。普通打击伤害 +2，特大伤害额外再 +2。\n开启当回合不扣血。此后每回合开始时依次承受 1、2、3 点真实自伤，之后每回合固定 3 点，均可致命。',
+      description: [
+        '存活且 Hp ≤ 14 时立即开启，最迟在第 5 回合开始时开启，持续至比赛结束。',
+        '失去【虎之器·新派生二虎流】的全部效果，自身受击表第 1 格回避改为小伤害。',
+        '基础 ATK +25，基础察觉 +10。',
+        '自身普通打击的小、中伤害视为大伤害。',
+        '普通打击伤害 +2，特大伤害额外再 +2。',
+        '开启当回合不扣血。',
+        '此后每回合开始时依次承受 1、2、3 点真实自伤，之后每回合固定 3 点，均可致命。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -46,8 +57,11 @@ export const feiFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 6,
-      description:
-        '对手进行一次 1d100 察觉判定，≥80 则释放失败。\n常态下造成 2+1d3 点打击伤害，造成实际伤害后使对手下回合 ATK -15。\n【神魔】下改为造成 4+1d3 点真实伤害。',
+      description: [
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '常态下造成 2+1d3 点打击伤害，造成实际伤害后使对手下回合 ATK -15。',
+        '【神魔】下改为造成 4+1d3 点真实伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
@@ -93,8 +107,11 @@ export const feiFighter: FighterDefinition = {
       category: 'throw',
       ct: 4,
       priority: 6,
-      description:
-        '仅常态可用。对手进行一次 1d100 察觉判定，≥75 则释放失败。\n本回合自身拼点自动胜利，并对对手造成 2+1d4 点投技伤害。',
+      description: [
+        '仅常态可用。',
+        '对手进行 1d100 察觉判定，≥75 则释放失败。',
+        '本回合自身拼点自动胜利，并造成 2+1d4 点投技伤害。',
+      ].join('\n'),
       canUse: (_ctx, self) => !self.flags.feiDivineDemon,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -125,8 +142,12 @@ export const feiFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 7,
-      description:
-        '仅在【神魔】下且自身 Hp ≥ 3 时可用。免除对手察觉判定。\n消耗自身 2 点 Hp，造成 4+1d3 点真实伤害。造成实际伤害后使对手下回合 ATK -15。',
+      description: [
+        '仅在【神魔】下且自身 Hp ≥ 3 时可用。',
+        '免除对手察觉判定。',
+        '消耗自身 2 点 Hp，造成 4+1d3 点真实伤害。',
+        '造成实际伤害后使对手下回合 ATK -15。',
+      ].join('\n'),
       canUse: (_ctx, self) => Boolean(self.flags.feiDivineDemon) && self.hp >= 3,
       execute: (ctx, self, opponent) => {
         ctx.dealDamage({
@@ -163,8 +184,15 @@ export const feiFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       priority: 9,
-      description:
-        '一场比赛只能使用一次。仅在【神魔】下可用，无法被封锁。\n对手进行一次 1d100 察觉判定，≥85 则释放失败，不启动倒计时。\n判定通过后，本回合自身获得 +45 额外 ATK，对对手造成 8+1d4 点真实伤害。\n造成实际伤害后，附加一次标准肢体破坏，并使对手进行一次 1d100 抗异常察觉判定，≤70 则陷入眩晕。\n自判定通过起停止【神魔】的回合自伤。下一回合结束时，若比赛仍未结束，自身直接败北。',
+      description: [
+        '一场比赛只能使用一次。',
+        '仅在【神魔】下可用，无法被封锁。',
+        '对手进行 1d100 察觉判定，≥85 则释放失败，不启动倒计时。',
+        '判定通过后，本回合获得 +45 额外 ATK，造成 8+1d4 点真实伤害。',
+        '造成实际伤害后，附加一次标准肢体破坏，并使对手进行一次 1d100 抗异常察觉判定，≤70 则陷入眩晕。',
+        '自判定通过起停止【神魔】的回合自伤。',
+        '下一回合结束时，若比赛仍未结束，自身直接败北。',
+      ].join('\n'),
       canUse: (_ctx, self) => Boolean(self.flags.feiDivineDemon),
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(

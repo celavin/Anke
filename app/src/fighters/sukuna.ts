@@ -18,8 +18,11 @@ export const sukunaFighter: FighterDefinition = {
     {
       name: '生得术式·御厨子',
       flavor: '随心所欲，为所欲为',
-      description:
-        '每回合首次以普通打击对对手造成实际伤害后，若对手尚未流血，追加【解】。若命中前对手已在流血，改为追加【捌】。\n以本次普通打击结算前的流血状态为准。追加效果不触发自身。术式熔断时无法追加，也无法使用主动技能。',
+      description: [
+        '每回合首次以普通打击造成实际伤害时，若对手命中前未流血，追加【解】。',
+        '若对手命中前已流血，改为追加【捌】。追加攻击不会再次触发此效果。',
+        '术式熔断时不能追加攻击或使用主动技能。',
+      ].join('\n'),
     },
   ],
   skills: [
@@ -30,8 +33,11 @@ export const sukunaFighter: FighterDefinition = {
       category: 'strike',
       ct: 3,
       priority: 5,
-      description:
-        '对手进行一次 1d100 察觉判定，≥80 则释放失败。\n对对手造成 2+1d3 点打击伤害。造成实际伤害后，使对手流血 2 回合。',
+      description: [
+        '对手进行 1d100 察觉判定，≥80 则释放失败。',
+        '造成 2+1d3 点打击伤害。',
+        '造成实际伤害后，使对手流血 2 回合。',
+      ].join('\n'),
       canUse: (_ctx, self) => (self.counters.burnoutTurns ?? 0) <= 0,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
@@ -67,8 +73,17 @@ export const sukunaFighter: FighterDefinition = {
       oncePerMatch: true,
       priority: 10,
       unblockable: true,
-      description:
-        '一场比赛只能使用一次。状态阶段发动，无法被封锁，免除对手察觉判定。\n展开持续 2 回合的【伏魔御厨子】（展开当回合计为第 1 回合）。领域对拼时自身判定值 +5。\n每回合结束时对对手造成 2 点真实伤害。首次结算后，解锁【灶】。\n双方领域重叠时立即对拼（1d100 + 当前察觉 + 领域加成，平手由后展开者胜）；败方领域立即解除且不结算当回合末效果，胜方保留原有剩余回合数。领域自然结束或对拼落败后进入术式熔断，立即生效，持续至随后第 2 个回合结束（进入熔断当回合不扣减持续时间）。',
+      description: [
+        '一场比赛只能使用一次。',
+        '状态阶段发动，无法被封锁，免除对手察觉判定。',
+        '展开持续 2 回合的【伏魔御厨子】（展开当回合计为第 1 回合）。',
+        '领域对拼时自身判定值 +5。',
+        '每回合结束时造成 2 点真实伤害。',
+        '首次结算后，解锁【灶】。',
+        '双方领域重叠时立即对拼（1d100 + 当前察觉 + 领域加成，平手由后展开者胜）。',
+        '败方领域立即解除且不结算当回合末效果，胜方保留原有剩余回合数。',
+        '领域自然结束或对拼落败后进入术式熔断，立即生效，持续至随后第 2 个回合结束。',
+      ].join('\n'),
       canUse: (_ctx, self) =>
         (self.counters.burnoutTurns ?? 0) <= 0 &&
         (self.counters.domainTurns ?? 0) <= 0 &&
@@ -88,8 +103,13 @@ export const sukunaFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 9,
-      description:
-        '一场比赛只能使用一次。仅在【伏魔御厨子】首次结算后、领域仍存在时可用，优先于【解·连斩】发动。\n对手进行一次 1d100 察觉判定，≥85 则释放失败。\n对对手造成 5+1d4 点真实伤害。领域解除或对拼落败时立即失去使用资格。',
+      description: [
+        '一场比赛只能使用一次。',
+        '仅在【伏魔御厨子】首次结算后、领域仍存在时可用，优先于【解·连斩】发动。',
+        '对手进行 1d100 察觉判定，≥85 则释放失败。',
+        '造成 5+1d4 点真实伤害。',
+        '领域解除或对拼落败时立即失去使用资格。',
+      ].join('\n'),
       canUse: (_ctx, self) =>
         (self.counters.burnoutTurns ?? 0) <= 0 &&
         (self.counters.domainTurns ?? 0) > 0 &&
@@ -124,7 +144,10 @@ export const sukunaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·御厨子',
-      description: '免除对手察觉判定。使对手流血 2 回合，不追加直接伤害。',
+      description: [
+        '免除对手察觉判定。',
+        '使对手流血 2 回合，不追加直接伤害。',
+      ].join('\n'),
       execute: () => {},
     },
     {
@@ -134,7 +157,10 @@ export const sukunaFighter: FighterDefinition = {
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·御厨子',
-      description: '免除对手察觉判定。对对手造成 2 点无视护甲的打击伤害，不刷新流血。',
+      description: [
+        '免除对手察觉判定。',
+        '造成 2 点无视护甲的打击伤害，不刷新流血。',
+      ].join('\n'),
       execute: () => {},
     },
   ],

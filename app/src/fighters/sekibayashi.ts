@@ -37,14 +37,21 @@ export const sekibayashiFighter: FighterDefinition = {
     {
       name: '狱天使',
       flavor: '摔角手就要有自己的艺名，知道吗？',
-      description:
-        '自身受到的回避判定视为受到小伤害；自身不进行直接伤害技能的察觉回避，受到对手打击系或投系技能伤害后，对对手造成（实际所受伤害 - 1d实际所受伤害）点反伤。',
+      description: [
+        '自身受到的回避判定视为受到小伤害。',
+        '自身不进行直接伤害技能的察觉回避，受到对手打击系或投系技能伤害后，造成（实际所受伤害 - 1d实际所受伤害）点反伤。',
+      ].join('\n'),
     },
     {
       name: '超实战摔角',
       flavor: '能投能绞能打能抗',
-      description:
-        '自身受到的所有伤害 -1；自身造成的投系技能伤害 +1；自身受到小伤害后反打对手 1 点伤害；自身受到大伤害后对对手发动【阿根廷背部破坏】；自身受到特大伤害后使对手解除眩晕所需察觉永久 +5。',
+      description: [
+        '自身受到的所有伤害 -1。',
+        '自身造成的投系技能伤害 +1。',
+        '自身受到小伤害后反打对手 1 点伤害。',
+        '自身受到大伤害后对对手发动【阿根廷背部破坏】。',
+        '自身受到特大伤害后使对手解除眩晕所需察觉永久 +5。',
+      ].join('\n'),
     },
   ],
   defaultGrapple: () => createArgentineBackbreaker(),
@@ -60,7 +67,11 @@ export const sekibayashiFighter: FighterDefinition = {
       ct: 1,
       oncePerMatch: true,
       priority: 5,
-      description: '每场限一次，对手进行 1d100 察觉判定，若 > 80 则本次技能释放失败；释放成功时对对手造成 2+1d5 点投技伤害。',
+      description: [
+        '一场比赛只能使用一次。',
+        '对手进行 1d100 察觉判定，> 80 则释放失败。',
+        '造成 2+1d5 点投技伤害。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         if (ctx.checkSkillPerception(self, opponent, { id: 'seki_german_suplex', name: '德式后抛摔', category: 'throw' }, 80, '>')) {
           return;
@@ -83,8 +94,11 @@ export const sekibayashiFighter: FighterDefinition = {
       category: 'strike',
       ct: 4,
       priority: 4,
-      description:
-        '对对手造成 3+1d(自身HP - 对手HP) 点打击伤害（若自身 HP 不高于对手，则造成基础 3 点打击伤害）；若最终造成伤害 ≥ 8，则自身下回合无法行动；若最终造成伤害恰好为 3 点，则对手下回合 ATK -10。',
+      description: [
+        '造成 3+1d(自身HP - 对手HP) 点打击伤害（若自身 HP 不高于对手，则造成基础 3 点打击伤害）。',
+        '若最终造成伤害 ≥ 8，则自身下回合无法行动。',
+        '若最终造成伤害恰好为 3 点，则对手下回合 ATK -10。',
+      ].join('\n'),
       execute: (ctx, self, opponent) => {
         const diff = self.hp - opponent.hp;
         const extra = diff > 0 ? ctx.rng.d(diff) : 0;
@@ -115,8 +129,10 @@ export const sekibayashiFighter: FighterDefinition = {
       category: 'grapple',
       passiveOnly: true,
       triggerLabel: '组技 / 受到大伤害触发',
-      description:
-        '持续 7 回合（对手察觉判定 > 65 可挣脱），每回合降低对手 2 点基础 ATK 与 2 点基础察觉；完整终结时对对手造成等于对手当前 HP 的伤害。',
+      description: [
+        '持续 7 回合（对手察觉判定 > 65 可挣脱），每回合降低对手 2 点基础 ATK 与 2 点基础察觉。',
+        '完整终结时造成等于对手当前 HP 的伤害。',
+      ].join('\n'),
       execute: () => {},
     },
   ],
