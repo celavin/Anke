@@ -9,6 +9,7 @@ const detonate: Action = (c, s, o) => {
   if (!c.state.finished) c.applyStun(o, 'other');
 };
 const mark: Action = (c, s, o) => {
+  c.observeSkill(s, 'bison_bomb');
   detonate(c, s, o);
   c.log('status', '维加附加【精神炸弹】（3 回合）');
   s.counters.timer = 3;

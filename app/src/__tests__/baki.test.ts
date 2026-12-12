@@ -166,7 +166,7 @@ test('空保留正加成、穿甲、强制命中且不污染下一回合', () =>
   o.armor = 9;
   vi.spyOn(c.rng, 'd').mockReturnValue(1);
   c.resolveStrikeAttack(s, o);
-  expect(o.hp).toBe(99);
+  expect(o.hp).toBe(95);
   expect(o.armor).toBe(9);
   s.def.hooks!.onTurnEnd!(c, s, o);
   c.resolveStrikeAttack(s, o);
@@ -178,9 +178,16 @@ test('空不会消耗肯和隆的回避反击次数', () => {
     const { c, s, o } = setup(musashiFighter, foe);
     s.def.skills.find((x) => x.id === 'musashi_void')!.execute(c, s, o);
     vi.spyOn(c.rng, 'd').mockReturnValue(1);
-    expect(c.dealDamage({
-      attackerId: 'A', defenderId: 'B', amount: 10, tier: 'large', source: 'normal_strike', label: '测试',
-    })).toBe(10);
+    expect(
+      c.dealDamage({
+        attackerId: 'A',
+        defenderId: 'B',
+        amount: 10,
+        tier: 'large',
+        source: 'normal_strike',
+        label: '测试',
+      }),
+    ).toBe(14);
     expect(o.flags.saved || o.flags.ryuStanceUsed).toBeFalsy();
   }
 });
@@ -204,7 +211,7 @@ test('初见与已见察觉加成只在对应判定生效', () => {
   }
 });
 
-test('二天一流仅在对手有幻象时第二段穿甲', () => {
+test('未叠满过幻象时，二天一流按当前层数判定第二段穿甲', () => {
   for (const layers of [0, 1]) {
     const { c, s, o } = setup(musashiFighter);
     o.counters.musashiIllusion = layers;
@@ -214,6 +221,122 @@ test('二天一流仅在对手有幻象时第二段穿甲', () => {
     expect(o.hp).toBe(layers ? 95 : 100);
     expect(o.armor).toBe(layers ? 7 : 2);
   }
+});
+
+test('烈学习黑木的被动招式，同招不重复，连环拳在三种后增加一段', () => {
+  const { c, s, o } = setup(retsuFighter, FIGHTER_MAP.kuroki);
+  const chain = s.def.skills.find((x) => x.id === 'retsu_chain')!;
+  const hit = vi.spyOn(c, 'dealDamage').mockReturnValue(3);
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  const hooks = o.def.hooks!;
+  hooks.onPredictClash!(c, o, s, 1, 2);
+  hooks.onBeforeSkillCast!(c, s, o, chain);
+  hooks.onBeforeSkillCast!(c, s, o, chain);
+  expect(s.baseAtk).toBe(275);
+  chain.execute(c, s, o);
+  expect(hit).toHaveBeenCalledTimes(2);
+  hooks.onDodge!(c, o, s, 'defender');
+  expect(s.baseAtk).toBe(280);
+  hit.mockClear();
+  chain.execute(c, s, o);
+  expect(hit).toHaveBeenCalledTimes(3);
+  expect(hit.mock.calls.map(([req]) => req.isTrueDamage)).toEqual([false, false, true]);
+});
+
+test('连环拳前两段完全被护甲抵消时仍能打出第三段', () => {
+  const { c, s, o } = setup(retsuFighter);
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  o.armor = 10;
+  s.counters.learned = 3;
+  s.def.skills.find((x) => x.id === 'retsu_chain')!.execute(c, s, o);
+  expect(o.armor).toBe(4);
+  expect(o.hp).toBe(97);
+});
+
+test('黑木首次拆招失败后，同一次普通察觉不获得已见加成', () => {
+  const bases: number[] = [];
+  const { c, e } = setup(
+    {
+      ...dummy,
+      basePerception: 80,
+      skills: [
+        {
+          id: 'probe',
+          name: '探招',
+          description: '',
+          category: 'strike',
+          ct: 1,
+          execute(ctx, self, defender) {
+            ctx.checkSkillPerception(self, defender, self.def.skills[0], 99, '>=');
+          },
+        },
+      ],
+    },
+    FIGHTER_MAP.kuroki,
+  );
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  const original = c.rng.rollPerception.bind(c.rng);
+  vi.spyOn(c.rng, 'rollPerception').mockImplementation((base) => {
+    bases.push(base);
+    return original(base);
+  });
+  e.stepTurn();
+  expect(bases.slice(0, 2)).toEqual([30, 30]);
+  bases.length = 0;
+  e.stepTurn();
+  expect(bases.slice(0, 2)).toEqual([50, 50]);
+});
+
+test.each(['kanoh', 'kanoh_wu', 'kanoh_martial'])('%s 不永久封印不可封锁技', (id) => {
+  for (const target of [retsuFighter, musashiFighter]) {
+    const { c, s, o } = setup(FIGHTER_MAP[id], target);
+    o.sealedSkillIds = target.skills.filter((x) => !x.passiveOnly && !x.unblockable).map((x) => x.id);
+    const before = [...o.sealedSkillIds];
+    s.def.skills.find((x) => x.id.endsWith('_tailor_made'))!.execute(c, s, o);
+    expect(o.sealedSkillIds).toEqual(before);
+  }
+});
+
+test('拼点差值 30 起仅强化一次普通打击，保留护甲', () => {
+  for (const gap of [29, 30]) {
+    const { c, s, o } = setup(musashiFighter);
+    o.armor = 10;
+    s.def.hooks!.onClashResolved!(c, s, o, {
+      won: true,
+      selfTotal: 300 + gap,
+      oppTotal: 300,
+      overflow: gap,
+      viaPredict: false,
+    });
+    const strike = () =>
+      c.dealDamage({
+        attackerId: s.side,
+        defenderId: o.side,
+        amount: 2,
+        source: 'normal_strike',
+        label: '普通打击',
+      });
+    expect(strike()).toBe(gap === 30 ? 4 : 0);
+    expect(strike()).toBe(0);
+    expect(o.armor).toBe(gap === 30 ? 8 : 6);
+  }
+});
+
+test('幻象满层保留一次穿甲，二天一流被识破时不消耗', () => {
+  const { c, s, o } = setup(musashiFighter);
+  o.counters.musashiIllusion = 2;
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  s.def.skills.find((x) => x.id === 'musashi_illusion')!.execute(c, s, o);
+  o.stunned = false;
+  o.armor = 30;
+  const cast = () => s.def.skills.find((x) => x.id === 'musashi_niten')!.execute(c, s, o);
+  vi.spyOn(c, 'checkSkillPerception').mockReturnValueOnce(true);
+  cast();
+  expect(s.flags.illusionReady).toBe(true);
+  cast();
+  cast();
+  expect(o.hp).toBe(95);
+  expect(o.armor).toBe(15);
 });
 
 test.runIf(import.meta.env.VITE_BAKI_BENCH === '1')(

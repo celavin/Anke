@@ -145,6 +145,7 @@ export class BattleEngine {
   private grappleTriggeredThisTurn = false;
   private grappleImmediateDepth = 0;
   private currentExecutingSkillId?: string;
+  private firstCastDefender?: FighterState;
   private activeFumbleMultiplier?: { attackerSide: Side; defenderSide: Side; factor: number };
 
   constructor(
@@ -184,6 +185,16 @@ export class BattleEngine {
     };
 
     this.ctx = {
+      observeSkill: (caster, id, name) => {
+        const target = this.ctx.getOpponent(caster.side);
+        const observe = target.def.hooks?.onOpponentSkillCast;
+        if (!observe) return;
+        // Only registered skills count. Several stages of one derived move may
+        // report it; the learning hook deduplicates by the canonical skill ID.
+        const skill = caster.def.skills.find(s => s.id === id)
+          ?? caster.def.skills.find(s => s.name === name);
+        if (skill) observe(this.ctx, target, caster, skill);
+      },
       state: this.state,
       rng: this.rng,
       getOpponent: (side) => this.state.fighters[side === 'A' ? 'B' : 'A'],
@@ -385,10 +396,14 @@ export class BattleEngine {
       return false;
     }
 
-    const alreadySeen = defender.seenSkillIds.includes(skill.id);
-    if (!alreadySeen) {
+    // A pre-cast parry may already have recorded this very cast.
+    const recorded = defender.seenSkillIds.includes(skill.id);
+    const alreadySeen = recorded &&
+      !(this.firstCastDefender === defender && this.currentExecutingSkillId === skill.id);
+    if (!recorded) {
       defender.seenSkillIds.push(skill.id);
     }
+    this.ctx.observeSkill(caster, skill.id);
     const seenBonus =
       alreadySeen && !defender.flags.senseFirstDisabled
         ? (defender.counters.senseFirstSeenBonusAmount ?? (defender.flags.senseFirstSeenBonus ? 20 : 0))
@@ -587,6 +602,10 @@ export class BattleEngine {
 
     const attacker = this.state.fighters[req.attackerId];
     const defender = this.state.fighters[req.defenderId];
+    if (defender.def.hooks?.onOpponentSkillCast && attacker !== defender &&
+        (req.skillId || req.source === 'strike_skill' || req.source === 'throw_skill' || req.source === 'other')) {
+      this.ctx.observeSkill(attacker, req.skillId ?? '', req.label);
+    }
 
     if (
       !attacker.flags.unavoidableThisTurn && !defender.flags.cannotDodge &&
@@ -1051,6 +1070,7 @@ export class BattleEngine {
         return;
       }
       if (counterSpec) {
+        this.ctx.observeSkill(victim, counterSpec.id, counterSpec.name);
         controller.stats.grapplesBlockedOrCountered += 1;
         victim.stats.grapplesInitiated += 1;
         const totalDuration = Number.isFinite(counterSpec.duration)
@@ -1074,6 +1094,7 @@ export class BattleEngine {
       }
     }
 
+    this.ctx.observeSkill(controller, spec.id, spec.name);
     const shouldEntryClash =
       !options?.unblockableThisTurn &&
       !options?.skipEntryClash &&
@@ -1336,6 +1357,7 @@ export class BattleEngine {
         break;
       }
       case 'custom_skill': {
+        this.ctx.observeSkill(attacker, selectedSlot.customId ?? '', selectedSlot.label);
         attacker.def.hooks?.onCustomSlotTriggered?.(
           this.ctx,
           attacker,
@@ -1466,7 +1488,7 @@ export class BattleEngine {
         if (skill.passiveOnly || (fighter.stunned && !skill.usableWhileStunned)) return false;
         if ((skill.phase ?? 'main') !== phase) return false;
         if (sealed && !skill.unblockable) return false;
-        if (fighter.sealedSkillIds.includes(skill.id)) return false;
+        if (!skill.unblockable && fighter.sealedSkillIds.includes(skill.id)) return false;
         if ((fighter.skillCooldowns[skill.id] ?? 0) > 0) return false;
         if (skill.oncePerMatch && (fighter.skillUseCounts[skill.id] ?? 0) > 0) return false;
         return true;
@@ -1479,6 +1501,7 @@ export class BattleEngine {
 
       this.log('skill', `${fighter.def.name} 发动技能【${chosen.name}】！`);
 
+      const firstCast = !opponent.seenSkillIds.includes(chosen.id);
       if (!chosen.unblockable && opponent.def.hooks?.onBeforeSkillCast) {
         const allow = opponent.def.hooks.onBeforeSkillCast(this.ctx, fighter, opponent, chosen);
         if (!allow) {
@@ -1498,12 +1521,15 @@ export class BattleEngine {
       fighter.stats.skillsCast += 1;
       fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
       const prevSkillId = this.currentExecutingSkillId;
+      const previousFirst = this.firstCastDefender;
+      this.firstCastDefender = firstCast ? opponent : undefined;
       this.currentExecutingSkillId = chosen.id;
       try {
         opponent.def.hooks?.onOpponentSkillCast?.(this.ctx, opponent, fighter, chosen);
         chosen.execute(this.ctx, fighter, opponent);
       } finally {
         this.currentExecutingSkillId = prevSkillId;
+        this.firstCastDefender = previousFirst;
       }
     }
   }

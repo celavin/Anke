@@ -22,13 +22,13 @@ export const retsuFighter: FighterDefinition = {
       name: '中国武术四千年',
       flavor: '你所经历的事情，中国武术早在两千年前就已经经历过了',
       description:
-        '对手每释放一种不同的技能，自身基础 ATK 永久 +5，最多 +25。\n对手释放自身已见过的技能时，自身本次察觉 +20。\n自身受到某一技能的伤害后，再次受到该技能的伤害时，受到的伤害 -3（最低减至 0）。\n同一次技能释放造成的多段伤害视为同一次技能。',
+        '对手每发动一种不同的主动技能或被动触发技能，自身基础 ATK 永久 +5，最多 +25。\n对手释放自身已见过的技能时，自身本次察觉 +20。\n自身受到某一技能的伤害后，再次受到该技能的伤害时，受到的伤害 -3（最低减至 0）。\n同一次技能释放造成的多段伤害视为同一次技能。',
     },
     {
       name: '白林寺海王',
       flavor: '海王之名可不是随随便便就能获得的',
       description:
-        '自身进行组技挣脱判定时，组技 +20。\n自身成功挣脱组技后，立即对对手进行一次反击。\n自身成功察觉对手技能后，自身所有冷却中技能的冷却时间 -1 回合。',
+        '自身进行组技挣脱判定时，察觉 +20。\n自身成功挣脱组技后，立即对对手进行一次反击。\n自身成功察觉对手技能后，自身所有冷却中技能的冷却时间 -1 回合。',
     },
     {
       name: '武术家的矜持',
@@ -79,6 +79,39 @@ export const retsuFighter: FighterDefinition = {
       execute(c, s) {
         s.flags.feather = true;
         c.addTurnBonusAtk(s, 20, '打羽');
+      },
+    },
+    {
+      name: '连环拳',
+      flavor: '刚才那一拳，你已经见过了吧？',
+      id: 'retsu_chain',
+      category: 'strike',
+      ct: 4,
+      description:
+        '对手进行一次 1d100 察觉判定，≥75 则释放失败。\n对对手连续造成 2 次 3 点打击伤害。\n【中国武术四千年】提供的基础 ATK 加成达到 +15 时，追加 3 点真实伤害。',
+      execute(c, s, o) {
+        if (
+          c.checkSkillPerception(
+            s,
+            o,
+            { id: 'retsu_chain', name: '连环拳', category: 'strike' },
+            75,
+            '>=',
+          )
+        )
+          return;
+        const hits = (s.counters.learned ?? 0) >= 3 ? 3 : 2;
+        for (let i = 0; i < hits && !c.state.finished; i++) {
+          c.dealDamage({
+            attackerId: s.side,
+            defenderId: o.side,
+            source: 'strike_skill',
+            amount: 3,
+            isTrueDamage: i === 2,
+            label: '连环拳',
+            skillId: 'retsu_chain',
+          });
+        }
       },
     },
     {
@@ -201,6 +234,7 @@ export const retsuFighter: FighterDefinition = {
         sum(m.attackerReductionItems);
       const incoming = Math.floor(Math.max(0, raw) * m.multiplier) - sum(m.defenderReductionItems);
       if (incoming < 5) return;
+      c.observeSkill(s, 'retsu_shaori');
       const d = c.rng.d(100);
       c.log('status', '【消力】1d100 = ' + d);
       if (d > 90) {

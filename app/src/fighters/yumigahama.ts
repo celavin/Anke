@@ -135,12 +135,15 @@ export const yumigahamaFighter: FighterDefinition = {
       if (roll <= 3) {
         self.counters.yumiWeaponStyle = 1;
         ctx.addTurnBonusAtk(self, 15, '上条流枪术');
+        ctx.observeSkill(self, 'yumi_style_spear');
         ctx.log('skill', `【以人化物：1d10=${roll}】切换【上条流枪术】！ATK+15、察觉+15、伤+2！`);
       } else if (roll <= 6) {
         self.counters.yumiWeaponStyle = 2;
+        ctx.observeSkill(self, 'yumi_style_dual');
         ctx.log('skill', `【以人化物：1d10=${roll}】切换【黑鬼二刀流】！命中追击，未中减伤！`);
       } else if (roll <= 9) {
         self.counters.yumiWeaponStyle = 3;
+        ctx.observeSkill(self, 'yumi_style_fist');
         ctx.log('skill', `【以人化物：1d10=${roll}】切换【破魔流拳法】！直击对手 2 点真实伤害！`);
         ctx.dealDamage({
           attackerId: self.side,
@@ -153,6 +156,7 @@ export const yumigahamaFighter: FighterDefinition = {
       } else {
         self.counters.yumiWeaponStyle = 4;
         ctx.addNextTurnAtkMod(self, -10, '裂森流居合收刀');
+        ctx.observeSkill(self, 'yumi_style_iaido');
         ctx.log('skill', `【以人化物：1d10=${roll}】拔刀【裂森流居合】！本回合首击 ×2，下回合 ATK-10！`);
       }
     },

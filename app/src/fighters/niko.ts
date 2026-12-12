@@ -254,6 +254,7 @@ export const nikoFighter: FighterDefinition = {
       if (!self.flags.nikoIndestructibleUsedThisTurn) {
         self.flags.nikoIndestructibleUsedThisTurn = true;
         self.armor += 1;
+        ctx.observeSkill(self, 'niko_indestructible');
         ctx.log('status', `【金刚型·不坏】绷紧肌肉，抵御前获得 +1 护甲（当前 ${self.armor}）`);
       }
 

@@ -144,7 +144,8 @@ export const kurokiFighter: FighterDefinition = {
         ctx.log('skill', `【先之先】看穿动向，${self.def.name} 复制获得 +${opponent.turnBonusAtk} 额外 ATK！`);
       }
     },
-    onPredictClash: (ctx, _self, _opp, rollA, rollB) => {
+    onPredictClash: (ctx, self, _opp, rollA, rollB) => {
+      ctx.observeSkill(self, 'kuroki_pre_initiative');
       const pred = ctx.rng.d(100);
       const diff = Math.min(Math.abs(pred - rollA), Math.abs(pred - rollB));
       if (diff <= 12) {
@@ -159,6 +160,7 @@ export const kurokiFighter: FighterDefinition = {
     },
     onBeforeSkillCast: (ctx, caster, self, skill) => {
       if (self.stunned || self.cannotActThisTurn) return true;
+      ctx.observeSkill(self, 'kuroki_parry');
       const alreadySeen = self.seenSkillIds.includes(skill.id);
       if (!alreadySeen) {
         self.seenSkillIds.push(skill.id);
@@ -261,6 +263,7 @@ export const kurokiFighter: FighterDefinition = {
     },
     onDodge: (ctx, self, attacker, role) => {
       if (role === 'defender' && !ctx.state.finished) {
+        ctx.observeSkill(self, 'kuroki_absolute_domain');
         ctx.log('skill', `【绝对领域】闪避反击！${self.def.name} 对 ${attacker.def.name} 发动无法回避的一击！`);
         ctx.resolveStrikeAttack(self, attacker, { isCounter: true, unavoidable: true });
       }
@@ -277,6 +280,7 @@ export const kurokiFighter: FighterDefinition = {
         if (modCtx.request.tier === 'xlarge') {
           self.armor += 3;
           ctx.addNextTurnAtkMod(opponent, -5, '三战');
+          ctx.observeSkill(self, 'kuroki_sanchin');
           ctx.log('skill', `【三战】触发！${self.def.name} 获得 3 点护甲，${opponent.def.name} 下回合 ATK -5！`);
         }
       }
@@ -291,6 +295,7 @@ export const kurokiFighter: FighterDefinition = {
         (request.source === 'strike_skill' || request.source === 'throw_skill')
       ) {
         self.armor += 1;
+        ctx.observeSkill(self, 'kuroki_maintain');
         ctx.log('skill', `【维持】触发！${self.def.name} 获得 1 点护甲（当前 ${self.armor}）`);
       }
     },

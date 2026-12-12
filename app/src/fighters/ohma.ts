@@ -285,6 +285,7 @@ export const ohmaFighter: FighterDefinition = {
           ctx.addTurnBonusAtk(self, gain, '二虎流·金刚');
         }
         self.flags.kongoDamageReduction = true;
+        ctx.observeSkill(self, 'ohma_niko_kongo');
         ctx.log('skill', `【二虎流·金刚】响应对手增益，获得 +${gain} ATK 且本回合受伤 -1！`);
       }
     },
@@ -383,6 +384,7 @@ export const ohmaFighter: FighterDefinition = {
       if (!self.flags.ohmaIndestructibleUsedThisTurn) {
         self.flags.ohmaIndestructibleUsedThisTurn = true;
         self.armor += 1;
+        ctx.observeSkill(self, 'ohma_indestructible');
         ctx.log('status', `【金刚型·不坏】绷紧肌肉，抵御前获得 +1 护甲（当前 ${self.armor}）`);
       }
 
@@ -391,6 +393,7 @@ export const ohmaFighter: FighterDefinition = {
       }
       if (modCtx.request.source === 'strike_skill' || modCtx.request.source === 'throw_skill') {
         const d3 = ctx.rng.d(3);
+        ctx.observeSkill(self, 'ohma_niko_soryu');
         modCtx.addReduction(1 + d3, `二虎流·操流(1+1d3:${d3})`);
       }
 

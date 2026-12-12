@@ -236,6 +236,7 @@ export const kogaFighter: FighterDefinition = {
       return undefined;
     },
     onGrappleEscaped: (ctx, self, controller) => {
+      ctx.observeSkill(self, 'koga_kureishi_escape');
       if (ctx.state.finished) return;
       addFlawStack(ctx, self, controller, '暮石流防寝·脱身');
     },

@@ -2,6 +2,8 @@ import type { FighterDefinition, CombatContext, FighterState } from '../engine/t
 
 function illusion(c: CombatContext, o: FighterState) {
   if (c.state.finished) return;
+  const caster = c.getOpponent(o.side);
+  c.observeSkill(caster, 'musashi_illusion');
   const check = c.rollPerceptionFor(o, 'anti_skill');
   if (check.total >= 80) {
     c.log('skill', '【斩击幻象】察觉 ' + check.total + '，释放失败');
@@ -20,10 +22,15 @@ function illusion(c: CombatContext, o: FighterState) {
       ' 层' +
       (count === 3 ? '，清空层数' : ''),
   );
-  if (count === 3) c.applyStun(o, 'skill');
+  if (count === 3) {
+    caster.flags.illusionReady = true;
+    c.log('status', '【斩击幻象】下一次【二天一流】第二段为真实伤害');
+    c.applyStun(o, 'skill');
+  }
 }
 function serious(c: CombatContext, s: FighterState) {
   if (s.flags.serious || s.hp > 10 || s.hp <= 0) return;
+  c.observeSkill(s, 'musashi_serious');
   s.flags.serious = true;
   s.flags.cannotDodge = true;
   s.baseAtk += 20;
@@ -59,7 +66,7 @@ export const musashiFighter: FighterDefinition = {
       name: '天下无双',
       flavor: '天下第一……这个称呼倒也不错',
       description:
-        '开场时，对对手发动【斩击幻象】。\n自身拼点胜利时，若双方拼点差值 ≥30，则对对手发动【斩击幻象】。\n自身成功察觉对手技能后，对对手发动【斩击幻象】。',
+        '开场时，对对手发动【斩击幻象】。\n自身拼点胜利时，若双方拼点差值 ≥30，则对对手发动【斩击幻象】，本回合下一次普通打击伤害 +2 且变为真实伤害。\n自身成功察觉对手技能后，对对手发动【斩击幻象】。',
     },
     {
       name: '兵法家',
@@ -95,7 +102,7 @@ export const musashiFighter: FighterDefinition = {
       category: 'strike',
       ct: 5,
       description:
-        '发动时自身本回合额外 ATK +30。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n对对手连续造成 2 次 4+1d3 点打击伤害。\n若对手拥有【斩击幻象】，则第二次伤害变为真实伤害。',
+        '发动时自身本回合额外 ATK +30。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。\n对对手连续造成 2 次 4+1d3 点打击伤害。\n若对手拥有【斩击幻象】，或自上次成功释放本技能后对手曾达到 3 层【斩击幻象】，则第二次伤害变为真实伤害。',
       execute(c, s, o) {
         c.addTurnBonusAtk(s, 30, '二天一流');
         if (
@@ -108,6 +115,8 @@ export const musashiFighter: FighterDefinition = {
           )
         )
           return;
+        const empowered = s.flags.illusionReady || !!o.counters.musashiIllusion;
+        s.flags.illusionReady = false;
         for (let i = 0; i < 2 && !c.state.finished; i++)
           c.dealDamage({
             attackerId: s.side,
@@ -116,7 +125,7 @@ export const musashiFighter: FighterDefinition = {
             label: '二天一流',
             skillId: 'musashi_niten',
             amount: 4 + c.rng.d(3),
-            isTrueDamage: i === 1 && !!o.counters.musashiIllusion,
+            isTrueDamage: i === 1 && empowered,
           });
       },
     },
@@ -129,11 +138,12 @@ export const musashiFighter: FighterDefinition = {
       oncePerMatch: true,
       unblockable: true,
       description:
-        '一场比赛只能使用一次。\n无法被回避/封锁/破解。\n解除自身所有临时 ATK 与察觉负面效果。\n自身本回合拼点自动胜利。\n对手本回合无法回避。\n自身本回合造成的所有伤害变为真实伤害。',
+        '一场比赛只能使用一次。\n无法被回避/封锁/破解。\n解除自身所有临时 ATK 与察觉负面效果。\n自身本回合拼点自动胜利。\n对手本回合无法回避。\n自身本回合首次普通打击伤害 +4，所有伤害变为真实伤害。',
       phase: 'status',
       execute(_c, s) {
         clearPenalties(s);
         s.flags.autoWinClashThisTurn = true;
+        s.flags.voidStrike = true;
         s.flags.unavoidableThisTurn = true;
       },
     },
@@ -176,6 +186,8 @@ export const musashiFighter: FighterDefinition = {
     },
     onTurnEnd(_c, s) {
       s.flags.read = false;
+      s.flags.voidStrike = false;
+      s.flags.decisiveStrike = false;
       if (s.flags.unavoidableThisTurn) {
         s.flags.autoWinClashThisTurn = false;
         s.flags.unavoidableThisTurn = false;
@@ -192,7 +204,10 @@ export const musashiFighter: FighterDefinition = {
     },
     onClashResolved(c, s, o, info) {
       if (info.won) {
-        if (info.overflow >= 30) illusion(c, o);
+        if (info.overflow >= 30) {
+          s.flags.decisiveStrike = true;
+          illusion(c, o);
+        }
       } else if (!s.flags.firstLoss) {
         s.flags.firstLoss = true;
         c.addNextTurnAtkMod(s, Math.min(50, Math.max(0, info.oppTotal - info.selfTotal)), '兵法家');
@@ -205,14 +220,29 @@ export const musashiFighter: FighterDefinition = {
         c.log('status', o.def.name + ' 拼点胜利，解除 1 层【斩击幻象】');
       }
     },
-    onBeforeDamageApply(_c, s, _o, m, role) {
-      if (role === 'attacker' && s.flags.unavoidableThisTurn) m.request.isTrueDamage = true;
+    onBeforeDamageApply(c, s, _o, m, role) {
+      if (role !== 'attacker') return;
+      if (s.flags.unavoidableThisTurn) m.request.isTrueDamage = true;
+      if (m.request.source !== 'normal_strike' || !(s.flags.decisiveStrike || s.flags.voidStrike))
+        return;
+      // True damage skips flat modifiers. Increase the base amount before multipliers.
+      const bonus = (s.flags.voidStrike ? 4 : 0) + (s.flags.decisiveStrike ? 2 : 0);
+      c.log(
+        'status',
+        (s.flags.voidStrike ? '【空】' : '【天下无双】') + '普通打击伤害 +' + bonus + '，转为真实伤害',
+      );
+      m.request.amount += bonus;
+      m.request.isTrueDamage = true;
+      s.flags.decisiveStrike = false;
+      s.flags.voidStrike = false;
     },
     onAfterDamageApply(c, s, _o, _n, req, role) {
       if (role !== 'defender') return;
       if (!s.flags.awake && (req.tier === 'large' || req.tier === 'xlarge')) {
         s.flags.awake = true;
-        const penalty = s.turnBonusAtkItems.findIndex((x) => x.source === '战国时代的亡灵' && x.amount === -20);
+        const penalty = s.turnBonusAtkItems.findIndex(
+          (x) => x.source === '战国时代的亡灵' && x.amount === -20,
+        );
         if (penalty >= 0) {
           s.turnBonusAtkItems.splice(penalty, 1);
           s.turnBonusAtk += 20;

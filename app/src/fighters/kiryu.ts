@@ -2,6 +2,7 @@ import type { CombatContext, FighterDefinition, FighterState } from '../engine/t
 
 function activateFallenDemon(ctx: CombatContext, self: FighterState): void {
   if (self.flags.fallenDemonActivatedOnce) return;
+  ctx.observeSkill(self, 'kiryu_fallen_demon');
   self.flags.fallenDemonActivatedOnce = true;
   self.flags.fallenDemonActive = true;
   self.flags.kiryuUpgraded = true;

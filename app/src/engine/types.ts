@@ -595,6 +595,8 @@ export interface StrikeAttackOptions {
 }
 
 export interface CombatContext {
+  /** Report a triggered skill outside the regular skill phase, without spending CT. */
+  observeSkill: (caster: FighterState, id: string, name?: string) => void;
   state: BattleState;
   rng: SeededRng;
   getOpponent: (side: Side) => FighterState;

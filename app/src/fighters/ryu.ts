@@ -2,6 +2,7 @@ import type { CombatContext, FighterDefinition, FighterState } from '../engine/t
 
 function tryTriggerBackwater(ctx: CombatContext, self: FighterState): void {
   if (ctx.state.finished || self.flags.ryuBackwater || self.hp <= 0 || self.hp > 8) return;
+  ctx.observeSkill(self, 'ryu_backwater');
   self.flags.ryuBackwater = true;
   ctx.log(
     'status',
@@ -12,6 +13,7 @@ function tryTriggerBackwater(ctx: CombatContext, self: FighterState): void {
 function triggerDenjinCharge(ctx: CombatContext, self: FighterState, reason?: string): void {
   if (ctx.state.finished) return;
   const alreadyCharged = Boolean(self.flags.denjinCharge);
+  ctx.observeSkill(self, 'ryu_denjin_charge');
   self.flags.denjinCharge = true;
   const prefix = reason ? `${reason}，` : '';
   ctx.log(
@@ -457,6 +459,7 @@ export const ryuFighter: FighterDefinition = {
       const isLethal = !modCtx.request.nonLethal && incoming - effectiveArmor >= self.hp && self.hp > 0;
       if (!isHighDamage && !isLethal) return;
 
+      ctx.observeSkill(self, 'ryu_stance');
       self.flags.ryuStanceUsed = true;
       const d1 = ctx.rng.d(5);
       const d2 = ctx.rng.d(5);

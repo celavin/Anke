@@ -127,6 +127,7 @@ export const sawPaingFighter: FighterDefinition = {
     onBeforeGrappleStart: (ctx, victim, controller) => {
       if (!victim.flags.sawPaingElbowUsed) {
         victim.flags.sawPaingElbowUsed = true;
+        ctx.observeSkill(victim, 'saw_paing_elbow');
         ctx.log('skill', `【抵抗性肘击！】${victim.def.name} 狂吼挥肘挣脱并反击 4 点伤害！`);
         ctx.dealDamage({
           attackerId: victim.side,

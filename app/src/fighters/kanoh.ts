@@ -79,7 +79,7 @@ export const kanohFighter: FighterDefinition = {
       canUse: (ctx) => ctx.state.turn >= 10,
       execute: (ctx, self, opponent) => {
         const sealable = opponent.def.skills.filter(
-          (s) => !s.passiveOnly && !opponent.sealedSkillIds.includes(s.id),
+          (s) => !s.passiveOnly && !s.unblockable && !opponent.sealedSkillIds.includes(s.id),
         );
         if (sealable.length > 0) {
           const picked = sealable[ctx.rng.d(sealable.length) - 1];

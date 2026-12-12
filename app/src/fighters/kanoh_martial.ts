@@ -232,7 +232,7 @@ export const kanohMartialFighter: FighterDefinition = {
       canUse: (ctx) => ctx.state.turn >= 10,
       execute: (ctx, self, opponent) => {
         const sealable = opponent.def.skills.filter(
-          (s) => !s.passiveOnly && !opponent.sealedSkillIds.includes(s.id),
+          (s) => !s.passiveOnly && !s.unblockable && !opponent.sealedSkillIds.includes(s.id),
         );
         if (sealable.length > 0) {
           const picked = sealable[ctx.rng.d(sealable.length) - 1];
@@ -295,6 +295,7 @@ export const kanohMartialFighter: FighterDefinition = {
       }
     },
     onPredictClash: (ctx, self, _opp, rollA, rollB) => {
+      ctx.observeSkill(self, 'kanoh_martial_pre_initiative');
       const range = self.flags.preInitiativeRange15ThisTurn ? 15 : 12;
       const pred = ctx.rng.d(100);
       const diff = Math.min(Math.abs(pred - rollA), Math.abs(pred - rollB));
