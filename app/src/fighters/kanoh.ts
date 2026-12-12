@@ -1,3 +1,4 @@
+import { reduceBaseAtk } from '../engine/baseAtk';
 import type { CombatContext, FighterDefinition, FighterState, GrappleSpec } from '../engine/types';
 
 function createKanohGrapple(): GrappleSpec {
@@ -17,7 +18,7 @@ function createKanohGrapple(): GrappleSpec {
         label: '综合组技（终结）',
       });
       if (!ctx.state.finished) {
-        victim.baseAtk = Math.max(1, victim.baseAtk - 10);
+        reduceBaseAtk(ctx, victim, 10);
         ctx.log('grapple', `【综合组技】终结，${victim.def.name} 基础 ATK -10（当前 ${victim.baseAtk}）！`);
       }
     },
@@ -225,8 +226,9 @@ export const kanohFighter: FighterDefinition = {
         }
       }
     },
-    onAfterDamageApply: (ctx, self, _opp, _dmg, req, role) => {
+    onAfterDamageApply: (ctx, self, _opp, damage, req, role, absorbed) => {
       if (
+        damage + absorbed > 0 &&
         role === 'defender' &&
         (req.source === 'strike_skill' || req.source === 'throw_skill')
       ) {

@@ -1,5 +1,12 @@
 import type { CombatContext, FighterDefinition, FighterState, GrappleSpec } from '../engine/types';
 
+function endAdvanceIfNeeded(ctx: CombatContext, self: FighterState): void {
+  if (!self.flags.advanceActive || self.hp > 5) return;
+  self.flags.advanceActive = false;
+  self.baseAtk = Math.max(1, self.baseAtk - 10);
+  ctx.log('status', `${self.def.name} HP(${self.hp}) ≤ 5，【凭神】失效（ATK -10）！`);
+}
+
 function createWaterSkyGrapple(self: FighterState): GrappleSpec {
   const adv = Boolean(self.flags.advanceActive);
   return {
@@ -249,34 +256,24 @@ export const ohmaFighter: FighterDefinition = {
       self.flags.halfLimbBreakDamage = true;
       self.flags.immuneToLimbBreakKo = true;
     },
+    onHpLost: endAdvanceIfNeeded,
     onTurnStart: (ctx, self) => {
       self.flags.kongoDamageReduction = false;
       self.flags.ironbreakerBonus = false;
       self.flags.ironbreakerUpgraded = false;
       self.flags.ohmaIndestructibleUsedThisTurn = false;
-      self.flags.ohmaDemonsbanePendingSkill = false;
 
+      endAdvanceIfNeeded(ctx, self);
       if (self.flags.advanceActive) {
-        if (self.hp <= 5) {
-          self.flags.advanceActive = false;
-          self.baseAtk = Math.max(1, self.baseAtk - 10);
-          ctx.log('status', `${self.def.name} HP(${self.hp}) ≤ 5，【凭神】失效（ATK -10）！`);
-        } else {
-          ctx.dealDamage({
-            attackerId: self.side,
-            defenderId: self.side,
-            amount: 1,
-            source: 'self',
-            isTrueDamage: true,
-            nonLethal: true,
-            label: '凭神反噬',
-          });
-          if (self.hp <= 5) {
-            self.flags.advanceActive = false;
-            self.baseAtk = Math.max(1, self.baseAtk - 10);
-            ctx.log('status', `${self.def.name} HP(${self.hp}) ≤ 5，【凭神】反噬后失效（ATK -10）！`);
-          }
-        }
+        ctx.dealDamage({
+          attackerId: self.side,
+          defenderId: self.side,
+          amount: 1,
+          source: 'self',
+          isTrueDamage: true,
+          nonLethal: true,
+          label: '凭神反噬',
+        });
       }
     },
     onPostSkillPhase: (ctx, self, opponent) => {
@@ -289,14 +286,6 @@ export const ohmaFighter: FighterDefinition = {
         ctx.observeSkill(self, 'ohma_niko_kongo');
         ctx.log('skill', `【二虎流·金刚】响应对手增益，获得 +${gain} ATK 且本回合受伤 -1！`);
       }
-    },
-    onBeforeSkillCast: (_ctx, caster, defender, skill) => {
-      if (defender.flags.ohmaDemonsbaneUsed) return true;
-      const maxCt = Math.max(0, ...caster.def.skills.filter((s) => !s.passiveOnly).map((s) => s.ct ?? 1));
-      if (skill.category === 'strike' && (skill.ct ?? 1) === maxCt && maxCt > 5) {
-        defender.flags.ohmaDemonsbanePendingSkill = true;
-      }
-      return true;
     },
     onDirectSkillIncoming: (_ctx, defender, _attacker, req) => {
       if (!defender.flags.ohmaFirstStrikeSkillDodged && req.source === 'strike_skill') {
@@ -389,6 +378,7 @@ export const ohmaFighter: FighterDefinition = {
         ctx.log('status', `【金刚型·不坏】绷紧肌肉，抵御前获得 +1 护甲（当前 ${self.armor}）`);
       }
 
+      const attackReduction = modCtx.flatReduction;
       if (self.flags.kongoDamageReduction) {
         modCtx.addReduction(1, '二虎流·金刚');
       }
@@ -400,17 +390,21 @@ export const ohmaFighter: FighterDefinition = {
 
       if (!self.flags.ohmaDemonsbaneUsed && !self.flags._inOhmaDemonsbane) {
         const raw = modCtx.overrideFixedAmount ?? modCtx.request.amount;
-        const estOutgoing = modCtx.request.isTrueDamage
-          ? Math.max(0, Math.floor(raw * modCtx.multiplier))
-          : Math.max(
-              0,
-              Math.floor(Math.max(0, raw + modCtx.flatBonus - modCtx.flatReduction) * modCtx.multiplier),
-            );
+        // Match the engine's order: attack multiplier first, then defensive reductions.
+        const defenseReduction = modCtx.flatReduction - attackReduction;
+        const base = modCtx.request.isTrueDamage ? raw : raw + modCtx.flatBonus - attackReduction;
+        const outgoing = Math.max(0, Math.floor(base * modCtx.multiplier));
+        const estOutgoing = modCtx.request.isTrueDamage ? outgoing : Math.max(0, outgoing - defenseReduction);
         const effArmor = modCtx.request.isTrueDamage || modCtx.request.ignoreArmor ? 0 : self.armor;
         const isLethal = estOutgoing - effArmor >= self.hp;
-        if (self.flags.ohmaDemonsbanePendingSkill || isLethal) {
+        // Match the incoming hit itself. A dodged or failed cast must not arm a later hit.
+        const strikes = modCtx.request.source === 'strike_skill'
+          ? opponent.def.skills.filter(s => !s.passiveOnly && s.category === 'strike')
+          : [];
+        const incomingCt = strikes.find(s => s.id === modCtx.request.skillId)?.ct ?? 1;
+        const counterSkill = incomingCt > 5 && strikes.every(s => (s.ct ?? 1) <= incomingCt);
+        if (counterSkill || isLethal) {
           self.flags.ohmaDemonsbaneUsed = true;
-          self.flags.ohmaDemonsbanePendingSkill = false;
           modCtx.cancelDamage = true;
           const counterDmg = Math.max(1, Math.round(estOutgoing)) + 2;
           ctx.log(

@@ -15,7 +15,7 @@ function castDevilLance(ctx: CombatContext, self: FighterState, opponent: Fighte
     return;
   }
   ctx.log('skill', `${self.def.name} 刺出【魔枪】！（5点真实伤害）`);
-  ctx.dealDamage({
+  const dealt = ctx.dealDamage({
     attackerId: self.side,
     defenderId: opponent.side,
     amount: 5,
@@ -24,6 +24,7 @@ function castDevilLance(ctx: CombatContext, self: FighterState, opponent: Fighte
     label: '魔枪',
   });
   if (
+    dealt > 0 &&
     !ctx.state.finished &&
     !opponent.flags.loseAtNextTurnStart &&
     opponent.hp > 0 &&

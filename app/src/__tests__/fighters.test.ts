@@ -320,9 +320,8 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
       attackerId: 'A',
       defenderId: 'A',
       amount: 8,
-      tier: 'xlarge',
       source: 'self',
-      label: '痛苦击打（自伤特大×2）',
+      label: '无档位自伤',
     });
 
     expect(meguro.baseAtk).toBe(180);

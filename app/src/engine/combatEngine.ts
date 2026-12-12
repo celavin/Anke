@@ -1,3 +1,4 @@
+import { checkAtkDefeat, reduceBaseAtk } from './baseAtk';
 import {
   TIER_BASE_DAMAGE,
   TIER_LABELS,
@@ -922,6 +923,11 @@ export class BattleEngine {
       if (defFlatReduction !== defRedAttr) {
         modCtx.defenderReductionItems.push({ amount: defFlatReduction - defRedAttr, source: '守方其他减伤' });
       }
+    } else if (req.source === 'self' && req.tier && defender.flags.damageBurnsAtk) {
+      // Typed self-damage still needs the post-KO tier conversion, without attacker bonuses.
+      defender.def.hooks?.onBeforeDamageApply?.(
+        this.ctx, defender, this.ctx.getOpponent(defender.side), modCtx, 'defender',
+      );
     }
 
     if (this.state.finished) return 0;
@@ -1045,10 +1051,8 @@ export class BattleEngine {
         attacker.def.hooks?.onAfterDamageApply?.(this.ctx, attacker, defender, finalHpLoss, modCtx.request, 'attacker', absorbed);
         defender.def.hooks?.onAfterDamageApply?.(this.ctx, defender, attacker, finalHpLoss, modCtx.request, 'defender', absorbed);
       }
-      if (defender.baseAtk <= 200) {
-        const opp = this.ctx.getOpponent(defender.side);
-        this.forceWin(opp.side, `${defender.def.name} 基础 ATK 降至 ${defender.baseAtk}（≤ 200）`);
-      } else if (
+      checkAtkDefeat(this.ctx, defender);
+      if (
         modCtx.request.tier &&
         modCtx.request.source !== 'self' &&
         modCtx.request.source !== 'bleed' &&
@@ -1159,6 +1163,7 @@ export class BattleEngine {
           : undefined,
     });
 
+    if (defender.hp < hpBefore) defender.def.hooks?.onHpLost?.(this.ctx, defender);
     if (modCtx.request.source !== 'self') {
       attacker.def.hooks?.onAfterDamageApply?.(
         this.ctx,
@@ -1199,10 +1204,7 @@ export class BattleEngine {
         'damage',
         `【哭泣者】溢出 ${atkBurnOverflow} 点伤害转为削减 ${atkLoss} 点 ATK（ATK: ${atkBefore} → ${defender.baseAtk}）`,
       );
-      if (defender.baseAtk <= 200) {
-        const opp = this.ctx.getOpponent(defender.side);
-        this.forceWin(opp.side, `${defender.def.name} 基础 ATK 降至 ${defender.baseAtk}（≤ 200）`);
-      }
+      checkAtkDefeat(this.ctx, defender);
     }
     if (
       modCtx.request.tier &&
@@ -1981,7 +1983,7 @@ export class BattleEngine {
       const effAtkPen = Math.max(0, rawAtkPen + grappleEffectDelta);
       if (effAtkPen > 0) {
         const beforeAtk = victim.baseAtk;
-        victim.baseAtk = Math.max(1, victim.baseAtk - effAtkPen);
+        reduceBaseAtk(this.ctx, victim, effAtkPen);
         const reduced = beforeAtk - victim.baseAtk;
         grapple.atkLostByVictim += reduced;
         if (reduced > 0) {
@@ -2403,6 +2405,7 @@ export class BattleEngine {
     const turn = this.state.turn;
     this.currentTurnEvents = [];
     this.lastClash = undefined;
+    this.state.lastClashDiff = 0;
     this.grappleTriggeredThisTurn = false;
     this.log('info', `─── T${turn} ───`);
 
@@ -2446,6 +2449,7 @@ export class BattleEngine {
       f.customAttackOverride = undefined;
       f.cannotActThisTurn = f.cannotActNextTurn;
       f.cannotActNextTurn = false;
+      f.flags.autoWinClashThisTurn = false;
       f.flags.noFumbleThisTurn = false;
       f.flags.skillsSealedThisTurn = Boolean(f.flags.skillsSealedNextTurn);
       f.flags.skillsSealedNextTurn = false;

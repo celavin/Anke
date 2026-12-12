@@ -221,6 +221,7 @@ export const meguroFighter: FighterDefinition = {
       if (self.flags.damageBurnsAtk) {
         return self.baseAtk > 200;
       }
+      if (self.baseAtk <= 200) return false;
       self.flags.damageBurnsAtk = true;
       self.hp = 0;
       ctx.log('status', `【哭泣者】发动！${self.def.name} HP 归零后不倒，后续受伤改为削减基础 ATK（≤200 时失败）！`);

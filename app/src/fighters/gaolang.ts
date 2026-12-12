@@ -220,7 +220,7 @@ export const gaolangFighter: FighterDefinition = {
         self.turnForcedDamageTier = 'large';
         ctx.observeSkill(self, 'gaolang_joint_side_kick');
         self.flags.jointSideKickBonus = true;
-        ctx.log('skill', `【关节侧踢】触发！加奥朗落后 ${diff} 点（≤10），额外 ATK +10，本回合造成的所有伤害视为大伤害+2！`);
+        ctx.log('skill', `【关节侧踢】触发！加奥朗落后 ${diff} 点（≤10），额外 ATK +${boost}，本回合造成的所有伤害视为大伤害+2！`);
         return { selfBonus: boost, oppBonus: 0 };
       }
     },
@@ -256,7 +256,7 @@ export const gaolangFighter: FighterDefinition = {
     },
     onBeforeDamageApply: (ctx, self, opponent, modCtx, role) => {
       if (role !== 'attacker') return;
-      if (opponent.def.baseAtk >= self.def.baseAtk) {
+      if (opponent.baseAtk >= self.baseAtk) {
         modCtx.addBonus(1, '泰国的斗神·强敌追伤');
       }
       if (

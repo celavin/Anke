@@ -363,6 +363,8 @@ export interface FighterHooks {
     modCtx: DamageModifyContext,
     role: 'attacker' | 'defender',
   ) => void;
+  /** HP 实际减少后触发，包括自伤与流血。 */
+  onHpLost?: (ctx: CombatContext, self: FighterState) => void;
   onAfterDamageApply?: (
     ctx: CombatContext,
     self: FighterState,

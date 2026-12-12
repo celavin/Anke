@@ -1,3 +1,4 @@
+import { reduceBaseAtk } from '../engine/baseAtk';
 import type { CombatContext, FighterDefinition, FighterState } from '../engine/types';
 
 function castLightBrush(ctx: CombatContext, self: FighterState, opponent: FighterState): void {
@@ -14,7 +15,7 @@ function castLightBrush(ctx: CombatContext, self: FighterState, opponent: Fighte
     skillId: 'shen_light_brush',
   });
   if (!ctx.state.finished) {
-    opponent.baseAtk = Math.max(1, opponent.baseAtk - 3);
+    reduceBaseAtk(ctx, opponent, 3);
     ctx.log(
       'status',
       `【轻拂】${opponent.def.name} 基础 ATK 永久 -3（当前 ${opponent.baseAtk}）`,

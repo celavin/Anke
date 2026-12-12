@@ -1,3 +1,4 @@
+import { reduceBaseAtk } from '../engine/baseAtk';
 import type {
   CombatContext,
   DamageTier,
@@ -23,7 +24,7 @@ function createKanohMartialGrapple(): GrappleSpec {
         label: '综合组技（终结）',
       });
       if (!ctx.state.finished) {
-        victim.baseAtk = Math.max(1, victim.baseAtk - 10);
+        reduceBaseAtk(ctx, victim, 10);
         ctx.log('grapple', `【综合组技】终结，${victim.def.name} 基础 ATK -10（当前 ${victim.baseAtk}）！`);
       }
     },
@@ -347,7 +348,7 @@ export const kanohMartialFighter: FighterDefinition = {
     },
     onCustomSlotTriggered: (ctx, self, opponent, customId) => {
       if (customId === 'kanoh_martial_fortress') {
-        opponent.baseAtk = Math.max(1, opponent.baseAtk - 5);
+        reduceBaseAtk(ctx, opponent, 5);
         if (self.hp > opponent.hp) {
           ctx.log(
             'skill',
@@ -472,7 +473,7 @@ export const kanohMartialFighter: FighterDefinition = {
         advanceNextSkillCooldown(ctx, self);
       } else if (tier === 'medium') {
         opponent.basePerception = Math.max(0, opponent.basePerception - 2);
-        opponent.baseAtk = Math.max(1, opponent.baseAtk - 2);
+        reduceBaseAtk(ctx, opponent, 2);
         ctx.log(
           'status',
           `【武】中伤害压制！${opponent.def.name} 基础察觉 -2（当前 ${opponent.basePerception}），基础 ATK -2（当前 ${opponent.baseAtk}）！`,

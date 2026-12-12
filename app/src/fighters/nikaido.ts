@@ -1,3 +1,4 @@
+import { reduceBaseAtk } from '../engine/baseAtk';
 import type { FighterDefinition } from '../engine/types';
 
 export const nikaidoFighter: FighterDefinition = {
@@ -40,10 +41,10 @@ export const nikaidoFighter: FighterDefinition = {
         self.flags.autoWinClashThisTurn = true;
         const resist = ctx.rng.d(100);
         if (resist > 80) {
-          opponent.baseAtk = Math.max(1, opponent.baseAtk - 10);
+          reduceBaseAtk(ctx, opponent, 10);
           ctx.log('skill', `【奇龙】咒音干扰！${opponent.def.name} 抵抗判定【1d100：${resist} > 80】，基础 ATK -10（当前 ${opponent.baseAtk}）！`);
         } else {
-          opponent.baseAtk = Math.max(1, opponent.baseAtk - 15);
+          reduceBaseAtk(ctx, opponent, 15);
           ctx.log('skill', `【奇龙】咒音直击！${opponent.def.name} 抵抗判定【1d100：${resist} ≤ 80】，基础 ATK -15（当前 ${opponent.baseAtk}）！`);
           ctx.dealDamage({
             attackerId: self.side,

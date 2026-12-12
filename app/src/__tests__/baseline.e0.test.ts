@@ -329,7 +329,7 @@ const GOLDEN_SCENARIOS: GoldenScenario[] = [
       turn: 3,
       winner: 'B',
       eventCount: 31,
-      eventHash: '99b00d3c',
+      eventHash: 'aff9b0af',
       sideA: {
         hp: 0,
         initialHp: 14,
@@ -407,8 +407,8 @@ describe('E0 Deterministic Acceptance Baseline', () => {
     expect(syncRes.profile.wins).toBe(18);
     expect(syncRes.profile.losses).toBe(6);
     expect(syncRes.profile.draws).toBe(0);
-    expect(syncRes.profile.avgTurns).toBe(11.75);
-    expect(syncRes.profile.avgDamageDealtPerTurn).toBe(2.28);
+    expect(syncRes.profile.avgTurns).toBe(11.92);
+    expect(syncRes.profile.avgDamageDealtPerTurn).toBe(2.25);
     expect(
       syncRes.opponentBreakdown.map((o) => ({ id: o.opponentId, w: o.wins, l: o.losses, d: o.draws })),
     ).toEqual([
@@ -439,8 +439,8 @@ describe('E0 Deterministic Acceptance Baseline', () => {
 
     expect(syncRes.totalBattles).toBe(40);
     expect(syncRes.tierList.map((t) => ({ id: t.fighterId, wr: t.avgWinRate }))).toEqual([
-      { id: 'kuroki', wr: 87.5 },
-      { id: 'ohma', wr: 68.8 },
+      { id: 'kuroki', wr: 81.3 },
+      { id: 'ohma', wr: 75 },
       { id: 'kanoh', wr: 62.5 },
       { id: 'wakatsuki', wr: 25 },
       { id: 'cosmo', wr: 6.3 },
@@ -477,11 +477,11 @@ describe('E0 Deterministic Acceptance Baseline', () => {
         m: r.totalMatches,
       })),
     ).toEqual([
-      { id: 'ohma', champ: 10, fin: 10, w: 31, m: 33 },
-      { id: 'gaolang', champ: 1, fin: 4, w: 12, m: 23 },
+      { id: 'ohma', champ: 10, fin: 11, w: 33, m: 35 },
       { id: 'akoya', champ: 1, fin: 3, w: 8, m: 19 },
+      { id: 'wakatsuki', champ: 1, fin: 2, w: 9, m: 20 },
+      { id: 'gaolang', champ: 0, fin: 3, w: 9, m: 21 },
       { id: 'adam', champ: 0, fin: 2, w: 8, m: 20 },
-      { id: 'wakatsuki', champ: 0, fin: 2, w: 8, m: 20 },
       { id: 'kiozan', champ: 0, fin: 1, w: 8, m: 20 },
       { id: 'meguro', champ: 0, fin: 1, w: 6, m: 18 },
       { id: 'murobuchi', champ: 0, fin: 1, w: 3, m: 15 },
@@ -512,7 +512,7 @@ describe('E0 Deterministic Acceptance Baseline', () => {
     const done = simulateTournamentAll(init, FIGHTER_MAP);
     const finalMatch = done.rounds[done.rounds.length - 1][0];
 
-    expect(done.championId).toBe('wakatsuki');
+    expect(done.championId).toBe('ohma');
     expect({
       fighterAId: finalMatch.fighterAId,
       fighterBId: finalMatch.fighterBId,
@@ -529,13 +529,13 @@ describe('E0 Deterministic Acceptance Baseline', () => {
       fighterAId: 'wakatsuki',
       fighterBId: 'ohma',
       seed: 'audit-73-R3-M1',
-      winnerId: 'wakatsuki',
+      winnerId: 'ohma',
       startHpA: 28,
       startHpB: 17,
       startMaxHpA: 28,
       startMaxHpB: 21,
-      finalHpA: 28,
-      finalHpB: 1,
+      finalHpA: -1,
+      finalHpB: 8,
       wasDrawTiebreak: false,
     });
 
@@ -548,18 +548,18 @@ describe('E0 Deterministic Acceptance Baseline', () => {
     expect(replayed.fighters.B.initialHp).toBe(17);
     expect(replayed.fighters.A.hp).toBe(finalMatch.finalHpA);
     expect(replayed.fighters.B.hp).toBe(finalMatch.finalHpB);
-    expect(replayed.winner).toBe('A');
+    expect(replayed.winner).toBe('B');
 
     // JSON export with final full log
     const parsed = JSON.parse(
       exportTournamentReport(done, FIGHTER_MAP, 'json', { includeFinalFullLog: true }),
     );
     expect(parsed.battleDamage).toBe(true);
-    expect(parsed.championId).toBe('wakatsuki');
+    expect(parsed.championId).toBe('ohma');
     expect(parsed.finalBattle.recap.sideA.initialHp).toBe(28);
     expect(parsed.finalBattle.recap.sideB.initialHp).toBe(17);
     expect(parsed.finalBattle.recap.sideA.finalHp).toBe(finalMatch.finalHpA);
     expect(parsed.finalBattle.recap.sideB.finalHp).toBe(finalMatch.finalHpB);
-    expect(parsed.finalBattle.recap.winner).toBe('A');
+    expect(parsed.finalBattle.recap.winner).toBe('B');
   });
 });
