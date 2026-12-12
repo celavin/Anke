@@ -5,6 +5,7 @@ import {
   createDoubleElim8,
   createTournamentBracket,
   drawTournamentStateless,
+  exportTournamentReport,
   getCurrentActiveRoundIndex,
   getMatchInitOptions,
   getReadyDoubleElimMatchIds,
@@ -440,5 +441,64 @@ describe('Tournament engine & bracket simulation', () => {
         de2.matches[id].fighterBId,
       ]),
     );
+  });
+
+  it('keeps exported final battle report consistent with battle-damage tournament state', () => {
+    const first8 = CANONICAL_KAT_32_IDS.slice(0, 8);
+    const seeds = ['audit-73', ...Array.from({ length: 20 }, (_, i) => `audit-${i + 1}`)];
+
+    for (const seed of seeds) {
+      const init = createTournamentBracket(first8, 8, seed, {
+        shuffle: true,
+        battleDamage: true,
+      });
+      const done = simulateTournamentAll(init, FIGHTER_MAP);
+      const finalMatch = done.rounds[done.rounds.length - 1][0];
+      expect(finalMatch.status).toBe('finished');
+      expect(done.championId).toBe(finalMatch.winnerId);
+
+      const exportedJson = exportTournamentReport(done, FIGHTER_MAP, 'json', {
+        includeFinalFullLog: true,
+      });
+      const parsed = JSON.parse(exportedJson);
+      expect(parsed.battleDamage).toBe(true);
+      expect(parsed.championId).toBe(done.championId);
+      expect(parsed.finalBattle).toBeDefined();
+
+      const fA = FIGHTER_MAP[finalMatch.fighterAId!];
+      const fB = FIGHTER_MAP[finalMatch.fighterBId!];
+      const expectedStartHpA = finalMatch.startHpA ?? fA.maxHp;
+      const expectedStartHpB = finalMatch.startHpB ?? fB.maxHp;
+      const expectedMaxHpA = finalMatch.startMaxHpA ?? fA.maxHp;
+      const expectedMaxHpB = finalMatch.startMaxHpB ?? fB.maxHp;
+
+      expect(parsed.finalBattle.recap.sideA.initialHp).toBe(expectedStartHpA);
+      expect(parsed.finalBattle.recap.sideB.initialHp).toBe(expectedStartHpB);
+      expect(parsed.finalBattle.recap.sideA.maxHp).toBe(expectedMaxHpA);
+      expect(parsed.finalBattle.recap.sideB.maxHp).toBe(expectedMaxHpB);
+      expect(parsed.finalBattle.recap.sideA.finalHp).toBe(finalMatch.finalHpA);
+      expect(parsed.finalBattle.recap.sideB.finalHp).toBe(finalMatch.finalHpB);
+
+      if (!finalMatch.wasDrawTiebreak) {
+        const expectedWinnerSide = finalMatch.winnerId === finalMatch.fighterAId ? 'A' : 'B';
+        expect(parsed.finalBattle.recap.winner).toBe(expectedWinnerSide);
+      }
+    }
+  });
+
+  it('records battle-damaged initialHp accurately even when only initialMaxHp is reduced', () => {
+    const fA = FIGHTER_MAP.wakatsuki;
+    const fB = FIGHTER_MAP.ohma;
+    const engine = new BattleEngine(fA, fB, 'init-hp-clamp', {
+      initialMaxHpA: 18,
+      initialHpB: 15,
+      initialMaxHpB: 17,
+    });
+    expect(engine.state.fighters.A.maxHp).toBe(18);
+    expect(engine.state.fighters.A.hp).toBe(18);
+    expect(engine.state.fighters.A.initialHp).toBe(18);
+    expect(engine.state.fighters.B.maxHp).toBe(17);
+    expect(engine.state.fighters.B.hp).toBe(15);
+    expect(engine.state.fighters.B.initialHp).toBe(15);
   });
 });

@@ -1,6 +1,7 @@
 import { summarizeBattle } from './analytics';
 import type { SideRecap } from './analytics';
 import { BattleEngine } from './combatEngine';
+import { getMatchInitOptions } from './tournament';
 import type { TournamentMatch, TournamentState } from './tournament';
 import type { BattleEvent, BattleState, FighterDefinition, FighterStyle } from './types';
 
@@ -352,7 +353,8 @@ export function exportTournamentReport(
     const fA = fighterMap[finalMatch.fighterAId];
     const fB = fighterMap[finalMatch.fighterBId];
     if (fA && fB) {
-      const battleState = new BattleEngine(fA, fB, finalMatch.seed).runFullBattle(60);
+      const initOptions = bracket.battleDamage ? getMatchInitOptions(finalMatch) : undefined;
+      const battleState = new BattleEngine(fA, fB, finalMatch.seed, initOptions).runFullBattle(60);
       finalFullReport = exportBattleReport(battleState, finalMatch.seed, format);
     }
   }
@@ -364,6 +366,7 @@ export function exportTournamentReport(
         kind: 'kengan_anke_tournament',
         size: bracket.size,
         seed: bracket.seed,
+        battleDamage: Boolean(bracket.battleDamage),
         championId: bracket.championId,
         roundNames: bracket.roundNames,
         rounds: bracket.rounds,

@@ -111,6 +111,44 @@ export const FIGHTER_MAP: Record<string, FighterDefinition> = Object.fromEntries
   STARTER_FIGHTERS.map((f) => [f.id, f]),
 );
 
+export const ALL_FIGHTER_IDS: readonly string[] = STARTER_FIGHTERS.map((f) => f.id);
+
+export {
+  FIGHTER_METADATA_LIST,
+  FIGHTER_METADATA_MAP,
+  KAT32_CANONICAL_IDS,
+  MECHANIC_TAG_LIST,
+  MECHANIC_TAG_META,
+  NON_CANON_POOL_EXCLUDED_IDS,
+  WORK_META,
+  getFighterIdsByMechanicTag,
+  getFighterMetadata,
+  getFighterVariants,
+  getManagedCardEntries,
+  getPresetPoolIds,
+  validateFighterMetadata,
+} from './metadata';
+export type {
+  FighterMetadata,
+  FighterPoolPreset,
+  FighterWorkId,
+  ManagedCardEntry,
+  MechanicTagId,
+  MechanicTagMeta,
+  WorkMeta,
+} from './metadata';
+export {
+  FIGHTER_STATUS_PROVIDERS,
+  getFighterStatusItems,
+} from './statusDisplay';
+export type {
+  FighterDisplayStatusItem,
+  FighterStatusKind,
+  FighterStatusPlacement,
+  FighterStatusProvider,
+  FighterStatusTone,
+} from './statusDisplay';
+
 export {
   adamFighter,
   akoyaFighter,

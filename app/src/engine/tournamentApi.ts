@@ -15,24 +15,14 @@ import {
 } from './tournament';
 import type { TournamentMatch, TournamentSize, TournamentState } from './tournament';
 import type { FighterDefinition } from './types';
+import {
+  NON_CANON_POOL_EXCLUDED_IDS,
+  getPresetPoolIds,
+} from '../fighters/metadata';
 
+export { NON_CANON_POOL_EXCLUDED_IDS };
 export type TournamentPreset = 'kat32' | 'kengan';
 export type MatchDetailLevel = 'summary' | 'turns' | 'full';
-
-export const NON_CANON_POOL_EXCLUDED_IDS = new Set([
-  'gojo',
-  'sukuna',
-  'ryu',
-  'mai',
-  'ken',
-  'chunli',
-  'bison',
-  'retsu',
-  'musashi',
-  'kanoh_martial',
-  'kanoh_wu',
-  'raian_kure',
-]);
 
 export interface StatelessBracketParams {
   preset?: TournamentPreset;
@@ -92,12 +82,11 @@ export function resolvePresetPoolIds(
   allFighters: readonly FighterDefinition[],
   options?: { exclude?: string[]; include?: string[] },
 ): string[] {
+  const orderedIds = allFighters.map((f) => f.id);
   const baseIds =
     preset === 'kat32'
       ? [...CANONICAL_KAT_32_IDS]
-      : allFighters
-          .filter((f) => !NON_CANON_POOL_EXCLUDED_IDS.has(f.id))
-          .map((f) => f.id);
+      : getPresetPoolIds('kengan', orderedIds);
 
   const excludeSet = new Set(
     (options?.exclude ?? [])

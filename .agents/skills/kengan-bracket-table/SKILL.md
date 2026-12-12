@@ -10,7 +10,7 @@ description: >-
 在 `app/` 目录下将 `draw` 输出管道传入内置脚本，直接生成分区 Markdown（首行附带种子号，可直接复用推进）：
 
 ```powershell
-node scripts/tourney-cli.mjs draw --preset kat32 --battle-damage | node ../.agents/skills/kengan-bracket-table/scripts/format-bracket.mjs
+node scripts/tourney-cli.mjs draw --preset kat32 | node ../.agents/skills/kengan-bracket-table/scripts/format-bracket.mjs
 ```
 
 可选参数：`--bold "A,B"` 覆盖加粗名单；`--extra-bold "A,B"` 追加加粗；`--no-meta` 省略首行元信息。

@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from 'react';
 import {
   BattleLogList,
   FormulaInline,
-  LIMB_LABELS,
   SKILL_CAT_LABELS,
   STYLE_LABELS,
   copyTextToClipboard,
 } from './components/BattleShared';
 import { AnalyticsView } from './components/AnalyticsView';
 import { FighterCodexView } from './components/FighterCodexView';
+import { FighterStatusSection } from './components/FighterStatusSection';
 import { MatchRecapPanel } from './components/MatchRecapPanel';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -17,11 +17,11 @@ import type { ActiveTournamentMatch } from './components/TournamentView';
 import { MOBILE_ARENA_QUERY } from './styles/breakpoints';
 import {
   BattleEngine,
-  batchSimulate,
   buildEffectiveDamageTable,
   exportBattleReport,
 } from './engine';
 import type { BatchSimulationResult, BattleInitOptions } from './engine';
+import { SimulationScheduler } from './engine/simScheduler';
 import type { FighterState } from './engine/types';
 import { FIGHTER_MAP, STARTER_FIGHTERS } from './fighters';
 
@@ -30,66 +30,6 @@ type AppMode = 'arena' | 'codex' | 'kat32' | 'custom' | 'analytics';
 const SKILL_NAME_MAP: Record<string, string> = Object.fromEntries(
   STARTER_FIGHTERS.flatMap((f) => f.skills.map((s) => [s.id, s.name])),
 );
-
-const YUMI_WEAPON_LABELS: Record<number, string> = {
-  1: '上条流枪术',
-  2: '黑鬼二刀流',
-  3: '破魔流拳法',
-  4: '裂森流居合',
-};
-
-function getSafeguardItems(fighter: FighterState): Array<{ label: string; available: boolean }> {
-  const id = fighter.def.id;
-  const items: Array<{ label: string; available: boolean }> = [];
-  if (id === 'kuroki') {
-    items.push({ label: '首次锁1血', available: !fighter.flags.kurokiSurvived });
-  } else if (id === 'cosmo') {
-    items.push({ label: '濒死复活3HP', available: !fighter.flags.cosmoRevived });
-  } else if (id === 'ohma') {
-    items.push({ label: '极·傀儡续命', available: !fighter.flags.ohmaPuppetUsed });
-    items.push({ label: '极·缩地免首击', available: !fighter.flags.ohmaFirstStrikeSkillDodged });
-    items.push({ label: '奥义·鬼鏖', available: !fighter.flags.ohmaDemonsbaneUsed });
-    items.push({ label: '阿修罗重判大成', available: !fighter.flags.ashuraCritRerolled });
-  } else if (id === 'gaolang') {
-    items.push({ label: '斗神最后反击', available: !fighter.flags.gaolangFinalBlow });
-  } else if (id === 'rihito') {
-    items.push({ label: '濒死剃刀反杀', available: !fighter.flags.rihitoFinalRazor });
-  } else if (id === 'kanoh') {
-    items.push({ label: '首次免眩晕', available: Boolean(fighter.flags.autoCleanseFirstStun) });
-    items.push({ label: '致命前+3甲', available: !fighter.flags.kanohPreLethalArmorUsed });
-  } else if (id === 'kanoh_martial') {
-    items.push({ label: '首次免眩晕', available: Boolean(fighter.flags.autoCleanseFirstStun) });
-    items.push({ label: '首致命+4甲', available: !fighter.flags.kanohPreLethalArmorUsed });
-    items.push({ label: '龙弹被动反制', available: !fighter.flags.kanohMartialDragonShotPassiveUsed });
-    items.push({ label: '龙弹首次不可察觉', available: !fighter.flags.kanohMartialDragonShotUsedOnce });
-  } else if (id === 'kanoh_wu') {
-    items.push({ label: '首次免眩晕', available: Boolean(fighter.flags.autoCleanseFirstStun) });
-    items.push({ label: '首致命+4甲', available: !fighter.flags.kanohPreLethalArmorUsed });
-    items.push({ label: '龙弹被动反制', available: !fighter.flags.kanohWuDragonShotPassiveUsed });
-    items.push({ label: '龙弹首次不可察觉', available: !fighter.flags.kanohWuDragonShotUsedOnce });
-  } else if (id === 'kiryu') {
-    items.push({ label: '美兽首次免死', available: !fighter.flags.kiryuLethalSavedOnce });
-  } else if (id === 'haruo') {
-    items.push({ label: '因陀罗格挡致命', available: !fighter.flags.indraBlockUsed });
-  } else if (id === 'niko') {
-    items.push({ label: '极·傀儡续命', available: !fighter.flags.nikoPuppetUsed });
-    items.push({ label: '极·缩地免首击', available: !fighter.flags.nikoFirstStrikeSkillDodged });
-    items.push({ label: '奥义·鬼鏖', available: !fighter.flags.nikoDemonsbaneUsed });
-  } else if (id === 'nezu') {
-    items.push({ label: '首次破组技', available: !fighter.flags.nezuBrokeFirstGrapple });
-  } else if (id === 'saw_paing') {
-    items.push({ label: '抵抗性肘击', available: !fighter.flags.sawPaingElbowUsed });
-  } else if (id === 'ryuki') {
-    items.push({ label: '杀意首次免死', available: !fighter.flags.ryukiLethalSaved });
-  } else if (id === 'jurota') {
-    items.push({ label: '执念首次锁1血', available: !fighter.flags.jurotaLethalSaved });
-  } else if (id === 'rolon') {
-    items.push({ label: '马尼拉首次锁1血', available: !fighter.flags.rolonLethalSaved });
-  } else if (id === 'ryu') {
-    items.push({ label: '架势（限一次）', available: !fighter.flags.ryuStanceUsed });
-  }
-  return items;
-}
 
 function FighterPanel({
   engine,
@@ -119,9 +59,8 @@ function FighterPanel({
   const hpPct = Math.max(0, Math.min(100, (fighter.hp / fighter.maxHp) * 100));
   const atkDelta = fighter.baseAtk - fighter.def.baseAtk;
   const percDelta = fighter.basePerception - fighter.def.basePerception;
-  const bleedPerTick = Math.max(1, fighter.counters.bleedDamagePerTick ?? 1);
+  const dieCount = fighter.def.combatDieCount ?? 1;
   const dieSides = fighter.def.combatDieSides ?? 100;
-  const safeguards = getSafeguardItems(fighter);
   const previewTable = buildEffectiveDamageTable(ctx, opponent, fighter).finalSlots;
 
   const turnAtkSource =
@@ -140,17 +79,6 @@ function FighterPanel({
     fighter.turnDamageMultiplierItems.length > 0
       ? fighter.turnDamageMultiplierItems.map((x) => `${x.source} (×${x.amount})`).join('、')
       : undefined;
-
-  const hasTrackers =
-    safeguards.length > 0 ||
-    fighter.def.id === 'kaneda' ||
-    fighter.def.id === 'inaba' ||
-    fighter.def.id === 'gojo' ||
-    fighter.def.id === 'sukuna' ||
-    (fighter.counters.storedDamage ?? 0) > 0 ||
-    (fighter.counters.rihitoBleedInflicted ?? 0) > 0 ||
-    fighter.seenSkillIds.length > 0 ||
-    fighter.scheduledEffects.length > 0;
 
   return (
     <section className={`fighter-card ${isWinner ? 'fighter-winner' : ''} ${detailsExpanded ? '' : 'is-folded'}`}>
@@ -282,7 +210,7 @@ function FighterPanel({
       </div>
 
       <div className="meta-strip">
-        <span className="meta-chip">拼点 1d{dieSides}</span>
+        <span className="meta-chip">拼点 {dieCount}d{dieSides}</span>
         {fighter.turnDamageMultiplier !== 1 && (
           <span
             className={`meta-chip mult ${multSource ? 'has-tip' : ''}`}
@@ -302,211 +230,13 @@ function FighterPanel({
         )}
       </div>
 
-      <div className="status-row">
-        {fighter.flags.akoyaKillingMode && <span className="status-pill form">杀戮模式</span>}
-        {fighter.flags.removalActive && <span className="status-pill form">百分百解放</span>}
-        {fighter.flags.advanceActive && <span className="status-pill form">预借</span>}
-        {fighter.flags.muayThaiAnnounced && <span className="status-pill form">新式泰拳</span>}
-        {fighter.flags.damageBurnsAtk && <span className="status-pill form">哭泣者·ATK承伤</span>}
-        {fighter.def.id === 'hatsumi' && !fighter.flags.hatsumiDamaged && (
-          <span className="status-pill form">浮云·无伤</span>
-        )}
-        {fighter.def.id === 'gojo' &&
-          (fighter.counters.burnoutTurns ?? 0) <= 0 &&
-          !opponent.flags.domainAmplificationThisTurn &&
-          (opponent.counters.domainTurns ?? 0) <= 0 && (
-            <span className="status-pill form">无下限·不可侵</span>
-          )}
-        {fighter.flags.shaoriReady && <span className="status-pill form">消力</span>}
-        {fighter.flags.serious && <span className="status-pill form">认真</span>}
-        {!!fighter.counters.musashiIllusion && (
-          <span className="status-pill form">斩击幻象 ×{fighter.counters.musashiIllusion}</span>
-        )}
-        {(fighter.counters.domainTurns ?? 0) > 0 && (
-          <span className="status-pill form">
-            领域：{fighter.def.id === 'gojo' ? '无量空处' : '伏魔御厨子'} ({fighter.counters.domainTurns}T)
-          </span>
-        )}
-        {(fighter.counters.burnoutTurns ?? 0) > 0 && (
-          <span className="status-pill warn">术式熔断 ({fighter.counters.burnoutTurns}T)</span>
-        )}
-        {fighter.flags.feiDivineDemon && (
-          <span className="status-pill form">
-            神魔{fighter.flags.feiSelfDamageStopped ? '·最大出力倒计时' : ''}
-          </span>
-        )}
-        {fighter.flags.fallenDemonActive && (
-          <span className="status-pill form">
-            降魔 ({fighter.counters.fallenDemonTurns ?? 0}T)
-          </span>
-        )}
-        {fighter.flags.boneBladesActive && <span className="status-pill form">骨剑</span>}
-        {fighter.flags.kanedaCrossStance && <span className="status-pill form">阴阳交叉构</span>}
-        {fighter.flags.indraAwakened && <span className="status-pill form">因陀罗觉醒</span>}
-        {fighter.flags.inabaEdgingActive && <span className="status-pill form">躪步·无伤</span>}
-        {fighter.flags.denjinCharge && <span className="status-pill form">电刃炼气</span>}
-        {(fighter.flags.nikaidoCounterReady || fighter.flags.sawadaCounterReady) && (
-          <span className="status-pill form">反击蓄势</span>
-        )}
-        {fighter.def.id === 'yumigahama' && (fighter.counters.yumiWeaponStyle ?? 0) > 0 && (
-          <span className="status-pill form">
-            以人化物：{YUMI_WEAPON_LABELS[fighter.counters.yumiWeaponStyle]}
-          </span>
-        )}
-        {fighter.stunned && <span className="status-pill danger">眩晕</span>}
-        {fighter.bleedTurns > 0 && (
-          <span className="status-pill danger">
-            流血 ({bleedPerTick}伤/T ·{' '}
-            {Number.isFinite(fighter.bleedTurns) ? `${fighter.bleedTurns}T` : '永久'})
-          </span>
-        )}
-        {fighter.severeInjuryCount > 0 && (
-          <span className="status-pill warn">重伤×{fighter.severeInjuryCount}</span>
-        )}
-        {fighter.cannotActNextTurn && <span className="status-pill warn">下回合僵直</span>}
-        {fighter.flags.skillsSealedNextTurn && <span className="status-pill danger">下回合封技</span>}
-        {fighter.allSkillsSealedUntilPerception !== undefined && (
-          <span className="status-pill danger">
-            技能封锁 (察觉&gt;{fighter.allSkillsSealedUntilPerception})
-          </span>
-        )}
-        {isInGrappleControl && <span className="status-pill grapple">组技压制中</span>}
-        {isGrappleVictim && <span className="status-pill grapple-victim">被组技控制</span>}
-        {fighter.brokenLimbs.map((part) => (
-          <span key={part} className="status-pill warn">
-            {LIMB_LABELS[part] ?? part}
-          </span>
-        ))}
-      </div>
-
-      {hasTrackers && (
-        <div className="tracker-box">
-          {safeguards.length > 0 && (
-            <div className="tracker-row">
-              {safeguards.map((item) => (
-                <span
-                  key={item.label}
-                  className={`tracker-chip ${item.available ? 'avail' : 'spent'}`}
-                >
-                  {item.label}：{item.available ? '可用' : '已触发'}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {fighter.def.id === 'kaneda' && (
-            <div className="tracker-row">
-              <span
-                className={`tracker-chip ${(fighter.counters.kanedaForesightCount ?? 0) >= 4 ? 'avail' : 'spent'}`}
-              >
-                极限预读：{fighter.counters.kanedaForesightCount ?? 0}/4
-                {(fighter.counters.kanedaForesightCount ?? 0) >= 4 ? '（阴阳交叉构就绪）' : ''}
-              </span>
-            </div>
-          )}
-
-          {fighter.def.id === 'inaba' && (
-            <div className="tracker-row">
-              <span
-                className={`tracker-chip ${(fighter.counters.inabaHairEscapes ?? 0) < 3 ? 'avail' : 'spent'}`}
-              >
-                发锁挣脱：{fighter.counters.inabaHairEscapes ?? 0}/3
-                {(fighter.counters.inabaHairEscapes ?? 0) >= 3 ? '（已失效）' : ''}
-              </span>
-            </div>
-          )}
-
-          {(fighter.def.id === 'gojo' || fighter.def.id === 'sukuna') && (
-            <div className="tracker-row">
-              <span className={`tracker-chip ${(fighter.counters.domainUses ?? 0) < 1 ? 'avail' : 'spent'}`}>
-                领域展开：{fighter.counters.domainUses ?? 0}/1
-              </span>
-              {fighter.def.id === 'gojo' && (
-                <>
-                  <span
-                    className={`tracker-chip ${
-                      (fighter.counters.burnoutTurns ?? 0) <= 0 &&
-                      (opponent.counters.domainTurns ?? 0) <= 0 &&
-                      !fighter.flags.infinityUsedThisTurn
-                        ? 'avail'
-                        : 'spent'
-                    }`}
-                  >
-                    不可侵：
-                    {(fighter.counters.burnoutTurns ?? 0) > 0 || (opponent.counters.domainTurns ?? 0) > 0
-                      ? '失效'
-                      : fighter.flags.infinityUsedThisTurn
-                        ? '本回合已用'
-                        : '就绪'}
-                  </span>
-                  <span
-                    className={`tracker-chip ${
-                      fighter.flags.gojoCastBlue && fighter.flags.gojoCastRed ? 'avail' : 'spent'
-                    }`}
-                  >
-                    六眼·茈：{fighter.flags.gojoCastBlue ? '苍✓' : '苍×'}/{fighter.flags.gojoCastRed ? '赫✓' : '赫×'}
-                  </span>
-                </>
-              )}
-              {fighter.def.id === 'sukuna' && (
-                <span
-                  className={`tracker-chip ${
-                    fighter.flags.sukunaFugaUnlocked && (fighter.counters.domainTurns ?? 0) > 0
-                      ? 'avail'
-                      : 'spent'
-                  }`}
-                >
-                  灶·「开」：
-                  {fighter.flags.sukunaFugaUnlocked && (fighter.counters.domainTurns ?? 0) > 0
-                    ? '窗口就绪'
-                    : '未就绪'}
-                </span>
-              )}
-            </div>
-          )}
-
-          {fighter.def.id === 'shen' && (
-            <div className="tracker-row">
-              <span className={`tracker-chip ${(fighter.counters.shenLimitBreaks ?? 0) > 0 ? 'avail' : 'spent'}`}>
-                手下留情·限制解除：{fighter.counters.shenLimitBreaks ?? 0}/3
-              </span>
-              {fighter.flags.shenRetryReady && (
-                <span className="tracker-chip avail">再来一次就绪</span>
-              )}
-            </div>
-          )}
-
-          {(fighter.counters.storedDamage ?? 0) > 0 && (
-            <div className="tracker-row">
-              <span className="tracker-chip avail">
-                奥林匹克蓄伤：+{fighter.counters.storedDamage}
-              </span>
-            </div>
-          )}
-
-          {(fighter.counters.rihitoBleedInflicted ?? 0) > 0 && (
-            <div className="tracker-row">
-              <span className="tracker-chip avail">
-                剃刀累计流血：{Math.min(3, fighter.counters.rihitoBleedInflicted)}/3
-              </span>
-            </div>
-          )}
-
-          {fighter.seenSkillIds.length > 0 && (
-            <div className="tracker-note">
-              已识破技能{fighter.flags.senseFirstSeenBonus ? ' (+20察觉)' : ''}：
-              {fighter.seenSkillIds.map((id) => SKILL_NAME_MAP[id] ?? id).join('、')}
-            </div>
-          )}
-
-          {fighter.scheduledEffects.length > 0 && (
-            <div className="tracker-note">
-              待触发：
-              {fighter.scheduledEffects.map((e) => `T${e.triggerTurn} ${e.label}`).join('；')}
-            </div>
-          )}
-        </div>
-      )}
+      <FighterStatusSection
+        fighter={fighter}
+        opponent={opponent}
+        isInGrappleControl={isInGrappleControl}
+        isGrappleVictim={isGrappleVictim}
+        skillNameMap={SKILL_NAME_MAP}
+      />
 
       {detailsExpanded && (
         <>
@@ -614,6 +344,9 @@ export default function App() {
   );
   const [, setTick] = useState(0);
   const [batchResult, setBatchResult] = useState<BatchSimulationResult | null>(null);
+  const [batchRunning, setBatchRunning] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({ done: 0, total: 0 });
+  const batchSchedulerRef = useRef<SimulationScheduler | null>(null);
   const [expandAllTables, setExpandAllTables] = useState(false);
   const [centerTab, setCenterTab] = useState<'log' | 'recap'>('log');
   const [quickCopied, setQuickCopied] = useState(false);
@@ -755,10 +488,47 @@ export default function App() {
     resetBattle(fighterAId, fighterBId, newSeed);
   };
 
+  useEffect(() => {
+    return () => {
+      batchSchedulerRef.current?.dispose();
+      batchSchedulerRef.current = null;
+    };
+  }, []);
+
+  const stopBatch = () => {
+    batchSchedulerRef.current?.cancel();
+    setBatchRunning(false);
+  };
+
   const handleBatch = () => {
+    if (batchRunning) {
+      stopBatch();
+      return;
+    }
     const autoSeed = Math.floor(Math.random() * 900_000) + 100_000;
-    const res = batchSimulate(fA, fB, 500, autoSeed);
-    setBatchResult(res);
+    if (!batchSchedulerRef.current) {
+      batchSchedulerRef.current = new SimulationScheduler();
+    }
+    setBatchRunning(true);
+    setBatchProgress({ done: 0, total: 500 });
+    batchSchedulerRef.current.start(
+      {
+        mode: 'free_batch',
+        fighterAId: fA.id,
+        fighterBId: fB.id,
+        count: 500,
+        baseSeed: autoSeed,
+      },
+      {
+        onProgress: (p) => setBatchProgress({ done: p.done, total: p.total }),
+        onComplete: (res) => {
+          setBatchResult(res);
+          setBatchRunning(false);
+        },
+        onCancelled: () => setBatchRunning(false),
+        onError: () => setBatchRunning(false),
+      },
+    );
   };
 
   const state = engine.state;
@@ -913,7 +683,7 @@ export default function App() {
                   setMobileArenaTab('battle');
                 }}
               >
-                500场
+                {batchRunning ? `停止 ${batchProgress.done}/${batchProgress.total}` : '500场'}
               </button>
             </div>
           </div>
@@ -1087,7 +857,7 @@ export default function App() {
               </button>
               <span className="turn-actions-divider" aria-hidden="true" />
               <button type="button" className="btn-secondary btn-xs" onClick={handleBatch}>
-                批量 500 场
+                {batchRunning ? `模拟中 ${batchProgress.done}/${batchProgress.total}（点此停止）` : '批量 500 场'}
               </button>
             </div>
           </div>

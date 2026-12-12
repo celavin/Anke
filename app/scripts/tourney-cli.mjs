@@ -125,7 +125,7 @@ try {
   const wantRandomSeed = opts.seed === 'random' || (cmd === 'draw' && !opts.seed);
   const seed = wantRandomSeed ? randomBytes(4).toString('hex') : String(opts.seed || 'tourney2026');
   const shuffle = opts['no-shuffle'] ? false : true;
-  const battleDamage = Boolean(opts['battle-damage']);
+  const battleDamage = opts['no-battle-damage'] ? false : true;
   const exclude = opts.exclude
     ? String(opts.exclude).split(/[,，]/).map((s) => s.trim()).filter(Boolean)
     : undefined;

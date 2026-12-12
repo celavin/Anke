@@ -1,6 +1,12 @@
 import { useMemo, useState } from 'react';
 import { formatFighterCardText } from '../engine';
-import { FIGHTER_MAP, STARTER_FIGHTERS } from '../fighters';
+import {
+  FIGHTER_MAP,
+  MECHANIC_TAG_META,
+  STARTER_FIGHTERS,
+  WORK_META,
+  getFighterMetadata,
+} from '../fighters';
 import { SKILL_CAT_LABELS, STYLE_LABELS, copyTextToClipboard } from './BattleShared';
 
 type SortKey = 'default' | 'atk' | 'hp' | 'perception' | 'grapple';
@@ -21,8 +27,16 @@ export function FighterCodexView({
     const q = search.trim().toLowerCase();
     const list = STARTER_FIGHTERS.filter((f) => {
       if (styleFilter !== 'all' && f.style !== styleFilter) return false;
-      if (q && !f.name.toLowerCase().includes(q) && !(f.title ?? '').toLowerCase().includes(q)) {
-        return false;
+      if (q) {
+        const meta = getFighterMetadata(f.id);
+        const workLabel = meta ? WORK_META[meta.work].label : '';
+        const affiliation = meta?.affiliation ?? '';
+        const matchesBasic =
+          f.name.toLowerCase().includes(q) ||
+          (f.title ?? '').toLowerCase().includes(q) ||
+          workLabel.toLowerCase().includes(q) ||
+          affiliation.toLowerCase().includes(q);
+        if (!matchesBasic) return false;
       }
       return true;
     });
@@ -36,6 +50,7 @@ export function FighterCodexView({
   }, [search, styleFilter, sortBy]);
 
   const fighter = FIGHTER_MAP[selectedId] ?? STARTER_FIGHTERS[0];
+  const fighterMeta = getFighterMetadata(fighter.id);
   const activeSkills = fighter.skills.filter((s) => !s.passiveOnly);
   const passiveSkills = fighter.skills.filter((s) => s.passiveOnly);
 
@@ -162,6 +177,26 @@ export function FighterCodexView({
                 <span className="armor-badge">初始护甲 {fighter.startingArmor}</span>
               )}
             </div>
+            {fighterMeta && (
+              <div className="codex-title-line" style={{ marginTop: 6, flexWrap: 'wrap', gap: 6 }}>
+                <span className="codex-meta-pill">{WORK_META[fighterMeta.work].label}</span>
+                <span className="codex-meta-pill">{fighterMeta.affiliation}</span>
+                {fighterMeta.variantOf && (
+                  <span className="codex-meta-pill">
+                    变体来源：{FIGHTER_MAP[fighterMeta.variantOf]?.name ?? fighterMeta.variantOf}
+                  </span>
+                )}
+                {fighterMeta.mechanicTags.map((tagId) => (
+                  <span
+                    key={tagId}
+                    className="codex-meta-pill"
+                    title={MECHANIC_TAG_META[tagId].description}
+                  >
+                    {MECHANIC_TAG_META[tagId].label}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="codex-actions">
