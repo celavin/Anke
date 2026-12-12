@@ -19,12 +19,14 @@
 | `app/src/fighters/` | 各角色定义文件与注册表（`index.ts`） |
 | `app/src/components/` | 前端页面与共享 UI 组件 |
 | `app/src/App.tsx` | 前端主入口与模式切换 |
-| `app/scripts/sync-cards.mjs` | 将代码中的托管角色卡同步导出至 `角色卡/*.txt` |
+| `app/scripts/sync-cards.mjs` | 将代码中的托管角色卡同步导出至 `角色卡/*.txt`（支持 `--fighters` 与 `--check`） |
 | `app/scripts/flavor-cli.mjs` | 提取角色风味文本样本的无状态 CLI |
 | `app/scripts/tourney-cli.mjs` | 驱动淘汰赛抽签、模拟、查进度与导出战报的无状态 CLI |
+| `app/scripts/balance-cli.mjs` | 驱动单角色平衡性实验、双版本对比与异常样本回放校验的无状态 CLI |
 | `.agents/skills/kengan-tournament/SKILL.md` | 淘汰赛 CLI 调用指南 Skill |
 | `.agents/skills/kengan-bracket-table/SKILL.md` | 淘汰赛首轮分区对阵表格式化 Skill |
 | `.agents/skills/kengan-flavor/SKILL.md` | 角色风味文本采样 Skill |
+| `.agents/skills/kengan-balance/SKILL.md` | 单角色平衡性实验与双版本对比 Skill |
 | `app/src/__tests__/` | Vitest 自动化测试（引擎、角色、淘汰赛与统计） |
 | `app/RULES_AMBIGUITIES.md` | 原作模糊规则的考据与引擎裁定记录 |
 | `原文/` | 原帖全量文本与行号索引（`索引.md`） |
@@ -47,8 +49,14 @@
 # 启动本地开发服务器
 npm.cmd run dev
 
-# 将代码中的托管角色卡同步导出至 角色卡/*.txt
+# 将代码中的托管角色卡同步导出至 角色卡/*.txt（支持 --fighters id1,id2 与 --check 只读校验）
 npm.cmd run sync-cards
+npm.cmd run sync-cards -- --check
+
+# 单角色平衡性实验、双版本对比与异常样本回放校验（详见 .agents/skills/kengan-balance/SKILL.md）
+npm.cmd run balance -- --fighter fei --pool kat32 --matches 200 --seed lab01 --summaries --out baseline.json
+npm.cmd run balance -- --compare baseline.json candidate.json
+npm.cmd run balance -- --replay baseline.json --category fastest_win --index 0
 
 # TypeScript 类型检查
 npx.cmd tsc --noEmit
