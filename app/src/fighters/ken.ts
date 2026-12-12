@@ -112,6 +112,7 @@ export const kenFighter: FighterDefinition = {
         if (s.counters.run === 30 && strike(m.request.source)) m.addBonus(2, '疾驱');
       } else if (
         !s.flags.saved &&
+        !o.flags.unavoidableThisTurn &&
         (m.request.tier === 'large' || m.request.tier === 'xlarge') &&
         c.rng.d(2) === 1
       ) {

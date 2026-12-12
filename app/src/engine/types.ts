@@ -186,6 +186,7 @@ export interface ScheduledEffect {
 }
 
 export interface SkillDefinition {
+  usableWhileStunned?: boolean;
   id: string;
   name: string;
   flavor?: string;
@@ -227,6 +228,9 @@ export interface ClashResolvedInfo {
 }
 
 export interface FighterHooks {
+  onOpponentSkillCast?: (ctx: CombatContext, self: FighterState, caster: FighterState, skill: SkillDefinition) => void;
+  onClashDice?: (ctx: CombatContext, self: FighterState, roll: number, opponentRaw: number) => number | undefined;
+  onClashOutcome?: (ctx: CombatContext, self: FighterState, opponent: FighterState, won: boolean) => void;
   onBattleStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onTurnStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onCustomTurnPhase?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => boolean;
@@ -296,6 +300,7 @@ export interface FighterHooks {
     opponent: FighterState,
     selfTotal: number,
     oppTotal: number,
+    selfRoll?: number,
   ) => number | undefined;
   onOpponentCrit?: (
     ctx: CombatContext,

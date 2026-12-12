@@ -754,7 +754,7 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
   });
 
   it('runs full round-robin across 3 seeds with zero errors', () => {
-    expect(STARTER_FIGHTERS).toHaveLength(50);
+    expect(STARTER_FIGHTERS).toHaveLength(52);
     for (let i = 0; i < STARTER_FIGHTERS.length; i++) {
       for (let j = i + 1; j < STARTER_FIGHTERS.length; j++) {
         const res = batchSimulate(

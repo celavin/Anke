@@ -320,6 +320,12 @@ export class BattleEngine {
       current = nextVal;
     }
 
+    const layers = fighter.counters.musashiIllusion ?? 0;
+    if (layers && stat !== 'grapple') {
+      const amount = -layers * (stat === 'atk' ? 10 : 5);
+      current += amount;
+      items.push({ amount, source: '斩击幻象' });
+    }
     return { base, baseSource, items, total: current };
   }
 
@@ -394,7 +400,9 @@ export class BattleEngine {
     if (seenBonus !== 0) extras.push({ amount: seenBonus, source: '先之先·已见技能' });
     if (extraPercBonus !== 0) extras.push({ amount: extraPercBonus, source: '无形·适应技能' });
 
-    const effPerc = bd.total + seenBonus + extraPercBonus;
+    const firstBonus = alreadySeen ? 0 : (defender.counters.firstSkillPerceptionBonus ?? 0);
+    if (firstBonus) extras.push({ amount: firstBonus, source: '初见技能' });
+    const effPerc = bd.total + seenBonus + extraPercBonus + firstBonus;
     let check = this.rng.rollPerception(effPerc);
     if (defender.flags.rerollFailedPerception && check.dieSides > 0) {
       const check2 = this.rng.rollPerception(effPerc);
@@ -581,6 +589,7 @@ export class BattleEngine {
     const defender = this.state.fighters[req.defenderId];
 
     if (
+      !attacker.flags.unavoidableThisTurn && !defender.flags.cannotDodge &&
       !req.unavoidable &&
       (req.source === 'strike_skill' || req.source === 'throw_skill') &&
       defender.def.hooks?.onDirectSkillIncoming?.(this.ctx, defender, attacker, req)
@@ -610,7 +619,12 @@ export class BattleEngine {
     ];
     let currentPhase: 'attacker' | 'defender' = 'attacker';
     const modCtx: DamageModifyContext = {
-      request: { ...req },
+      request: {
+        ...req,
+        skillId: req.skillId ?? ((req.source === 'strike_skill' || req.source === 'throw_skill') &&
+          attacker.def.skills.some(skill => skill.id === this.currentExecutingSkillId)
+          ? this.currentExecutingSkillId : undefined),
+      },
       flatBonus: 0,
       flatReduction: 0,
       multiplier: baseMultiplier,
@@ -1242,7 +1256,8 @@ export class BattleEngine {
     );
 
     const effectiveKind =
-      options.unavoidable && selectedSlot.kind === 'dodge' ? 'small' : selectedSlot.kind;
+      (options.unavoidable || attacker.flags.unavoidableThisTurn || defender.flags.cannotDodge)
+        && selectedSlot.kind === 'dodge' ? 'small' : selectedSlot.kind;
 
     switch (effectiveKind) {
       case 'dodge': {
@@ -1430,7 +1445,8 @@ export class BattleEngine {
 
   private runSkillPhase(fighter: FighterState, opponent: FighterState, phase: SkillPhase): void {
     if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) return;
-    if (fighter.stunned || fighter.cannotActThisTurn) return;
+    if (fighter.cannotActThisTurn) return;
+    if (fighter.stunned && !fighter.def.skills.some(s => s.usableWhileStunned)) return;
     if (fighter.flags.reactiveSkillsOnly) return;
 
     if (fighter.allSkillsSealedUntilPerception !== undefined && phase === 'status') {
@@ -1447,7 +1463,7 @@ export class BattleEngine {
 
     const candidates = fighter.def.skills
       .filter((skill) => {
-        if (skill.passiveOnly) return false;
+        if (skill.passiveOnly || (fighter.stunned && !skill.usableWhileStunned)) return false;
         if ((skill.phase ?? 'main') !== phase) return false;
         if (sealed && !skill.unblockable) return false;
         if (fighter.sealedSkillIds.includes(skill.id)) return false;
@@ -1484,6 +1500,7 @@ export class BattleEngine {
       const prevSkillId = this.currentExecutingSkillId;
       this.currentExecutingSkillId = chosen.id;
       try {
+        opponent.def.hooks?.onOpponentSkillCast?.(this.ctx, opponent, fighter, chosen);
         chosen.execute(this.ctx, fighter, opponent);
       } finally {
         this.currentExecutingSkillId = prevSkillId;
@@ -1525,7 +1542,10 @@ export class BattleEngine {
       victim.stats.grappleEscapeAttempts += 1;
       const cmp = grapple.spec.escapeCompare ?? '>';
       const cmpSymbol = cmp === '>=' ? '≥' : '>';
-      const esc = this.rollPerceptionWithFormula(victim, 'anti_grapple');
+      // Entry uses grapple vs grapple, while an actual escape uses perception.
+      const esc = this.rollPerceptionWithFormula(
+        victim, 'anti_grapple', victim.counters.grappleEscapeBonus ?? 0, '挣脱加成',
+      );
       const passed =
         cmp === '>=' ? esc.total >= grapple.spec.escapeThreshold : esc.total > grapple.spec.escapeThreshold;
       const customHandler = grapple.spec.onEscapeCheckPassed;
@@ -1542,17 +1562,9 @@ export class BattleEngine {
       });
 
       if (passed) {
-        if (customHandler) {
-          const broken = customHandler(this.ctx, controller, victim);
-          if (this.state.finished) return true;
-          if (broken) {
-            victim.stats.grappleEscapes += 1;
-            const atkLost = grapple.atkLostByVictim;
-            this.state.activeGrapple = null;
-            victim.def.hooks?.onGrappleEnded?.(this.ctx, victim, controller, atkLost);
-            return false;
-          }
-        } else {
+        const broken = !customHandler || customHandler(this.ctx, controller, victim);
+        if (this.state.finished) return true;
+        if (broken) {
           victim.stats.grappleEscapes += 1;
           const atkLost = grapple.atkLostByVictim;
           const escapedSpec = grapple.spec;
@@ -1706,6 +1718,8 @@ export class BattleEngine {
       res.winner.stats.clashWins += 1;
       res.winner.stats.clashTotal += 1;
       res.loser.stats.clashTotal += 1;
+      res.winner.def.hooks?.onClashOutcome?.(this.ctx, res.winner, res.loser, true);
+      res.loser.def.hooks?.onClashOutcome?.(this.ctx, res.loser, res.winner, false);
     }
     return res;
   }
@@ -1782,12 +1796,15 @@ export class BattleEngine {
         b.def.hooks?.onPredictClash ||
         a.def.hooks?.onRerollClash ||
         b.def.hooks?.onRerollClash ||
+        a.def.hooks?.onClashDice ||
+        b.def.hooks?.onClashDice ||
         a.def.hooks?.onClashResolved ||
         b.def.hooks?.onClashResolved,
     );
 
     for (let attempt = 0; attempt < 5; attempt++) {
-      let rollA = rollDie(dieCountA, dieA);
+      const rawA = rollDie(dieCountA, dieA);
+      let rollA = rawA;
       if (a.turnClashRollFloor) rollA = Math.max(rollA, a.turnClashRollFloor);
       const formulaAInit = buildSumFormula(
         bdA.base,
@@ -1844,7 +1861,8 @@ export class BattleEngine {
         return { winner: a, loser: b };
       }
 
-      let rollB = rollDie(dieCountB, dieB);
+      const rawB = rollDie(dieCountB, dieB);
+      let rollB = rawB;
       if (b.turnClashRollFloor) rollB = Math.max(rollB, b.turnClashRollFloor);
       let totalB = atkB + rollB;
 
@@ -1924,15 +1942,28 @@ export class BattleEngine {
         return { winner, loser };
       }
 
+      // Both reactions see the opponent's original die, independent of side and roll floors.
+      const revisedA = a.def.hooks?.onClashDice?.(this.ctx, a, rollA, rawB);
+      const revisedB = b.def.hooks?.onClashDice?.(this.ctx, b, rollB, rawA);
+      if (revisedA !== undefined) {
+        a.stats.clashRerolls++;
+        rollA = revisedA;
+        totalA = atkA + rollA;
+      }
+      if (revisedB !== undefined) {
+        b.stats.clashRerolls++;
+        rollB = revisedB;
+        totalB = atkB + rollB;
+      }
       if (totalA < totalB && a.def.hooks?.onRerollClash) {
-        const nextRollA = a.def.hooks.onRerollClash(this.ctx, a, b, totalA, totalB);
+        const nextRollA = a.def.hooks.onRerollClash(this.ctx, a, b, totalA, totalB, rollA);
         if (nextRollA !== undefined) {
           a.stats.clashRerolls += 1;
           rollA = nextRollA;
           totalA = atkA + rollA;
         }
       } else if (totalB < totalA && b.def.hooks?.onRerollClash) {
-        const nextRollB = b.def.hooks.onRerollClash(this.ctx, b, a, totalB, totalA);
+        const nextRollB = b.def.hooks.onRerollClash(this.ctx, b, a, totalB, totalA, rollB);
         if (nextRollB !== undefined) {
           b.stats.clashRerolls += 1;
           rollB = nextRollB;

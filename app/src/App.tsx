@@ -324,6 +324,11 @@ function FighterPanel({
           (opponent.counters.domainTurns ?? 0) <= 0 && (
             <span className="status-pill form">无下限·不可侵</span>
           )}
+        {fighter.flags.shaoriReady && <span className="status-pill form">消力</span>}
+        {fighter.flags.serious && <span className="status-pill form">认真</span>}
+        {!!fighter.counters.musashiIllusion && (
+          <span className="status-pill form">斩击幻象 ×{fighter.counters.musashiIllusion}</span>
+        )}
         {(fighter.counters.domainTurns ?? 0) > 0 && (
           <span className="status-pill form">
             领域：{fighter.def.id === 'gojo' ? '无量空处' : '伏魔御厨子'} ({fighter.counters.domainTurns}T)

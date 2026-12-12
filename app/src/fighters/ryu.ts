@@ -431,6 +431,7 @@ export const ryuFighter: FighterDefinition = {
       if (
         role !== 'defender' ||
         self.flags.ryuStanceUsed ||
+        (opponent.flags.unavoidableThisTurn && modCtx.request.isTrueDamage) ||
         modCtx.cancelDamage ||
         modCtx.request.source === 'self' ||
         modCtx.request.source === 'bleed'

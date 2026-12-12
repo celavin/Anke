@@ -27,6 +27,8 @@ export const NON_CANON_POOL_EXCLUDED_IDS = new Set([
   'ken',
   'chunli',
   'bison',
+  'retsu',
+  'musashi',
   'kanoh_martial',
   'kanoh_wu',
   'raian_kure',
