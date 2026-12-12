@@ -18,12 +18,15 @@ import type {
   CombatContext,
   DamageModifyContext,
   DamageRequest,
+  DefeatCause,
   FighterDefinition,
   FighterState,
   GrappleSpec,
   ModifierItem,
   RollTableDisplay,
   Side,
+  SkillBattleLedger,
+  SkillCategory,
   SkillDefinition,
   SkillPhase,
   StartGrappleOptions,
@@ -31,6 +34,46 @@ import type {
   StatReason,
   StrikeAttackOptions,
 } from './types';
+
+export const KNOWN_FORM_FLAGS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'feiDivineDemon', label: '神魔' },
+  { key: 'advanceActive', label: '凭神' },
+  { key: 'removalActive', label: '解放' },
+  { key: 'fallenDemonActive', label: '降魔' },
+  { key: 'akoyaKillingMode', label: '杀戮模式' },
+  { key: 'kingsSwordActive', label: '王之剑' },
+  { key: 'boneBladesActive', label: '骨剑' },
+  { key: 'inabaEdgingActive', label: '磨边' },
+  { key: 'jurotaHybridMode', label: '柔打结合' },
+  { key: 'kanedaCrossStance', label: '架势' },
+  { key: 'kageroActive', label: '阳炎' },
+];
+
+interface SkillExecutionFrame {
+  casterSide: Side;
+  skillId: string;
+  category: SkillCategory;
+  dealtPositiveDamage: boolean;
+  perceivedInThisExec: boolean;
+}
+
+function createEmptySkillLedger(): SkillBattleLedger {
+  return {
+    readyChecksPassed: 0,
+    firstReadyTurn: null,
+    blockedCount: 0,
+    executedCount: 0,
+    firstExecutedTurn: null,
+    perceptionChecks: 0,
+    perceivedCount: 0,
+    perceptionBypassedCount: 0,
+    damageCancelledCount: 0,
+    positiveDamageExecutions: 0,
+    effectSuccessExecutions: 0,
+    damageDealt: 0,
+    effectiveDamageDealt: 0,
+  };
+}
 
 function createInitialFighterState(side: Side, def: FighterDefinition): FighterState {
   const skillCooldowns: Record<string, number> = {};
@@ -77,6 +120,11 @@ function createInitialFighterState(side: Side, def: FighterDefinition): FighterS
       bleedDamageDealt: 0,
       damageByLabel: {},
       damageBySkillId: {},
+      unattributedSkillDamage: 0,
+      skillLedger: {},
+      formSnapshotsTotal: 0,
+      formLedger: {},
+      defeatCause: 'none',
       maxSingleHit: null,
       armorAbsorbed: 0,
       passiveMitigated: 0,
@@ -134,6 +182,8 @@ export interface BattleInitOptions {
   initialMaxHpA?: number;
   initialHpB?: number;
   initialMaxHpB?: number;
+  /** 是否采集 A3 扩展技能/形态/终局原因遥测（默认 true；关闭时战斗逻辑与事件完全一致） */
+  collectTelemetry?: boolean;
 }
 
 export class BattleEngine {
@@ -142,9 +192,12 @@ export class BattleEngine {
   private currentTurnEvents: BattleEvent[] = [];
   private lastClash?: ClashDisplay;
   private readonly ctx: CombatContext;
+  private readonly collectTelemetry: boolean;
   private grappleTriggeredThisTurn = false;
   private grappleImmediateDepth = 0;
   private currentExecutingSkillId?: string;
+  private skillExecStack: SkillExecutionFrame[] = [];
+  private currentDamageIsSelf = false;
   private firstCastDefender?: FighterState;
   private activeFumbleMultiplier?: { attackerSide: Side; defenderSide: Side; factor: number };
 
@@ -154,11 +207,13 @@ export class BattleEngine {
     seed: number | string = 42,
     options?: BattleInitOptions,
   ) {
+    this.collectTelemetry = options?.collectTelemetry ?? true;
     this.rng = new SeededRng(seed);
     const stateA = createInitialFighterState('A', fighterA);
     const stateB = createInitialFighterState('B', fighterB);
     if (options?.initialMaxHpA !== undefined) {
       stateA.maxHp = Math.max(1, Math.min(fighterA.maxHp, options.initialMaxHpA));
+      stateA.hp = Math.min(stateA.hp, stateA.maxHp);
     }
     if (options?.initialHpA !== undefined) {
       stateA.hp = Math.max(1, Math.min(stateA.maxHp, options.initialHpA));
@@ -166,6 +221,7 @@ export class BattleEngine {
     stateA.initialHp = stateA.hp;
     if (options?.initialMaxHpB !== undefined) {
       stateB.maxHp = Math.max(1, Math.min(fighterB.maxHp, options.initialMaxHpB));
+      stateB.hp = Math.min(stateB.hp, stateB.maxHp);
     }
     if (options?.initialHpB !== undefined) {
       stateB.hp = Math.max(1, Math.min(stateB.maxHp, options.initialHpB));
@@ -376,6 +432,49 @@ export class BattleEngine {
     return { ...res, formula };
   }
 
+  private getOrCreateSkillLedger(fighter: FighterState, skillId: string): SkillBattleLedger {
+    let ledger = fighter.stats.skillLedger[skillId];
+    if (!ledger) {
+      ledger = createEmptySkillLedger();
+      fighter.stats.skillLedger[skillId] = ledger;
+    }
+    return ledger;
+  }
+
+  private findActiveSkillFrame(side: Side): SkillExecutionFrame | undefined {
+    for (let i = this.skillExecStack.length - 1; i >= 0; i--) {
+      if (this.skillExecStack[i].casterSide === side) {
+        return this.skillExecStack[i];
+      }
+    }
+    return undefined;
+  }
+
+  private recordFormSnapshots(turn: number): void {
+    if (!this.collectTelemetry) return;
+    for (const f of [this.state.fighters.A, this.state.fighters.B]) {
+      f.stats.formSnapshotsTotal += 1;
+      for (const spec of KNOWN_FORM_FLAGS) {
+        if (f.flags[spec.key]) {
+          let entry = f.stats.formLedger[spec.key];
+          if (!entry) {
+            entry = {
+              formKey: spec.key,
+              label: spec.label,
+              firstActiveTurn: turn,
+              activeSnapshots: 0,
+            };
+            f.stats.formLedger[spec.key] = entry;
+          }
+          if (entry.firstActiveTurn === null) {
+            entry.firstActiveTurn = turn;
+          }
+          entry.activeSnapshots += 1;
+        }
+      }
+    }
+  }
+
   private checkSkillPerception(
     caster: FighterState,
     defender: FighterState,
@@ -384,6 +483,9 @@ export class BattleEngine {
     failIf: '>=' | '>',
   ): boolean {
     if (defender.stunned || defender.cannotActThisTurn) {
+      if (this.collectTelemetry) {
+        this.getOrCreateSkillLedger(caster, skill.id).perceptionBypassedCount += 1;
+      }
       this.log('skill', `${defender.def.name} 处于无法行动状态，无法察觉【${skill.name}】！`);
       return false;
     }
@@ -392,6 +494,9 @@ export class BattleEngine {
       defender.flags.neverPerceiveDirectSkills &&
       (skill.category === 'strike' || skill.category === 'throw')
     ) {
+      if (this.collectTelemetry) {
+        this.getOrCreateSkillLedger(caster, skill.id).perceptionBypassedCount += 1;
+      }
       this.log('skill', `${defender.def.name} 不回避直接伤害技能【${skill.name}】！`);
       return false;
     }
@@ -429,6 +534,9 @@ export class BattleEngine {
       check = chosen;
     }
     caster.stats.skillPerceptionChecksAgainst += 1;
+    if (this.collectTelemetry) {
+      this.getOrCreateSkillLedger(caster, skill.id).perceptionChecks += 1;
+    }
     const formula = buildSumFormula(
       bd.base,
       bd.baseSource,
@@ -451,6 +559,13 @@ export class BattleEngine {
     if (perceived) {
       caster.stats.skillsPerceivedByOpponent += 1;
       defender.stats.skillsPerceivedAsDefender += 1;
+      if (this.collectTelemetry) {
+        this.getOrCreateSkillLedger(caster, skill.id).perceivedCount += 1;
+        const activeFrame = this.findActiveSkillFrame(caster.side);
+        if (activeFrame && activeFrame.skillId === skill.id) {
+          activeFrame.perceivedInThisExec = true;
+        }
+      }
       const segs: BattleEventSegment[] = [
         { type: 'text', text: `${defender.def.name} 察觉判定【` },
         { type: 'formula', formula },
@@ -484,11 +599,18 @@ export class BattleEngine {
     return perceived;
   }
 
-  private forceWin(winner: Side, reason: string): void {
+  private forceWin(winner: Side, reason: string, defeatCause?: DefeatCause): void {
     if (this.state.finished) return;
     this.state.finished = true;
     this.state.winner = winner;
     this.state.winReason = reason;
+    if (this.collectTelemetry) {
+      const loserSide: Side = winner === 'A' ? 'B' : 'A';
+      const loser = this.state.fighters[loserSide];
+      if (loser.stats.defeatCause === 'none') {
+        loser.stats.defeatCause = defeatCause ?? 'opponent_ko';
+      }
+    }
     this.log('ko', `胜者：${this.state.fighters[winner].def.name}！（${reason}）`);
   }
 
@@ -513,7 +635,11 @@ export class BattleEngine {
       }
     }
 
-    this.forceWin(opp.side, `${victim.def.name} HP 归零`);
+    this.forceWin(
+      opp.side,
+      `${victim.def.name} HP 归零`,
+      this.currentDamageIsSelf ? 'fatal_self_damage' : 'opponent_ko',
+    );
     return true;
   }
 
@@ -587,6 +713,20 @@ export class BattleEngine {
         attacker.stats.damageBySkillId[attributedSkillId] =
           (attacker.stats.damageBySkillId[attributedSkillId] ?? 0) + finalHpLoss;
       }
+      if (this.collectTelemetry) {
+        const activeFrame = this.findActiveSkillFrame(attacker.side);
+        const ledgerSkillId = req.skillId ?? activeFrame?.skillId;
+        if (ledgerSkillId) {
+          const ledger = this.getOrCreateSkillLedger(attacker, ledgerSkillId);
+          ledger.damageDealt += finalHpLoss;
+          ledger.effectiveDamageDealt += eff;
+          if (activeFrame && activeFrame.skillId === ledgerSkillId) {
+            activeFrame.dealtPositiveDamage = true;
+          }
+        } else if (req.source === 'strike_skill' || req.source === 'throw_skill') {
+          attacker.stats.unattributedSkillDamage += finalHpLoss;
+        }
+      }
       if (!attacker.stats.maxSingleHit || finalHpLoss > attacker.stats.maxSingleHit.amount) {
         attacker.stats.maxSingleHit = {
           amount: finalHpLoss,
@@ -615,6 +755,13 @@ export class BattleEngine {
     ) {
       defender.stats.dodges += 1;
       defender.stats.damageCancelled += Math.max(0, req.amount);
+      if (this.collectTelemetry) {
+        const activeFrame = this.findActiveSkillFrame(attacker.side);
+        const cancelSkillId = req.skillId ?? activeFrame?.skillId;
+        if (cancelSkillId) {
+          this.getOrCreateSkillLedger(attacker, cancelSkillId).damageCancelledCount += 1;
+        }
+      }
       this.log('dodge', `${defender.def.name} 回避了 ${attacker.def.name} 的直接伤害技能【${req.label}】！`);
       return 0;
     }
@@ -730,6 +877,13 @@ export class BattleEngine {
       defender.stats.damageCancelled += cancelledAmt;
       if (cancelledAmt > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
         defender.stats.passiveMitigated += cancelledAmt;
+      }
+      if (this.collectTelemetry && modCtx.request.source !== 'self' && attacker.side !== defender.side) {
+        const activeFrame = this.findActiveSkillFrame(attacker.side);
+        const cancelSkillId = modCtx.request.skillId ?? activeFrame?.skillId;
+        if (cancelSkillId) {
+          this.getOrCreateSkillLedger(attacker, cancelSkillId).damageCancelledCount += 1;
+        }
       }
       this.log('dodge', `${defender.def.name} 免疫/回避了本次 ${req.label}`);
       modCtx.afterCancel?.();
@@ -937,7 +1091,13 @@ export class BattleEngine {
       );
     }
 
-    this.checkLethal(defender);
+    const prevDamageIsSelf = this.currentDamageIsSelf;
+    this.currentDamageIsSelf = req.source === 'self' || attacker.side === defender.side;
+    try {
+      this.checkLethal(defender);
+    } finally {
+      this.currentDamageIsSelf = prevDamageIsSelf;
+    }
     if (
       !this.state.finished &&
       atkBurnOverflow > 0 &&
@@ -1499,6 +1659,14 @@ export class BattleEngine {
       if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
       if (chosen.canUse && !chosen.canUse(this.ctx, fighter, opponent)) continue;
 
+      if (this.collectTelemetry) {
+        const ledger = this.getOrCreateSkillLedger(fighter, chosen.id);
+        ledger.readyChecksPassed += 1;
+        if (ledger.firstReadyTurn === null) {
+          ledger.firstReadyTurn = this.state.turn;
+        }
+      }
+
       this.log('skill', `${fighter.def.name} 发动技能【${chosen.name}】！`);
 
       const firstCast = !opponent.seenSkillIds.includes(chosen.id);
@@ -1512,6 +1680,9 @@ export class BattleEngine {
           fighter.stats.skillPerceptionChecksAgainst += 1;
           fighter.stats.skillsPerceivedByOpponent += 1;
           opponent.stats.skillsPerceivedAsDefender += 1;
+          if (this.collectTelemetry) {
+            this.getOrCreateSkillLedger(fighter, chosen.id).blockedCount += 1;
+          }
           continue;
         }
       }
@@ -1520,14 +1691,42 @@ export class BattleEngine {
       fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
       fighter.stats.skillsCast += 1;
       fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
+      const execFrame: SkillExecutionFrame = {
+        casterSide: fighter.side,
+        skillId: chosen.id,
+        category: chosen.category,
+        dealtPositiveDamage: false,
+        perceivedInThisExec: false,
+      };
+      if (this.collectTelemetry) {
+        const ledger = this.getOrCreateSkillLedger(fighter, chosen.id);
+        ledger.executedCount += 1;
+        if (ledger.firstExecutedTurn === null) {
+          ledger.firstExecutedTurn = this.state.turn;
+        }
+      }
       const prevSkillId = this.currentExecutingSkillId;
       const previousFirst = this.firstCastDefender;
       this.firstCastDefender = firstCast ? opponent : undefined;
       this.currentExecutingSkillId = chosen.id;
+      this.skillExecStack.push(execFrame);
       try {
         opponent.def.hooks?.onOpponentSkillCast?.(this.ctx, opponent, fighter, chosen);
         chosen.execute(this.ctx, fighter, opponent);
       } finally {
+        this.skillExecStack.pop();
+        if (this.collectTelemetry) {
+          const ledger = this.getOrCreateSkillLedger(fighter, chosen.id);
+          if (execFrame.dealtPositiveDamage) {
+            ledger.positiveDamageExecutions += 1;
+            ledger.effectSuccessExecutions += 1;
+          } else if (
+            !execFrame.perceivedInThisExec &&
+            (execFrame.category === 'status' || execFrame.category === 'grapple')
+          ) {
+            ledger.effectSuccessExecutions += 1;
+          }
+        }
         this.currentExecutingSkillId = prevSkillId;
         this.firstCastDefender = previousFirst;
       }
@@ -2099,10 +2298,11 @@ export class BattleEngine {
         const opp = this.ctx.getOpponent(f.side);
         if (puppetExpired) {
           this.log('status', `【极·傀儡】失效！${f.def.name} 耗尽意志力后倒下！`);
-          this.forceWin(opp.side, `${f.def.name}【极·傀儡】失效后倒下`);
+          this.forceWin(opp.side, `${f.def.name}【极·傀儡】失效后倒下`, 'deadline_expired');
         } else {
-          this.forceWin(opp.side, `${f.def.name} 耗尽最后一击后倒下`);
+          this.forceWin(opp.side, `${f.def.name} 耗尽最后一击后倒下`, 'deadline_expired');
         }
+        this.recordFormSnapshots(turn);
         this.state.history.push({
           turn,
           events: [...this.currentTurnEvents],
@@ -2289,6 +2489,7 @@ export class BattleEngine {
       b.def.hooks?.onTurnEnd?.(this.ctx, b, a);
     }
 
+    this.recordFormSnapshots(turn);
     this.state.history.push({
       turn,
       events: [...this.currentTurnEvents],
@@ -2308,6 +2509,10 @@ export class BattleEngine {
       this.state.finished = true;
       this.state.winner = 'draw';
       this.state.winReason = `达到最大回合数上限（${maxTurns}T）`;
+      if (this.collectTelemetry) {
+        this.state.fighters.A.stats.defeatCause = 'draw';
+        this.state.fighters.B.stats.defeatCause = 'draw';
+      }
       this.log('info', `战斗平局：${this.state.winReason}`);
     }
     return this.state;

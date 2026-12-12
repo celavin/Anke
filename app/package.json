@@ -10,7 +10,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "sync-cards": "node scripts/sync-cards.mjs",
-    "tourney": "node scripts/tourney-cli.mjs"
+    "tourney": "node scripts/tourney-cli.mjs",
+    "balance": "node scripts/balance-cli.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.87.0",

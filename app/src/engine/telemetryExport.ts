@@ -569,8 +569,13 @@ export function exportSingleFighterTelemetry(
     `> - **样本**：对战 ${result.opponentBreakdown.length} 名对手，每人 ${result.matchesPerOpponent} 场，合计 ${result.totalBattles} 场（种子 \`${result.baseSeed}\`）`,
   );
   lines.push(
-    `> - **综合评级与胜率**：${p.tier} | 总胜率 **${p.winRate}%**（${p.wins}胜 ${p.losses}负 ${p.draws}平）`,
+    `> - **综合评级与胜率**：${p.tier} | 总胜率 **${p.winRate}%**（${p.wins}胜 ${p.losses}负 ${p.draws}平）${result.wilson95 ? ` · 95% Wilson 区间 [${result.wilson95.lowerPct}%, ${result.wilson95.upperPct}%]` : ''}`,
   );
+  if (result.sideA && result.sideB) {
+    lines.push(
+      `> - **A/B 站位与回合分布**：A侧 ${result.sideA.winRatePct ?? '-'}%（${result.sideA.total}局） | B侧 ${result.sideB.winRatePct ?? '-'}%（${result.sideB.total}局） | 回合均值 ${result.turnStats?.mean ?? p.avgTurns}T / 中位数 ${result.turnStats?.median ?? '-'}T`,
+    );
+  }
   lines.push('');
 
   lines.push('## 核心表现指标');
@@ -605,26 +610,67 @@ export function exportSingleFighterTelemetry(
   if (p.perSkillStats.length === 0) {
     lines.push('该角色无主动配置技能。');
   } else {
-    lines.push('| 技能名 | 分类 | CT / 限制 | 总发动 | 场均发动 | 每T频率 | 累计伤害 | 单次均伤 |');
-    lines.push('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |');
+    lines.push('| 技能名 | 分类 | CT / 限制 | 总发动 | 封锁/执行 | 可用局率 | 可用后出手率 | 察觉识破率 | 正伤/有效率 | 累计伤害(占比) | 单次均伤 |');
+    lines.push('| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |');
     for (const sk of p.perSkillStats) {
       const limitStr = [sk.ct ? `CT${sk.ct}` : '-', sk.oncePerMatch ? '限1次' : '']
         .filter(Boolean)
         .join(' ');
+      const readyRate = sk.readyMatchRatePct !== null ? `${sk.readyMatchRatePct}%` : '-';
+      const execRate = sk.executeGivenReadyRatePct !== null ? `${sk.executeGivenReadyRatePct}%` : '-';
+      const percRate = sk.perceivedRatePct !== null ? `${sk.perceivedRatePct}%` : '-';
+      const hitRate =
+        sk.positiveDamageRatePct !== null
+          ? `${sk.positiveDamageRatePct}%`
+          : sk.effectSuccessRatePct !== null
+            ? `${sk.effectSuccessRatePct}%(辅)`
+            : '-';
+      const shareStr = sk.damageShareOfTotalPct !== null ? `${sk.damageShareOfTotalPct}%` : '-';
       lines.push(
-        `| ${sk.name}${sk.totalCasts === 0 ? ' (零触发)' : ''} | ${sk.category} | ${limitStr} | ${sk.totalCasts} | ${sk.avgCastsPerMatch} | ${sk.castsPerTurn} | ${sk.totalDamage} | ${sk.avgDamagePerCast} |`,
+        `| ${sk.name}${sk.totalCasts === 0 ? ' (零触发)' : ''} | ${sk.category} | ${limitStr} | ${sk.totalCasts} | ${sk.blockedCount}/${sk.executedCount} | ${readyRate} | ${execRate} | ${percRate} | ${hitRate} | ${sk.totalDamage} (${shareStr}) | ${sk.avgDamagePerCast} |`,
+      );
+    }
+    if (p.unattributedSkillDamageTotal > 0) {
+      lines.push('');
+      lines.push(`> 无法归属到具体技能 ID 的技能伤害桶总计：${p.unattributedSkillDamageTotal}（场均 ${p.avgUnattributedSkillDamagePerMatch}）`);
+    }
+    if (p.untrackedSkills.length > 0) {
+      lines.push('');
+      lines.push(
+        `> 未纳入主动台账的被动/派生技：${p.untrackedSkills.map((u) => `${u.name}(${u.skillId})`).join('、')}`,
       );
     }
   }
   lines.push('');
 
+  if (p.formStats.length > 0) {
+    lines.push('## 形态开启与回合末覆盖率');
+    lines.push('');
+    lines.push('| 形态 | 开启局数 | 开启率 | 首次开启中位回合 | 回合末激活快照 / 总快照 | 覆盖率 |');
+    lines.push('| :--- | :---: | :---: | :---: | :---: | :---: |');
+    for (const f of p.formStats) {
+      lines.push(
+        `| ${f.label} | ${f.matchesActivated} | ${f.activationRatePct !== null ? `${f.activationRatePct}%` : '-'} | ${f.firstActiveTurnStats.median !== null ? `T${f.firstActiveTurnStats.median}` : '-'} | ${f.activeSnapshots} / ${f.totalSnapshots} | ${f.coverageRatePct !== null ? `${f.coverageRatePct}%` : '-'} |`,
+      );
+    }
+    lines.push('');
+  }
+
+  lines.push('## 败局原因细分');
+  lines.push('');
+  lines.push(
+    `- 对手击倒：${p.defeatCauses.opponentKo} 局（其中含普通自伤 ${p.defeatCauses.lossesWithOrdinarySelfDamage} 局） | 致命自伤败局：${p.defeatCauses.fatalSelfDamage} 局（占败局 ${p.defeatCauses.fatalSelfDamageLossRatePct ?? '-'}%） | 期限判负：${p.defeatCauses.deadlineExpired} 局（占败局 ${p.defeatCauses.deadlineLossRatePct ?? '-'}%） | 平局：${p.defeatCauses.draws} 局`,
+  );
+  lines.push('');
+
   lines.push('## 全对手对位胜率表');
   lines.push('');
-  lines.push('| 对手 | 流派 | 战绩 (胜-负-平) | 胜率 | 均回合 |');
-  lines.push('| :--- | :---: | :---: | :---: | :---: |');
+  lines.push('| 对手 | 流派 | 战绩 (胜-负-平) | 胜率 | 95% Wilson | 均回合 |');
+  lines.push('| :--- | :---: | :---: | :---: | :---: | :---: |');
   for (const o of result.opponentBreakdown) {
+    const ci = o.wilson95 ? `[${o.wilson95.lowerPct}%, ${o.wilson95.upperPct}%]` : '-';
     lines.push(
-      `| ${o.name} | ${STYLE_LABELS[o.style]} | ${o.wins}-${o.losses}-${o.draws} | ${o.winRate}% | ${o.avgTurns}T |`,
+      `| ${o.name} | ${STYLE_LABELS[o.style]} | ${o.wins}-${o.losses}-${o.draws} | ${o.winRate}% | ${ci} | ${o.avgTurns}T |`,
     );
   }
   lines.push('');

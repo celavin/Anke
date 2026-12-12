@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CANONICAL_KAT_32_IDS,
+  POOL_LABELS,
   buildRosterDiagnostics,
-  createMatchupMatrixRunner,
-  createMultiTournamentRunner,
-  createSingleFighterTelemetryRunner,
   exportRosterTelemetry,
   exportSingleFighterTelemetry,
 } from '../engine';
+import { BalanceInsightsPanel } from './BalanceInsightsPanel';
+import { SimulationScheduler } from '../engine/simScheduler';
 import type {
   FighterTelemetryProfile,
   FighterTournamentStats,
@@ -19,7 +19,7 @@ import type {
   WinReasonCategory,
 } from '../engine';
 import { EmptyIcons, EmptyState } from './EmptyState';
-import { FIGHTER_MAP, STARTER_FIGHTERS } from '../fighters';
+import { ALL_FIGHTER_IDS, FIGHTER_MAP, STARTER_FIGHTERS, getPresetPoolIds } from '../fighters';
 import { SKILL_CAT_LABELS, STYLE_LABELS, copyTextToClipboard, downloadTextFile } from './BattleShared';
 
 type AnalyticsTab = 'matrix' | 'telemetry' | 'tourney';
@@ -44,9 +44,7 @@ type TelemetrySortField =
   | 'skillPerceivedByOpponentRate'
   | 'avgDodgesPerMatch';
 
-const EXCLUDED_NON_CANON_IDS = new Set(['gojo', 'sukuna', 'ryu', 'mai', 'ken', 'chunli', 'bison', 'retsu', 'musashi', 'kanoh_martial', 'kanoh_wu', 'raian_kure']);
-const KENGAN_CANON_IDS = STARTER_FIGHTERS.filter((f) => !EXCLUDED_NON_CANON_IDS.has(f.id)).map((f) => f.id);
-const ALL_FIGHTER_IDS = STARTER_FIGHTERS.map((f) => f.id);
+const KENGAN_CANON_IDS = getPresetPoolIds('kengan', ALL_FIGHTER_IDS);
 
 const WIN_REASON_LABELS: Record<WinReasonCategory, string> = {
   hp_zero: 'HP归零',
@@ -59,9 +57,9 @@ const WIN_REASON_LABELS: Record<WinReasonCategory, string> = {
 };
 
 function resolvePoolIds(scope: PoolScope, customIds: string[]): string[] {
-  if (scope === 'kat32') return [...CANONICAL_KAT_32_IDS];
-  if (scope === 'kengan') return [...KENGAN_CANON_IDS];
-  if (scope === 'all') return [...ALL_FIGHTER_IDS];
+  if (scope === 'kat32' || scope === 'kengan' || scope === 'all') {
+    return getPresetPoolIds(scope, ALL_FIGHTER_IDS);
+  }
   return customIds.filter((id) => Boolean(FIGHTER_MAP[id]));
 }
 
@@ -345,7 +343,7 @@ function FighterTelemetryDetailCard({
           <span className="subtitle">
             {STYLE_LABELS[p.style]} · ATK {p.baseAtk} · HP {p.maxHp}
             {p.startingArmor > 0 ? ` · 护甲 ${p.startingArmor}` : ''} · 察觉 {p.basePerception} · 组技 {p.baseGrapple} ｜{' '}
-            {p.matches} 场（{p.wins}胜 {p.losses}负 {p.draws}平 · {p.winRate}%）
+            {p.matches} 场（{p.wins}胜 {p.losses}负 {p.draws}平 · {p.winRate}%） · 种子 {result.baseSeed}
           </span>
         </div>
 
@@ -556,13 +554,18 @@ export function AnalyticsView({
   const [matchesPerPair, setMatchesPerPair] = useState<4 | 10 | 20>(10);
   const [matrixSeed, setMatrixSeed] = useState('matrix2026');
   const [matrixRunning, setMatrixRunning] = useState(false);
+  const [matrixPaused, setMatrixPaused] = useState(false);
   const [matrixProgress, setMatrixProgress] = useState({ done: 0, total: 0 });
   const [matrixResult, setMatrixResult] = useState<MatchupMatrixResult | null>(null);
+  const [lastMatrixRun, setLastMatrixRun] = useState<{
+    fighterIds: string[];
+    matchesPerPair: 4 | 10 | 20;
+    seed: string;
+  } | null>(null);
   const [styleFilter, setStyleFilter] = useState<'all' | 'strike' | 'hybrid' | 'throw' | 'grapple'>('all');
   const [tierSearch, setTierSearch] = useState('');
   const [selectedFighterId, setSelectedFighterId] = useState<string | null>(null);
-  const matrixTimerRef = useRef<number | null>(null);
-  const matrixCancelRef = useRef(false);
+  const matrixSchedulerRef = useRef<SimulationScheduler | null>(null);
 
   // --- Deep Telemetry state ---
   const [telemetryMode, setTelemetryMode] = useState<TelemetrySubMode>('roster');
@@ -578,13 +581,19 @@ export function AnalyticsView({
   const [singlePool, setSinglePool] = useState<PoolScope>('kengan');
   const [singleCustomIds, setSingleCustomIds] = useState<string[]>(() => [...KENGAN_CANON_IDS]);
   const [singleCustomOpen, setSingleCustomOpen] = useState(true);
-  const [singleMatchesPerOpp, setSingleMatchesPerOpp] = useState<10 | 20 | 50>(20);
+  const [singleMatchesPerOpp, setSingleMatchesPerOpp] = useState<number>(20);
   const [singleSeed, setSingleSeed] = useState('single2026');
   const [singleRunning, setSingleRunning] = useState(false);
+  const [singlePaused, setSinglePaused] = useState(false);
   const [singleProgress, setSingleProgress] = useState({ done: 0, total: 0 });
   const [singleResult, setSingleResult] = useState<SingleFighterTelemetryResult | null>(null);
-  const singleTimerRef = useRef<number | null>(null);
-  const singleCancelRef = useRef(false);
+  const [lastSingleRun, setLastSingleRun] = useState<{
+    targetId: string;
+    opponentIds: string[];
+    matchesPerOpp: number;
+    seed: string;
+  } | null>(null);
+  const singleSchedulerRef = useRef<SimulationScheduler | null>(null);
 
   // --- Multi-tournament state ---
   const [tourneyPool, setTourneyPool] = useState<PoolScope>('kat32');
@@ -595,21 +604,28 @@ export function AnalyticsView({
   const [tourneySeed, setTourneySeed] = useState('monte2026');
   const [tourneyBattleDamage, setTourneyBattleDamage] = useState(false);
   const [tourneyRunning, setTourneyRunning] = useState(false);
+  const [tourneyPaused, setTourneyPaused] = useState(false);
   const [tourneyProgress, setTourneyProgress] = useState({ done: 0, total: 0 });
   const [tourneyResult, setTourneyResult] = useState<MultiTournamentResult | null>(null);
+  const [lastTourneyRun, setLastTourneyRun] = useState<{
+    poolIds: string[];
+    bracketSize: TournamentSize;
+    runs: 50 | 100 | 200 | 500;
+    battleDamage: boolean;
+    seed: string;
+  } | null>(null);
   const [sortField, setSortField] = useState<TourneySortField>('championRate');
   const [sortAsc, setSortAsc] = useState(false);
-  const tourneyTimerRef = useRef<number | null>(null);
-  const tourneyCancelRef = useRef(false);
+  const tourneySchedulerRef = useRef<SimulationScheduler | null>(null);
 
   useEffect(() => {
     return () => {
-      matrixCancelRef.current = true;
-      singleCancelRef.current = true;
-      tourneyCancelRef.current = true;
-      if (matrixTimerRef.current !== null) window.clearTimeout(matrixTimerRef.current);
-      if (singleTimerRef.current !== null) window.clearTimeout(singleTimerRef.current);
-      if (tourneyTimerRef.current !== null) window.clearTimeout(tourneyTimerRef.current);
+      matrixSchedulerRef.current?.dispose();
+      matrixSchedulerRef.current = null;
+      singleSchedulerRef.current?.dispose();
+      singleSchedulerRef.current = null;
+      tourneySchedulerRef.current?.dispose();
+      tourneySchedulerRef.current = null;
     };
   }, []);
 
@@ -627,131 +643,242 @@ export function AnalyticsView({
   );
 
   const stopMatrix = () => {
-    matrixCancelRef.current = true;
-    if (matrixTimerRef.current !== null) {
-      window.clearTimeout(matrixTimerRef.current);
-      matrixTimerRef.current = null;
-    }
+    matrixSchedulerRef.current?.cancel();
     setMatrixRunning(false);
+    setMatrixPaused(false);
   };
 
-  const startMatrix = () => {
-    if (activeMatrixIds.length < 2) return;
-    stopMatrix();
-    matrixCancelRef.current = false;
-    const nextSeed = `m-${Date.now().toString(36).slice(-5)}-${Math.floor(Math.random() * 900 + 100)}`;
-    setMatrixSeed(nextSeed);
-    const fighters = activeMatrixIds.map((id) => FIGHTER_MAP[id]).filter(Boolean);
-    const runner = createMatchupMatrixRunner(fighters, matchesPerPair, nextSeed);
-    setMatrixRunning(true);
-    setMatrixProgress({ done: 0, total: runner.totalPairs });
-    if (matrixPool === 'custom') setMatrixCustomOpen(false);
+  const toggleMatrixPause = () => {
+    const sched = matrixSchedulerRef.current;
+    if (!sched || !matrixRunning) return;
+    if (matrixPaused) {
+      sched.resume();
+      setMatrixPaused(false);
+    } else {
+      sched.pause();
+      setMatrixPaused(true);
+    }
+  };
 
-    const tick = () => {
-      if (matrixCancelRef.current) return;
-      const done = runner.step(18);
-      setMatrixProgress({ done: runner.getCompletedPairs(), total: runner.totalPairs });
-      if (done) {
-        const res = runner.finalize();
-        setMatrixResult(res);
-        setTelemetryInspectId((prev) =>
-          prev && res.telemetry[prev] ? prev : res.fighterIds[0] ?? null,
-        );
-        setMatrixRunning(false);
-        matrixTimerRef.current = null;
-      } else {
-        matrixTimerRef.current = window.setTimeout(tick, 0);
-      }
-    };
-    matrixTimerRef.current = window.setTimeout(tick, 0);
+  const generateRandomSeed = (prefix: 'm' | 's' | 't') =>
+    `${prefix}-${Date.now().toString(36).slice(-5)}-${Math.floor(Math.random() * 900 + 100)}`;
+
+  const startMatrix = (override?: {
+    fighterIds: string[];
+    matchesPerPair: 4 | 10 | 20;
+    seed: string;
+  }) => {
+    const targetIds = override ? override.fighterIds : activeMatrixIds;
+    const pairCount = override ? override.matchesPerPair : matchesPerPair;
+    if (targetIds.length < 2) return;
+    stopMatrix();
+    const rawSeed = (override ? override.seed : matrixSeed).trim();
+    const resolvedSeed = rawSeed || generateRandomSeed('m');
+    if (resolvedSeed !== matrixSeed) {
+      setMatrixSeed(resolvedSeed);
+    }
+    setLastMatrixRun({
+      fighterIds: [...targetIds],
+      matchesPerPair: pairCount,
+      seed: resolvedSeed,
+    });
+    if (!matrixSchedulerRef.current) {
+      matrixSchedulerRef.current = new SimulationScheduler();
+    }
+    const totalPairs = (targetIds.length * (targetIds.length - 1)) / 2;
+    setMatrixRunning(true);
+    setMatrixPaused(false);
+    setMatrixProgress({ done: 0, total: totalPairs });
+    if (!override && matrixPool === 'custom') setMatrixCustomOpen(false);
+
+    matrixSchedulerRef.current.start(
+      {
+        mode: 'matrix',
+        fighterIds: [...targetIds],
+        matchesPerPair: pairCount,
+        baseSeed: resolvedSeed,
+      },
+      {
+        onProgress: (p) => setMatrixProgress({ done: p.done, total: p.total }),
+        onPaused: () => setMatrixPaused(true),
+        onCancelled: () => {
+          setMatrixRunning(false);
+          setMatrixPaused(false);
+        },
+        onComplete: (res) => {
+          setMatrixResult(res);
+          setTelemetryInspectId((prev) =>
+            prev && res.telemetry[prev] ? prev : res.fighterIds[0] ?? null,
+          );
+          setMatrixRunning(false);
+          setMatrixPaused(false);
+        },
+        onError: () => {
+          setMatrixRunning(false);
+          setMatrixPaused(false);
+        },
+      },
+    );
   };
 
   const stopSingle = () => {
-    singleCancelRef.current = true;
-    if (singleTimerRef.current !== null) {
-      window.clearTimeout(singleTimerRef.current);
-      singleTimerRef.current = null;
-    }
+    singleSchedulerRef.current?.cancel();
     setSingleRunning(false);
+    setSinglePaused(false);
   };
 
-  const startSingle = () => {
-    stopSingle();
-    singleCancelRef.current = false;
-    const target = FIGHTER_MAP[singleTargetId];
-    if (!target) return;
-    const opponents = activeSingleIds
-      .filter((id) => id !== target.id)
-      .map((id) => FIGHTER_MAP[id])
-      .filter(Boolean);
-    if (opponents.length < 1) return;
-    const nextSeed = `s-${Date.now().toString(36).slice(-5)}-${Math.floor(Math.random() * 900 + 100)}`;
-    setSingleSeed(nextSeed);
-    const runner = createSingleFighterTelemetryRunner(
-      target,
-      opponents,
-      singleMatchesPerOpp,
-      nextSeed,
-    );
-    setSingleRunning(true);
-    setSingleProgress({ done: 0, total: runner.totalOpponents });
-    if (singlePool === 'custom') setSingleCustomOpen(false);
+  const toggleSinglePause = () => {
+    const sched = singleSchedulerRef.current;
+    if (!sched || !singleRunning) return;
+    if (singlePaused) {
+      sched.resume();
+      setSinglePaused(false);
+    } else {
+      sched.pause();
+      setSinglePaused(true);
+    }
+  };
 
-    const tick = () => {
-      if (singleCancelRef.current) return;
-      const done = runner.step(4);
-      setSingleProgress({ done: runner.getCompletedOpponents(), total: runner.totalOpponents });
-      if (done) {
-        setSingleResult(runner.finalize());
-        setSingleRunning(false);
-        singleTimerRef.current = null;
-      } else {
-        singleTimerRef.current = window.setTimeout(tick, 0);
-      }
-    };
-    singleTimerRef.current = window.setTimeout(tick, 0);
+  const startSingle = (override?: {
+    targetId: string;
+    opponentIds: string[];
+    matchesPerOpp: number;
+    seed: string;
+  }) => {
+    stopSingle();
+    const targetId = override ? override.targetId : singleTargetId;
+    const target = FIGHTER_MAP[targetId];
+    if (!target) return;
+    const oppIds = (override ? override.opponentIds : activeSingleIds).filter(
+      (id) => id !== target.id && Boolean(FIGHTER_MAP[id]),
+    );
+    if (oppIds.length < 1) return;
+    const perOpp = override ? override.matchesPerOpp : singleMatchesPerOpp;
+    const rawSeed = (override ? override.seed : singleSeed).trim();
+    const resolvedSeed = rawSeed || generateRandomSeed('s');
+    if (resolvedSeed !== singleSeed) {
+      setSingleSeed(resolvedSeed);
+    }
+    setLastSingleRun({
+      targetId: target.id,
+      opponentIds: [...oppIds],
+      matchesPerOpp: perOpp,
+      seed: resolvedSeed,
+    });
+    if (!singleSchedulerRef.current) {
+      singleSchedulerRef.current = new SimulationScheduler();
+    }
+    setSingleRunning(true);
+    setSinglePaused(false);
+    setSingleProgress({ done: 0, total: oppIds.length });
+    if (!override && singlePool === 'custom') setSingleCustomOpen(false);
+
+    singleSchedulerRef.current.start(
+      {
+        mode: 'single',
+        targetId: target.id,
+        opponentIds: [...oppIds],
+        matchesPerOpponent: perOpp,
+        baseSeed: resolvedSeed,
+      },
+      {
+        onProgress: (p) => setSingleProgress({ done: p.done, total: p.total }),
+        onPaused: () => setSinglePaused(true),
+        onCancelled: () => {
+          setSingleRunning(false);
+          setSinglePaused(false);
+        },
+        onComplete: (res) => {
+          setSingleResult(res);
+          setSingleRunning(false);
+          setSinglePaused(false);
+        },
+        onError: () => {
+          setSingleRunning(false);
+          setSinglePaused(false);
+        },
+      },
+    );
   };
 
   const stopTourney = () => {
-    tourneyCancelRef.current = true;
-    if (tourneyTimerRef.current !== null) {
-      window.clearTimeout(tourneyTimerRef.current);
-      tourneyTimerRef.current = null;
-    }
+    tourneySchedulerRef.current?.cancel();
     setTourneyRunning(false);
+    setTourneyPaused(false);
   };
 
-  const startTourney = () => {
-    if (activeTourneyIds.length < tourneyBracketSize) return;
-    stopTourney();
-    tourneyCancelRef.current = false;
-    const nextSeed = `t-${Date.now().toString(36).slice(-5)}-${Math.floor(Math.random() * 900 + 100)}`;
-    setTourneySeed(nextSeed);
-    const runner = createMultiTournamentRunner({
-      poolIds: activeTourneyIds,
-      bracketSize: tourneyBracketSize,
-      runs: tourneyRuns,
-      baseSeed: nextSeed,
-      fighterMap: FIGHTER_MAP,
-      battleDamage: tourneyBattleDamage,
-    });
-    setTourneyRunning(true);
-    setTourneyProgress({ done: 0, total: runner.totalRuns });
-    if (tourneyPool === 'custom') setTourneyCustomOpen(false);
+  const toggleTourneyPause = () => {
+    const sched = tourneySchedulerRef.current;
+    if (!sched || !tourneyRunning) return;
+    if (tourneyPaused) {
+      sched.resume();
+      setTourneyPaused(false);
+    } else {
+      sched.pause();
+      setTourneyPaused(true);
+    }
+  };
 
-    const tick = () => {
-      if (tourneyCancelRef.current) return;
-      const done = runner.step(4);
-      setTourneyProgress({ done: runner.getCompletedRuns(), total: runner.totalRuns });
-      if (done) {
-        setTourneyResult(runner.finalize());
-        setTourneyRunning(false);
-        tourneyTimerRef.current = null;
-      } else {
-        tourneyTimerRef.current = window.setTimeout(tick, 0);
-      }
-    };
-    tourneyTimerRef.current = window.setTimeout(tick, 0);
+  const startTourney = (override?: {
+    poolIds: string[];
+    bracketSize: TournamentSize;
+    runs: 50 | 100 | 200 | 500;
+    battleDamage: boolean;
+    seed: string;
+  }) => {
+    const poolIds = override ? override.poolIds : activeTourneyIds;
+    const bracketSize = override ? override.bracketSize : tourneyBracketSize;
+    const runs = override ? override.runs : tourneyRuns;
+    const battleDamage = override ? override.battleDamage : tourneyBattleDamage;
+    if (poolIds.length < bracketSize) return;
+    stopTourney();
+    const rawSeed = (override ? override.seed : tourneySeed).trim();
+    const resolvedSeed = rawSeed || generateRandomSeed('t');
+    if (resolvedSeed !== tourneySeed) {
+      setTourneySeed(resolvedSeed);
+    }
+    setLastTourneyRun({
+      poolIds: [...poolIds],
+      bracketSize,
+      runs,
+      battleDamage,
+      seed: resolvedSeed,
+    });
+    if (!tourneySchedulerRef.current) {
+      tourneySchedulerRef.current = new SimulationScheduler();
+    }
+    setTourneyRunning(true);
+    setTourneyPaused(false);
+    setTourneyProgress({ done: 0, total: runs });
+    if (!override && tourneyPool === 'custom') setTourneyCustomOpen(false);
+
+    tourneySchedulerRef.current.start(
+      {
+        mode: 'tourney',
+        poolIds: [...poolIds],
+        bracketSize,
+        runs,
+        baseSeed: resolvedSeed,
+        battleDamage,
+      },
+      {
+        onProgress: (p) => setTourneyProgress({ done: p.done, total: p.total }),
+        onPaused: () => setTourneyPaused(true),
+        onCancelled: () => {
+          setTourneyRunning(false);
+          setTourneyPaused(false);
+        },
+        onComplete: (res) => {
+          setTourneyResult(res);
+          setTourneyRunning(false);
+          setTourneyPaused(false);
+        },
+        onError: () => {
+          setTourneyRunning(false);
+          setTourneyPaused(false);
+        },
+      },
+    );
   };
 
   const filteredTierList = useMemo(() => {
@@ -962,22 +1089,47 @@ export function AnalyticsView({
                   value={matrixSeed}
                   disabled={matrixRunning}
                   onChange={(e) => setMatrixSeed(e.target.value)}
+                  placeholder="留空则自动随机"
                 />
               </label>
+
+              <button
+                type="button"
+                className="btn-secondary btn-xs"
+                disabled={matrixRunning}
+                onClick={() => setMatrixSeed(generateRandomSeed('m'))}
+              >
+                随机种子
+              </button>
 
               <div className="btn-group toolbar-cta">
                 <button
                   type="button"
                   className="btn-primary"
                   disabled={matrixRunning || activeMatrixIds.length < 2}
-                  onClick={startMatrix}
+                  onClick={() => startMatrix()}
                 >
                   {matrixRunning ? `计算中 ${matrixPct}%` : `开始循环（${activeMatrixIds.length}人）`}
                 </button>
-                {matrixRunning && (
-                  <button type="button" className="btn-accent" onClick={stopMatrix}>
-                    停止
+                {lastMatrixRun && !matrixRunning && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => startMatrix(lastMatrixRun)}
+                    title={`使用上次条件重跑（${lastMatrixRun.fighterIds.length}人 · 每对${lastMatrixRun.matchesPerPair}场 · 种子 ${lastMatrixRun.seed}）`}
+                  >
+                    同条件重跑
                   </button>
+                )}
+                {matrixRunning && (
+                  <>
+                    <button type="button" className="btn-secondary" onClick={toggleMatrixPause}>
+                      {matrixPaused ? '继续' : '暂停'}
+                    </button>
+                    <button type="button" className="btn-accent" onClick={stopMatrix}>
+                      停止
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -1022,7 +1174,7 @@ export function AnalyticsView({
                 <div className="pool-header">
                   <div>
                     <h3>
-                      强度天梯（{matrixResult.fighterIds.length} 人 · 共 {matrixResult.totalBattles.toLocaleString()} 场）
+                      强度天梯（{matrixResult.fighterIds.length} 人 · 共 {matrixResult.totalBattles.toLocaleString()} 场 · 种子 {matrixResult.baseSeed}）
                     </h3>
                     <span className="subtitle">点击行高亮下方热力图对应行/列</span>
                   </div>
@@ -1204,10 +1356,15 @@ export function AnalyticsView({
                                   key={colId}
                                   className={`hm-cell ${colActive ? 'hm-col-active' : ''}`}
                                   style={getHeatmapCellStyle(cell.winRateA)}
-                                  title={`${rowF?.name} VS ${colF?.name}：胜率 ${cell.winRateA}%（${cell.winsA}胜 / ${cell.winsB}负 / ${cell.draws}平，均 ${cell.avgTurns}T）`}
+                                  title={`${rowF?.name} VS ${colF?.name}：胜率 ${cell.winRateA}%（${cell.winsA}胜 / ${cell.winsB}负 / ${cell.draws}平，共 ${cell.total} 局，均 ${cell.avgTurns}T${cell.total <= 10 ? ' · 低样本提示' : ''}）`}
                                   onClick={() => onOpenMatchupInArena(rowId, colId)}
                                 >
-                                  {Math.round(cell.winRateA)}
+                                  <div>{Math.round(cell.winRateA)}</div>
+                                  {cell.total <= 10 && (
+                                    <div style={{ fontSize: '0.62rem', opacity: 0.85, lineHeight: 1.1 }}>
+                                      {cell.winsA}-{cell.winsB}-{cell.draws}
+                                    </div>
+                                  )}
                                 </td>
                               );
                             })}
@@ -1260,14 +1417,19 @@ export function AnalyticsView({
                       type="button"
                       className="btn-primary"
                       disabled={matrixRunning || activeMatrixIds.length < 2}
-                      onClick={startMatrix}
+                      onClick={() => startMatrix()}
                     >
                       {matrixRunning ? `采集中 ${matrixPct}%` : `采集样本（${activeMatrixIds.length}人）`}
                     </button>
                     {matrixRunning && (
-                      <button type="button" className="btn-accent" onClick={stopMatrix}>
-                        停止
-                      </button>
+                      <>
+                        <button type="button" className="btn-secondary" onClick={toggleMatrixPause}>
+                          {matrixPaused ? '继续' : '暂停'}
+                        </button>
+                        <button type="button" className="btn-accent" onClick={stopMatrix}>
+                          停止
+                        </button>
+                      </>
                     )}
                   </div>
                 </>
@@ -1306,7 +1468,7 @@ export function AnalyticsView({
                   <div className="size-selector">
                     <span className="tool-label">场次/人</span>
                     <div className="size-pills">
-                      {([10, 20, 50] as const).map((cnt) => (
+                      {([20, 50, 100, 200, 500, 1000] as const).map((cnt) => (
                         <button
                           key={cnt}
                           type="button"
@@ -1317,6 +1479,19 @@ export function AnalyticsView({
                           {cnt}场
                         </button>
                       ))}
+                      <input
+                        type="number"
+                        min={1}
+                        max={5000}
+                        value={singleMatchesPerOpp}
+                        disabled={singleRunning}
+                        onChange={(e) => {
+                          const v = Math.max(1, Math.min(5000, Math.floor(Number(e.target.value) || 1)));
+                          setSingleMatchesPerOpp(v);
+                        }}
+                        title="自定义每名对手场次（1~5000）"
+                        style={{ width: '68px', padding: '2px 6px', fontSize: '0.82rem' }}
+                      />
                     </div>
                   </div>
 
@@ -1326,22 +1501,49 @@ export function AnalyticsView({
                       value={singleSeed}
                       disabled={singleRunning}
                       onChange={(e) => setSingleSeed(e.target.value)}
+                      placeholder="留空则自动随机"
                     />
                   </label>
+
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    disabled={singleRunning}
+                    onClick={() => setSingleSeed(generateRandomSeed('s'))}
+                  >
+                    随机种子
+                  </button>
 
                   <div className="btn-group toolbar-cta">
                     <button
                       type="button"
                       className="btn-primary"
                       disabled={singleRunning || activeSingleIds.filter((id) => id !== singleTargetId).length < 1}
-                      onClick={startSingle}
+                      onClick={() => startSingle()}
                     >
-                      {singleRunning ? `体检中 ${singlePct}%` : '开始体检'}
+                      {singleRunning
+                        ? `体检中 ${singlePct}%`
+                        : `开始体检（${(activeSingleIds.filter((id) => id !== singleTargetId).length * singleMatchesPerOpp).toLocaleString()}局）`}
                     </button>
-                    {singleRunning && (
-                      <button type="button" className="btn-accent" onClick={stopSingle}>
-                        停止
+                    {lastSingleRun && !singleRunning && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => startSingle(lastSingleRun)}
+                        title={`使用上次条件重跑（${FIGHTER_MAP[lastSingleRun.targetId]?.name ?? lastSingleRun.targetId} · ${lastSingleRun.opponentIds.length}名对手 · 每人${lastSingleRun.matchesPerOpp}场 · 种子 ${lastSingleRun.seed}）`}
+                      >
+                        同条件重跑
                       </button>
+                    )}
+                    {singleRunning && (
+                      <>
+                        <button type="button" className="btn-secondary" onClick={toggleSinglePause}>
+                          {singlePaused ? '继续' : '暂停'}
+                        </button>
+                        <button type="button" className="btn-accent" onClick={stopSingle}>
+                          停止
+                        </button>
+                      </>
                     )}
                   </div>
                 </>
@@ -1402,7 +1604,7 @@ export function AnalyticsView({
                       <strong>数据导出</strong>
                       <div className="diag-strip">
                         <span className="diag-pill">
-                          {matrixResult.fighterIds.length} 人 · {matrixResult.totalBattles.toLocaleString()} 场
+                          {matrixResult.fighterIds.length} 人 · {matrixResult.totalBattles.toLocaleString()} 场 · 种子 {matrixResult.baseSeed}
                         </span>
                         {rosterDiagnostics.overpowered.length > 0 && (
                           <span className="diag-pill">
@@ -1605,10 +1807,18 @@ export function AnalyticsView({
               )}
 
               {singleResult && (
-                <FighterTelemetryDetailCard
-                  result={singleResult}
-                  onOpenMatchupInArena={onOpenMatchupInArena}
-                />
+                <>
+                  <FighterTelemetryDetailCard
+                    result={singleResult}
+                    onOpenMatchupInArena={onOpenMatchupInArena}
+                  />
+                  <BalanceInsightsPanel
+                    result={singleResult}
+                    poolLabel={POOL_LABELS[singlePool]}
+                    anomalies={singleResult.anomalies}
+                    onJumpToMatch={(a, b) => onOpenMatchupInArena(a, b)}
+                  />
+                </>
               )}
             </>
           )}
@@ -1672,8 +1882,18 @@ export function AnalyticsView({
                   value={tourneySeed}
                   disabled={tourneyRunning}
                   onChange={(e) => setTourneySeed(e.target.value)}
+                  placeholder="留空则自动随机"
                 />
               </label>
+
+              <button
+                type="button"
+                className="btn-secondary btn-xs"
+                disabled={tourneyRunning}
+                onClick={() => setTourneySeed(generateRandomSeed('t'))}
+              >
+                随机种子
+              </button>
 
               <label
                 className="check-label tourney-damage-toggle"
@@ -1693,7 +1913,7 @@ export function AnalyticsView({
                   type="button"
                   className="btn-primary"
                   disabled={tourneyRunning || activeTourneyIds.length < tourneyBracketSize}
-                  onClick={startTourney}
+                  onClick={() => startTourney()}
                   title={
                     activeTourneyIds.length < tourneyBracketSize
                       ? `当前池子仅 ${activeTourneyIds.length} 人，不足 ${tourneyBracketSize} 人赛制`
@@ -1704,10 +1924,25 @@ export function AnalyticsView({
                     ? `连跑中 ${tourneyPct}%`
                     : `模拟 ${tourneyRuns} 届（${activeTourneyIds.length}抽${tourneyBracketSize}）`}
                 </button>
-                {tourneyRunning && (
-                  <button type="button" className="btn-accent" onClick={stopTourney}>
-                    停止
+                {lastTourneyRun && !tourneyRunning && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => startTourney(lastTourneyRun)}
+                    title={`使用上次条件重跑（${lastTourneyRun.poolIds.length}抽${lastTourneyRun.bracketSize} · ${lastTourneyRun.runs}届${lastTourneyRun.battleDamage ? ' · 战损' : ''} · 种子 ${lastTourneyRun.seed}）`}
+                  >
+                    同条件重跑
                   </button>
+                )}
+                {tourneyRunning && (
+                  <>
+                    <button type="button" className="btn-secondary" onClick={toggleTourneyPause}>
+                      {tourneyPaused ? '继续' : '暂停'}
+                    </button>
+                    <button type="button" className="btn-accent" onClick={stopTourney}>
+                      停止
+                    </button>
+                  </>
                 )}
               </div>
             </div>
@@ -1756,7 +1991,7 @@ export function AnalyticsView({
                   <strong>{tourneyResult.runs} 届</strong>
                   <span className="kpi-sub">
                     {tourneyResult.poolSize}抽{tourneyResult.bracketSize} · {tourneyResult.totalMatches.toLocaleString()} 场
-                    {tourneyResult.battleDamage ? ' · 战损模式' : ''}
+                    {tourneyResult.battleDamage ? ' · 战损模式' : ''} · 种子 {tourneyResult.baseSeed}
                   </span>
                 </div>
                 <div className="kpi-card">
@@ -1783,7 +2018,7 @@ export function AnalyticsView({
                   <h3>淘汰赛战绩总榜</h3>
                   <span className="subtitle">
                     点击表头排序 · 参赛池 {tourneyResult.poolSize} 人 / {tourneyResult.bracketSize} 人单败
-                    {tourneyResult.battleDamage ? ' · 战损模式' : ''}
+                    {tourneyResult.battleDamage ? ' · 战损模式' : ''} · 种子 {tourneyResult.baseSeed}
                   </span>
                 </div>
 

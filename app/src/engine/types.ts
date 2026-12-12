@@ -440,6 +440,51 @@ export interface FighterDefinition {
   hooks?: FighterHooks;
 }
 
+export interface SkillBattleLedger {
+  /** 通过实际可用检查（含 canUse）的次数 */
+  readyChecksPassed: number;
+  /** 本局首次通过可用检查的回合（未通过为 null） */
+  firstReadyTurn: number | null;
+  /** 被 onBeforeSkillCast 封锁/拆招的次数 */
+  blockedCount: number;
+  /** 真正进入 execute 的次数（不含被 onBeforeSkillCast 封锁的施放） */
+  executedCount: number;
+  /** 本局首次进入 execute 的回合（未执行为 null） */
+  firstExecutedTurn: number | null;
+  /** 实际触发察觉判定（rollPerception）的次数 */
+  perceptionChecks: number;
+  /** 被常规察觉判定识破的次数（与 blockedCount 分列） */
+  perceivedCount: number;
+  /** 免察觉次数（如对手眩晕/无法行动或 neverPerceiveDirectSkills） */
+  perceptionBypassedCount: number;
+  /** 执行期间伤害被取消或直接回避的次数 */
+  damageCancelledCount: number;
+  /** 造成正数对敌伤害的执行次数（多段按同一次执行去重） */
+  positiveDamageExecutions: number;
+  /** 效果成功执行次数（辅助/组技未被识破，或伤害技造成正数对敌伤害） */
+  effectSuccessExecutions: number;
+  /** 归属该技能的对敌总伤害（含溢出） */
+  damageDealt: number;
+  /** 归属该技能的对敌有效伤害（不含溢出） */
+  effectiveDamageDealt: number;
+}
+
+export interface FormBattleLedger {
+  formKey: string;
+  label: string;
+  /** 本局首次在回合末快照中观察到激活的回合（未激活为 null） */
+  firstActiveTurn: number | null;
+  /** 在回合末固定时点处于激活状态的快照数 */
+  activeSnapshots: number;
+}
+
+export type DefeatCause =
+  | 'none'
+  | 'opponent_ko'
+  | 'fatal_self_damage'
+  | 'deadline_expired'
+  | 'draw';
+
 export interface FighterBattleStats {
   totalDamageDealt: number;
   effectiveDamageDealt: number;
@@ -457,6 +502,16 @@ export interface FighterBattleStats {
   bleedDamageDealt: number;
   damageByLabel: Record<string, number>;
   damageBySkillId: Record<string, number>;
+  /** 属于技能伤害桶（strike_skill/throw_skill）但无法归属到具体技能 ID 的伤害 */
+  unattributedSkillDamage: number;
+  /** 按技能 ID 记账的详细执行、察觉与收益台账（优先覆盖主动技能） */
+  skillLedger: Record<string, SkillBattleLedger>;
+  /** 本局回合末形态有效快照总次数 */
+  formSnapshotsTotal: number;
+  /** 按形态键记账的开启与持续覆盖台账 */
+  formLedger: Record<string, FormBattleLedger>;
+  /** 败局直接原因分类（区分致命自伤、期限判负、对手击倒与平局） */
+  defeatCause: DefeatCause;
   maxSingleHit: { amount: number; label: string; turn: number } | null;
   armorAbsorbed: number;
   passiveMitigated: number;

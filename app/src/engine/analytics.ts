@@ -1,5 +1,18 @@
 import { BattleEngine } from './combatEngine';
 import {
+  buildSideOutcomeStats,
+  computeTurnDistribution,
+  computeWilsonInterval,
+  computeWinRateDeltaPp,
+} from './balanceStats';
+import type {
+  SideOutcomeStats,
+  TurnDistributionStats,
+  WilsonInterval,
+} from './balanceStats';
+import { MatchAnomalyCollector } from './matchAnomalies';
+import type { MatchAnomalyIndex } from './matchAnomalies';
+import {
   canonicalizeFighterIdsForShuffle,
   createTournamentBracket,
   shuffleWithSeed,
@@ -341,11 +354,85 @@ export interface SkillTelemetryEntry {
   category: SkillCategory;
   ct?: number;
   oncePerMatch?: boolean;
+  /** 保留既有语义：含被 onBeforeSkillCast 封锁的施放总次数 */
   totalCasts: number;
   avgCastsPerMatch: number;
   castsPerTurn: number;
   totalDamage: number;
   avgDamagePerCast: number;
+  /** A3 扩展：归属有效伤害（不含溢出） */
+  effectiveDamage: number;
+  /** A3 扩展：该技能归属伤害占角色总对敌伤害百分比（含溢出，零分母为 null） */
+  damageShareOfTotalPct: number | null;
+  /** A3 扩展：至少一次通过实际可用检查的局数 */
+  matchesReady: number;
+  /** A3 扩展：活到技能可用的局数占比（matchesReady / matches，零分母为 null） */
+  readyMatchRatePct: number | null;
+  /** A3 扩展：首次可用回合分布 */
+  firstReadyTurnStats: TurnDistributionStats;
+  /** A3 扩展：被 onBeforeSkillCast 封锁次数（与常规察觉分列） */
+  blockedCount: number;
+  /** A3 扩展：真正进入 execute 的次数 */
+  executedCount: number;
+  /** A3 扩展：至少一次进入 execute 的局数 */
+  matchesExecuted: number;
+  /** A3 扩展：可用后能出手的比例（matchesExecuted / matchesReady，零分母为 null） */
+  executeGivenReadyRatePct: number | null;
+  /** A3 扩展：首次进入 execute 的回合分布 */
+  firstExecutedTurnStats: TurnDistributionStats;
+  /** A3 扩展：整局从未执行该技能的败局数 */
+  lossesNeverExecuted: number;
+  /** A3 扩展：实际触发察觉判定的次数 */
+  perceptionChecks: number;
+  /** A3 扩展：常规察觉判定被识破次数 */
+  perceivedCount: number;
+  /** A3 扩展：常规察觉被识破率（perceivedCount / perceptionChecks，零分母为 null） */
+  perceivedRatePct: number | null;
+  /** A3 扩展：免察觉次数（对手眩晕/无法行动或 neverPerceiveDirectSkills） */
+  perceptionBypassedCount: number;
+  /** A3 扩展：执行期间被取消伤害/直接回避次数 */
+  damageCancelledCount: number;
+  /** A3 扩展：造成正数对敌伤害的执行次数（多段去重） */
+  positiveDamageExecutions: number;
+  /** A3 扩展：伤害技能有效命中率（positiveDamageExecutions / executedCount，零分母或纯状态技为 null） */
+  positiveDamageRatePct: number | null;
+  /** A3 扩展：效果成功执行次数（辅助/组技未被识破，或伤害技造成正数伤害） */
+  effectSuccessExecutions: number;
+  /** A3 扩展：效果成功率（effectSuccessExecutions / executedCount，零分母为 null） */
+  effectSuccessRatePct: number | null;
+}
+
+export interface FormTelemetryEntry {
+  formKey: string;
+  label: string;
+  matchesActivated: number;
+  activationRatePct: number | null;
+  firstActiveTurnStats: TurnDistributionStats;
+  activeSnapshots: number;
+  totalSnapshots: number;
+  /** 回合末固定时点激活快照覆盖率（activeSnapshots / totalSnapshots）；中途开启且回合末仍在激活态计 1 次 */
+  coverageRatePct: number | null;
+  snapshotPolicy: 'turn_end_snapshot';
+}
+
+export interface DefeatCauseSummary {
+  opponentKo: number;
+  fatalSelfDamage: number;
+  deadlineExpired: number;
+  draws: number;
+  /** 败局中存在普通自伤（selfDamageTaken > 0）但死因并非致命自伤的局数 */
+  lossesWithOrdinarySelfDamage: number;
+  /** 致命自伤败局 / 总败局（百分比，零败局为 null） */
+  fatalSelfDamageLossRatePct: number | null;
+  /** 期限判负 / 总败局（百分比，零败局为 null） */
+  deadlineLossRatePct: number | null;
+}
+
+export interface UntrackedSkillNotice {
+  skillId: string;
+  name: string;
+  category: SkillCategory;
+  reason: 'passive_only';
 }
 
 export interface FighterTelemetryProfile {
@@ -439,6 +526,15 @@ export interface FighterTelemetryProfile {
   winReasons: Record<WinReasonCategory, number>;
   lossReasons: Record<WinReasonCategory, number>;
   perSkillStats: SkillTelemetryEntry[];
+  /** 无法归属到具体技能 ID 的技能桶伤害总计与场均 */
+  unattributedSkillDamageTotal: number;
+  avgUnattributedSkillDamagePerMatch: number;
+  /** 明确标记未纳入主动技能台账的被动/派生技 */
+  untrackedSkills: UntrackedSkillNotice[];
+  /** A3 形态开启率与回合末快照覆盖率 */
+  formStats: FormTelemetryEntry[];
+  /** A3 败局原因细分（致命自伤 / 期限判负 / 对手击倒 / 普通自伤） */
+  defeatCauses: DefeatCauseSummary;
   bestMatchups: Array<{ opponentId: string; name: string; winRate: number }>;
   worstMatchups: Array<{ opponentId: string; name: string; winRate: number }>;
 }
@@ -550,6 +646,45 @@ interface TelemetryAccumulator {
   limbBreaksTaken: number;
   severeInjuriesTaken: number;
   skillCasts: Record<string, number>;
+  unattributedSkillDamage: number;
+  skillLedgerAcc: Record<
+    string,
+    {
+      matchesReady: number;
+      firstReadyTurns: number[];
+      blockedCount: number;
+      executedCount: number;
+      matchesExecuted: number;
+      firstExecutedTurns: number[];
+      lossesNeverExecuted: number;
+      perceptionChecks: number;
+      perceivedCount: number;
+      perceptionBypassedCount: number;
+      damageCancelledCount: number;
+      positiveDamageExecutions: number;
+      effectSuccessExecutions: number;
+      damageDealt: number;
+      effectiveDamageDealt: number;
+    }
+  >;
+  formSnapshotsTotal: number;
+  formLedgerAcc: Record<
+    string,
+    {
+      formKey: string;
+      label: string;
+      matchesActivated: number;
+      firstActiveTurns: number[];
+      activeSnapshots: number;
+    }
+  >;
+  defeatCauses: {
+    opponentKo: number;
+    fatalSelfDamage: number;
+    deadlineExpired: number;
+    draws: number;
+    lossesWithOrdinarySelfDamage: number;
+  };
   winReasons: Record<WinReasonCategory, number>;
   lossReasons: Record<WinReasonCategory, number>;
 }
@@ -614,6 +749,17 @@ function createAccumulator(def: FighterDefinition): TelemetryAccumulator {
     limbBreaksTaken: 0,
     severeInjuriesTaken: 0,
     skillCasts: {},
+    unattributedSkillDamage: 0,
+    skillLedgerAcc: {},
+    formSnapshotsTotal: 0,
+    formLedgerAcc: {},
+    defeatCauses: {
+      opponentKo: 0,
+      fatalSelfDamage: 0,
+      deadlineExpired: 0,
+      draws: 0,
+      lossesWithOrdinarySelfDamage: 0,
+    },
     winReasons: createEmptyReasons(),
     lossReasons: createEmptyReasons(),
   };
@@ -706,6 +852,103 @@ function recordBattleForSide(acc: TelemetryAccumulator, state: BattleState, side
       acc.skillCasts[skillId] = (acc.skillCasts[skillId] ?? 0) + cnt;
     }
   }
+
+  // A3 扩展采集聚合
+  acc.unattributedSkillDamage += s.unattributedSkillDamage ?? 0;
+  const isLoss = Boolean(state.winner && state.winner !== 'draw' && state.winner !== side);
+  if (state.winner === 'draw' || !state.winner) {
+    acc.defeatCauses.draws += 1;
+  } else if (isLoss) {
+    if (s.defeatCause === 'fatal_self_damage') {
+      acc.defeatCauses.fatalSelfDamage += 1;
+    } else if (s.defeatCause === 'deadline_expired') {
+      acc.defeatCauses.deadlineExpired += 1;
+    } else {
+      acc.defeatCauses.opponentKo += 1;
+      if (s.selfDamageTaken > 0) {
+        acc.defeatCauses.lossesWithOrdinarySelfDamage += 1;
+      }
+    }
+  }
+
+  const activeSkillIds = new Set(acc.def.skills.filter((sk) => !sk.passiveOnly).map((sk) => sk.id));
+  for (const skId of Object.keys(s.skillLedger ?? {})) {
+    activeSkillIds.add(skId);
+  }
+  for (const skId of activeSkillIds) {
+    let skAcc = acc.skillLedgerAcc[skId];
+    if (!skAcc) {
+      skAcc = {
+        matchesReady: 0,
+        firstReadyTurns: [],
+        blockedCount: 0,
+        executedCount: 0,
+        matchesExecuted: 0,
+        firstExecutedTurns: [],
+        lossesNeverExecuted: 0,
+        perceptionChecks: 0,
+        perceivedCount: 0,
+        perceptionBypassedCount: 0,
+        damageCancelledCount: 0,
+        positiveDamageExecutions: 0,
+        effectSuccessExecutions: 0,
+        damageDealt: 0,
+        effectiveDamageDealt: 0,
+      };
+      acc.skillLedgerAcc[skId] = skAcc;
+    }
+    const ledger = s.skillLedger?.[skId];
+    if (ledger) {
+      if (ledger.readyChecksPassed > 0) {
+        skAcc.matchesReady += 1;
+        if (ledger.firstReadyTurn !== null) {
+          skAcc.firstReadyTurns.push(ledger.firstReadyTurn);
+        }
+      }
+      skAcc.blockedCount += ledger.blockedCount;
+      skAcc.executedCount += ledger.executedCount;
+      if (ledger.executedCount > 0) {
+        skAcc.matchesExecuted += 1;
+        if (ledger.firstExecutedTurn !== null) {
+          skAcc.firstExecutedTurns.push(ledger.firstExecutedTurn);
+        }
+      } else if (isLoss) {
+        skAcc.lossesNeverExecuted += 1;
+      }
+      skAcc.perceptionChecks += ledger.perceptionChecks;
+      skAcc.perceivedCount += ledger.perceivedCount;
+      skAcc.perceptionBypassedCount += ledger.perceptionBypassedCount;
+      skAcc.damageCancelledCount += ledger.damageCancelledCount;
+      skAcc.positiveDamageExecutions += ledger.positiveDamageExecutions;
+      skAcc.effectSuccessExecutions += ledger.effectSuccessExecutions;
+      skAcc.damageDealt += ledger.damageDealt;
+      skAcc.effectiveDamageDealt += ledger.effectiveDamageDealt;
+    } else if (isLoss) {
+      skAcc.lossesNeverExecuted += 1;
+    }
+  }
+
+  acc.formSnapshotsTotal += s.formSnapshotsTotal ?? 0;
+  for (const [formKey, fl] of Object.entries(s.formLedger ?? {})) {
+    let fAcc = acc.formLedgerAcc[formKey];
+    if (!fAcc) {
+      fAcc = {
+        formKey: fl.formKey,
+        label: fl.label,
+        matchesActivated: 0,
+        firstActiveTurns: [],
+        activeSnapshots: 0,
+      };
+      acc.formLedgerAcc[formKey] = fAcc;
+    }
+    if (fl.activeSnapshots > 0) {
+      fAcc.matchesActivated += 1;
+      if (fl.firstActiveTurn !== null) {
+        fAcc.firstActiveTurns.push(fl.firstActiveTurn);
+      }
+      fAcc.activeSnapshots += fl.activeSnapshots;
+    }
+  }
 }
 
 const r2 = (n: number) => Number(n.toFixed(2));
@@ -721,12 +964,25 @@ function finalizeAccumulator(
   const t = Math.max(1, acc.totalTurns);
   const dmgTotal = Math.max(1, acc.damageDealt);
 
+  const safeRatePct = (num: number, den: number): number | null =>
+    den > 0 ? r1((num / den) * 100) : null;
+
   const perSkillStats: SkillTelemetryEntry[] = acc.def.skills
     .filter((sk) => !sk.passiveOnly)
     .map((sk) => {
       const totalCasts = acc.skillCasts[sk.id] ?? 0;
-      const exactSkillDmg = acc.damageBySkillId[sk.id] ?? 0;
+      const skAcc = acc.skillLedgerAcc[sk.id];
+      const exactSkillDmg = skAcc && skAcc.damageDealt > 0 ? skAcc.damageDealt : (acc.damageBySkillId[sk.id] ?? 0);
       const totalDamage = exactSkillDmg > 0 ? exactSkillDmg : (acc.damageByLabel[sk.name] ?? 0);
+      const effectiveDamage = skAcc?.effectiveDamageDealt ?? 0;
+      const executedCount = skAcc?.executedCount ?? 0;
+      const matchesReady = skAcc?.matchesReady ?? 0;
+      const matchesExecuted = skAcc?.matchesExecuted ?? 0;
+      const perceptionChecks = skAcc?.perceptionChecks ?? 0;
+      const perceivedCount = skAcc?.perceivedCount ?? 0;
+      const positiveDamageExecutions = skAcc?.positiveDamageExecutions ?? 0;
+      const effectSuccessExecutions = skAcc?.effectSuccessExecutions ?? 0;
+      const isDamageSkill = sk.category === 'strike' || sk.category === 'throw';
       return {
         skillId: sk.id,
         name: sk.name,
@@ -738,8 +994,63 @@ function finalizeAccumulator(
         castsPerTurn: r2(totalCasts / t),
         totalDamage,
         avgDamagePerCast: totalCasts > 0 ? r2(totalDamage / totalCasts) : 0,
+        effectiveDamage,
+        damageShareOfTotalPct: safeRatePct(totalDamage, acc.damageDealt),
+        matchesReady,
+        readyMatchRatePct: safeRatePct(matchesReady, acc.matches),
+        firstReadyTurnStats: computeTurnDistribution(skAcc?.firstReadyTurns ?? []),
+        blockedCount: skAcc?.blockedCount ?? 0,
+        executedCount,
+        matchesExecuted,
+        executeGivenReadyRatePct: safeRatePct(matchesExecuted, matchesReady),
+        firstExecutedTurnStats: computeTurnDistribution(skAcc?.firstExecutedTurns ?? []),
+        lossesNeverExecuted: skAcc?.lossesNeverExecuted ?? 0,
+        perceptionChecks,
+        perceivedCount,
+        perceivedRatePct: safeRatePct(perceivedCount, perceptionChecks),
+        perceptionBypassedCount: skAcc?.perceptionBypassedCount ?? 0,
+        damageCancelledCount: skAcc?.damageCancelledCount ?? 0,
+        positiveDamageExecutions,
+        positiveDamageRatePct: isDamageSkill
+          ? safeRatePct(positiveDamageExecutions, executedCount)
+          : null,
+        effectSuccessExecutions,
+        effectSuccessRatePct: safeRatePct(effectSuccessExecutions, executedCount),
       };
     });
+
+  const untrackedSkills: UntrackedSkillNotice[] = acc.def.skills
+    .filter((sk) => Boolean(sk.passiveOnly))
+    .map((sk) => ({
+      skillId: sk.id,
+      name: sk.name,
+      category: sk.category,
+      reason: 'passive_only' as const,
+    }));
+
+  const formStats: FormTelemetryEntry[] = Object.values(acc.formLedgerAcc)
+    .map((fAcc) => ({
+      formKey: fAcc.formKey,
+      label: fAcc.label,
+      matchesActivated: fAcc.matchesActivated,
+      activationRatePct: safeRatePct(fAcc.matchesActivated, acc.matches),
+      firstActiveTurnStats: computeTurnDistribution(fAcc.firstActiveTurns),
+      activeSnapshots: fAcc.activeSnapshots,
+      totalSnapshots: acc.formSnapshotsTotal,
+      coverageRatePct: safeRatePct(fAcc.activeSnapshots, acc.formSnapshotsTotal),
+      snapshotPolicy: 'turn_end_snapshot' as const,
+    }))
+    .sort((a, b) => b.activeSnapshots - a.activeSnapshots);
+
+  const defeatCauses: DefeatCauseSummary = {
+    opponentKo: acc.defeatCauses.opponentKo,
+    fatalSelfDamage: acc.defeatCauses.fatalSelfDamage,
+    deadlineExpired: acc.defeatCauses.deadlineExpired,
+    draws: acc.defeatCauses.draws,
+    lossesWithOrdinarySelfDamage: acc.defeatCauses.lossesWithOrdinarySelfDamage,
+    fatalSelfDamageLossRatePct: safeRatePct(acc.defeatCauses.fatalSelfDamage, acc.losses),
+    deadlineLossRatePct: safeRatePct(acc.defeatCauses.deadlineExpired, acc.losses),
+  };
 
   const sortedOpps = [...oppCells]
     .map((c) => ({
@@ -846,6 +1157,11 @@ function finalizeAccumulator(
     winReasons: { ...acc.winReasons },
     lossReasons: { ...acc.lossReasons },
     perSkillStats,
+    unattributedSkillDamageTotal: acc.unattributedSkillDamage,
+    avgUnattributedSkillDamagePerMatch: r2(acc.unattributedSkillDamage / m),
+    untrackedSkills,
+    formStats,
+    defeatCauses,
     bestMatchups: sortedOpps.slice(0, 5),
     worstMatchups: [...sortedOpps].reverse().slice(0, 5),
   };
@@ -1027,12 +1343,55 @@ export function computeMatchupMatrix(
   return runner.finalize();
 }
 
+export interface SingleBattleSummary {
+  /** 全局递增对局序号（从 0 开始，用于同分稳定排序） */
+  globalIndex: number;
+  opponentId: string;
+  opponentName: string;
+  /** 该对手下的局序 k（从 0 开始） */
+  matchIndex: number;
+  /** 目标角色所在侧（偶数局 A，奇数局 B） */
+  targetSide: Side;
+  fighterAId: string;
+  fighterBId: string;
+  seed: string;
+  outcome: 'win' | 'loss' | 'draw';
+  turns: number;
+  targetFinalHp: number;
+  opponentFinalHp: number;
+  winReason?: string;
+}
+
+export interface SingleBattleCompleteEvent {
+  summary: SingleBattleSummary;
+  state: BattleState;
+  target: FighterDefinition;
+  opponent: FighterDefinition;
+}
+
+export interface SingleFighterTelemetryOptions {
+  maxTurns?: number;
+  recordMatchSummaries?: boolean;
+  collectAnomalies?: boolean;
+  maxAnomaliesPerCategory?: number;
+  codeVersion?: string;
+  onBattleComplete?: (event: SingleBattleCompleteEvent) => void;
+}
+
 export interface SingleFighterTelemetryResult {
   fighterId: string;
   matchesPerOpponent: number;
   totalBattles: number;
+  maxTurns?: number;
   baseSeed: string | number;
+  seedAlgorithm?: 'single_fighter_v1';
+  swapPolicy?: 'even_A_odd_B';
   profile: FighterTelemetryProfile;
+  wilson95?: WilsonInterval | null;
+  sideA?: SideOutcomeStats;
+  sideB?: SideOutcomeStats;
+  sideDiffPp?: number | null;
+  turnStats?: TurnDistributionStats;
   opponentBreakdown: Array<{
     opponentId: string;
     name: string;
@@ -1042,8 +1401,14 @@ export interface SingleFighterTelemetryResult {
     draws: number;
     total: number;
     winRate: number;
+    wilson95?: WilsonInterval | null;
+    sideA?: SideOutcomeStats;
+    sideB?: SideOutcomeStats;
     avgTurns: number;
+    medianTurns?: number | null;
   }>;
+  matchSummaries?: SingleBattleSummary[];
+  anomalies?: MatchAnomalyIndex;
 }
 
 export interface SingleFighterTelemetryRunner {
@@ -1058,15 +1423,33 @@ export function createSingleFighterTelemetryRunner(
   opponents: readonly FighterDefinition[],
   matchesPerOpponent: number,
   baseSeed: string | number = 2026,
+  options?: SingleFighterTelemetryOptions,
 ): SingleFighterTelemetryRunner {
   const safeMatches = Math.max(1, Math.floor(matchesPerOpponent));
+  const maxTurns = Math.max(1, Math.floor(options?.maxTurns ?? 60));
+  const recordMatchSummaries = Boolean(options?.recordMatchSummaries);
+  const collectAnomalies = options?.collectAnomalies ?? true;
+  const anomalyCollector = collectAnomalies
+    ? new MatchAnomalyCollector({
+        maxPerCategory: options?.maxAnomaliesPerCategory ?? 5,
+        maxTurns,
+        codeVersion: options?.codeVersion ?? 'unknown',
+      })
+    : null;
+  const onBattleComplete = options?.onBattleComplete;
   const oppList = opponents.filter((o) => o.id !== target.id);
   const acc = createAccumulator(target);
   const oppCells: PairwiseCell[] = [];
   const breakdown: SingleFighterTelemetryResult['opponentBreakdown'] = [];
   const nameMap = new Map<string, string>(oppList.map((o) => [o.id, o.name]));
+  const allTurns: number[] = [];
+  const matchSummaries: SingleBattleSummary[] | undefined = recordMatchSummaries ? [] : undefined;
+
+  const totalSideA = { wins: 0, losses: 0, draws: 0, total: 0 };
+  const totalSideB = { wins: 0, losses: 0, draws: 0, total: 0 };
 
   let oppIdx = 0;
+  let globalIndex = 0;
 
   const step = (batchSize = 4): boolean => {
     const end = Math.min(oppList.length, oppIdx + Math.max(1, batchSize));
@@ -1076,25 +1459,84 @@ export function createSingleFighterTelemetryRunner(
       let losses = 0;
       let draws = 0;
       let turns = 0;
+      const oppTurns: number[] = [];
+      const oppSideA = { wins: 0, losses: 0, draws: 0, total: 0 };
+      const oppSideB = { wins: 0, losses: 0, draws: 0, total: 0 };
 
       for (let k = 0; k < safeMatches; k++) {
         const seed = `${baseSeed}-single-${target.id}-${opp.id}-${k}`;
         const swap = k % 2 === 1;
         const result = swap
-          ? new BattleEngine(opp, target, seed).runFullBattle(60)
-          : new BattleEngine(target, opp, seed).runFullBattle(60);
+          ? new BattleEngine(opp, target, seed).runFullBattle(maxTurns)
+          : new BattleEngine(target, opp, seed).runFullBattle(maxTurns);
 
         const targetSide: Side = swap ? 'B' : 'A';
+        const oppSide: Side = swap ? 'A' : 'B';
         recordBattleForSide(acc, result, targetSide);
 
         turns += result.turn;
-        if (result.winner === 'draw' || !result.winner) draws += 1;
-        else if (result.winner === targetSide) wins += 1;
-        else losses += 1;
+        oppTurns.push(result.turn);
+        allTurns.push(result.turn);
+
+        const sideAcc = targetSide === 'A' ? oppSideA : oppSideB;
+        const totalSideAcc = targetSide === 'A' ? totalSideA : totalSideB;
+        sideAcc.total += 1;
+        totalSideAcc.total += 1;
+
+        let outcome: 'win' | 'loss' | 'draw';
+        if (result.winner === 'draw' || !result.winner) {
+          draws += 1;
+          sideAcc.draws += 1;
+          totalSideAcc.draws += 1;
+          outcome = 'draw';
+        } else if (result.winner === targetSide) {
+          wins += 1;
+          sideAcc.wins += 1;
+          totalSideAcc.wins += 1;
+          outcome = 'win';
+        } else {
+          losses += 1;
+          sideAcc.losses += 1;
+          totalSideAcc.losses += 1;
+          outcome = 'loss';
+        }
+
+        if (matchSummaries || onBattleComplete || anomalyCollector) {
+          const summary: SingleBattleSummary = {
+            globalIndex,
+            opponentId: opp.id,
+            opponentName: opp.name,
+            matchIndex: k,
+            targetSide,
+            fighterAId: swap ? opp.id : target.id,
+            fighterBId: swap ? target.id : opp.id,
+            seed,
+            outcome,
+            turns: result.turn,
+            targetFinalHp: result.fighters[targetSide].hp,
+            opponentFinalHp: result.fighters[oppSide].hp,
+            winReason: result.winReason,
+          };
+          if (matchSummaries) {
+            matchSummaries.push(summary);
+          }
+          if (anomalyCollector || onBattleComplete) {
+            const ev: SingleBattleCompleteEvent = {
+              summary,
+              state: result,
+              target,
+              opponent: opp,
+            };
+            anomalyCollector?.observe(ev);
+            onBattleComplete?.(ev);
+          }
+        }
+        globalIndex += 1;
       }
 
       const winRate = r1((wins / safeMatches) * 100);
       const avgTurns = r1(turns / safeMatches);
+      const oppTurnDist = computeTurnDistribution(oppTurns);
       oppCells.push({
         fighterAId: target.id,
         fighterBId: opp.id,
@@ -1114,7 +1556,11 @@ export function createSingleFighterTelemetryRunner(
         draws,
         total: safeMatches,
         winRate,
+        wilson95: computeWilsonInterval(wins, safeMatches),
+        sideA: buildSideOutcomeStats(oppSideA),
+        sideB: buildSideOutcomeStats(oppSideB),
         avgTurns,
+        medianTurns: oppTurnDist.median,
       });
     }
     return oppIdx >= oppList.length;
@@ -1127,13 +1573,31 @@ export function createSingleFighterTelemetryRunner(
         : 0;
     const profile = finalizeAccumulator(acc, classifyTier(avgRate), oppCells, nameMap);
     const sortedBreakdown = [...breakdown].sort((a, b) => b.winRate - a.winRate);
+    const sideAStats = buildSideOutcomeStats(totalSideA);
+    const sideBStats = buildSideOutcomeStats(totalSideB);
     return {
       fighterId: target.id,
       matchesPerOpponent: safeMatches,
       totalBattles: oppList.length * safeMatches,
+      maxTurns,
       baseSeed,
+      seedAlgorithm: 'single_fighter_v1',
+      swapPolicy: 'even_A_odd_B',
       profile,
+      wilson95: computeWilsonInterval(acc.wins, acc.matches),
+      sideA: sideAStats,
+      sideB: sideBStats,
+      sideDiffPp: computeWinRateDeltaPp(
+        totalSideB.wins,
+        totalSideB.total,
+        totalSideA.wins,
+        totalSideA.total,
+        2,
+      ),
+      turnStats: computeTurnDistribution(allTurns),
       opponentBreakdown: sortedBreakdown,
+      ...(matchSummaries ? { matchSummaries } : {}),
+      ...(anomalyCollector ? { anomalies: anomalyCollector.finalize() } : {}),
     };
   };
 
@@ -1150,12 +1614,14 @@ export function computeSingleFighterTelemetry(
   opponents: readonly FighterDefinition[],
   matchesPerOpponent: number,
   baseSeed: string | number = 2026,
+  options?: SingleFighterTelemetryOptions,
 ): SingleFighterTelemetryResult {
   const runner = createSingleFighterTelemetryRunner(
     target,
     opponents,
     matchesPerOpponent,
     baseSeed,
+    options,
   );
   runner.step(runner.totalOpponents + 1);
   return runner.finalize();
