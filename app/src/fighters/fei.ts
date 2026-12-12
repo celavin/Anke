@@ -27,13 +27,13 @@ export const feiFighter: FighterDefinition = {
   passives: [
     {
       name: '虎之器·新派生二虎流',
-      flavor: '王马，你师父教你的二虎流，和我的可不太一样。',
+      flavor: '二虎流也是会与时俱进的嘛。',
       description:
         '仅常态生效。受到打击系与投系技能伤害 -2，自身受到的 1 个大伤害视为小伤害。\n普通打击造成中伤害时，使对手下回合 ATK -10。造成特大伤害时，追加 2 点投技伤害。',
     },
     {
       name: '神魔',
-      flavor: '两次心跳之间，他等了若槻好久。',
+      flavor: '好慢啊……所有的一切。',
       description:
         '存活且 Hp ≤ 14 时立即开启，最迟在第 5 回合开始时开启，持续至比赛结束。\n失去【虎之器·新派生二虎流】的全部效果，自身受击表第 1 格回避改为小伤害。\n基础 ATK +25，基础察觉 +10。自身普通打击的小、中伤害视为大伤害。普通打击伤害 +2，特大伤害额外再 +2。\n开启当回合不扣血。此后每回合开始时依次承受 1、2、3 点真实自伤，之后每回合固定 3 点，均可致命。',
     },
@@ -42,7 +42,7 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_flashfire_flick',
       name: '闪火·弹指',
-      flavor: '大叔，回神啦。',
+      flavor: '开个玩笑啦！',
       category: 'strike',
       ct: 3,
       priority: 6,
@@ -89,7 +89,7 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_weeping_willow',
       name: '操流型·柳与消力',
-      flavor: '专门为了对付二虎流练的？真辛苦啊。',
+      flavor: '这种程度的力量，还给你好了。',
       category: 'throw',
       ct: 4,
       priority: 6,
@@ -121,7 +121,7 @@ export const feiFighter: FighterDefinition = {
     {
       id: 'fei_blood_bullets',
       name: '血弹',
-      flavor: '你看，连我的血都比你快。',
+      flavor: '啊，浪费了不少呢。',
       category: 'strike',
       ct: 3,
       priority: 7,

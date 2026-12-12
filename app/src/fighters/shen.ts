@@ -40,7 +40,7 @@ export const shenFighter: FighterDefinition = {
     },
     {
       name: '手下留情',
-      flavor: '我也想跟你多打一会儿嘛。',
+      flavor: '这样应该就差不多了吧？',
       description:
         '每次常规拼点最终落败后，自身基础 ATK 永久 +10，本场最多 3 次。\n以【原理】反超后不计为落败。组技对抗和直接指定拼点胜负均不计入。\n第一次解除限制后解锁【再来一次】。',
     },
@@ -49,7 +49,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_try_again',
       name: '再来一次',
-      flavor: '咦？刚才那一下，我可没让你啊。',
+      flavor: '哦？刚才那个挺有意思的。',
       category: 'throw',
       ct: 3,
       priority: 6,
@@ -85,7 +85,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_straight_punch',
       name: '正拳',
-      flavor: '王马，肩膀再往这边挪一点。对，就这么多。',
+      flavor: '谁都会的招式',
       category: 'strike',
       ct: 5,
       oncePerMatch: true,
@@ -122,7 +122,7 @@ export const shenFighter: FighterDefinition = {
     {
       id: 'shen_light_brush',
       name: '轻拂',
-      flavor: '仿佛替人掸去了肩上的灰。',
+      flavor: '只是稍微碰了一下而已。',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·受击表替换',

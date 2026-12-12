@@ -18,13 +18,13 @@ export const gojoFighter: FighterDefinition = {
   passives: [
     {
       name: '无下限术式·不可侵',
-      flavor: '来，手伸出来。对，就这样碰我试试。',
+      flavor: '差一点点就碰到了呢',
       description:
         '每回合自动截停下列事件中最先发生的一次，次数共用。\n普通打击的小伤害、打击系或投系技能的直接伤害、对手对自身发动的组技起手。\n截停伤害只使该段伤害归零。截停组技则本次组技不成立。\n真实伤害与无视护甲伤害可穿过，不消耗次数。自身术式熔断或身处对手领域时失效。',
     },
     {
       name: '六眼',
-      flavor: '这双眼睛告诉我，你就是夏油杰。……你到底是谁？',
+      flavor: '看得太清楚，有时候也挺累的。',
       description:
         '对已见过的技能进行察觉判定时，察觉 +20。\n本场分别施展过【苍】与【赫】后，解锁【茈】。被对手察觉仍计入，施展前被封锁则不计入。\n术式熔断时仍保留察觉加成与施展记录，无法施展主动技能。',
     },
@@ -33,7 +33,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_blue',
       name: '术式顺转·苍',
-      flavor: '挨了五条老师一拳的感想？两名学生异口同声：「吐了。」',
+      flavor: '稍微有点粗暴哦。',
       category: 'strike',
       ct: 3,
       priority: 5,
@@ -66,7 +66,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_red',
       name: '术式反转·赫',
-      flavor: '啊……原来是这么一回事啊。',
+      flavor: '啊……原来如此。',
       category: 'strike',
       ct: 4,
       priority: 7,
@@ -99,7 +99,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_hollow_purple',
       name: '虚式·茈',
-      flavor: '那年夏天，「最强」渐渐成了一个人的称呼。',
+      flavor: '天上天下，唯我独尊',
       category: 'strike',
       ct: 5,
       oncePerMatch: true,
@@ -136,7 +136,7 @@ export const gojoFighter: FighterDefinition = {
     {
       id: 'gojo_unlimited_void',
       name: '领域展开·无量空处',
-      flavor: '悠仁，靠近点。接下来这部分很重要。',
+      flavor: '欢迎来到无限的内侧。',
       category: 'status',
       phase: 'status',
       ct: 6,

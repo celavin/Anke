@@ -17,7 +17,7 @@ export const sukunaFighter: FighterDefinition = {
   passives: [
     {
       name: '生得术式·御厨子',
-      flavor: '饿了便吃，碍眼便杀。',
+      flavor: '随心所欲，为所欲为',
       description:
         '每回合首次以普通打击对对手造成实际伤害后，若对手尚未流血，追加【解】。若命中前对手已在流血，改为追加【捌】。\n以本次普通打击结算前的流血状态为准。追加效果不触发自身。术式熔断时无法追加，也无法使用主动技能。',
     },
@@ -26,7 +26,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_dismantle',
       name: '解·连斩',
-      flavor: '我许你抬头了么？',
+      flavor: '无聊透顶。',
       category: 'strike',
       ct: 3,
       priority: 5,
@@ -60,7 +60,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_malevolent_shrine',
       name: '领域展开·伏魔御厨子',
-      flavor: '不借画布，凭空作画。',
+      flavor: '于虚空中作画的神技',
       category: 'status',
       phase: 'status',
       ct: 6,
@@ -83,7 +83,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_fuga',
       name: '灶·「开」',
-      flavor: '来，咒灵。就用你最拿手的火吧。',
+      flavor: '来，陪你玩玩火。',
       category: 'strike',
       ct: 1,
       oncePerMatch: true,
@@ -120,7 +120,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_dismantle_slot',
       name: '解',
-      flavor: '宿傩尚未抬手。',
+      flavor: '一分为二',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·御厨子',
@@ -130,7 +130,7 @@ export const sukunaFighter: FighterDefinition = {
     {
       id: 'sukuna_cleave_slot',
       name: '捌',
-      flavor: '哦？倒是有副好筋骨。',
+      flavor: '倒是有几分本事。',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·御厨子',
