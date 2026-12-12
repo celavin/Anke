@@ -54,8 +54,8 @@ export interface FighterMetadata {
   inKat32?: boolean;
   /** 显式声明的机制标签（用于统计与图鉴，不参与战斗判定） */
   mechanicTags: readonly MechanicTagId[];
-  /** 若由代码作为唯一真相源托管同步至 角色卡/<filename>，填文件名；未托管原帖摘录留空 */
-  managedCardFilename?: string;
+  /** 每名注册角色对应的唯一 TXT 文件名，位于 角色卡/ */
+  managedCardFilename: string;
 }
 
 export interface ManagedCardEntry {
@@ -128,47 +128,47 @@ export const KAT32_CANONICAL_IDS: readonly string[] = [
 
 export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   // === 拳愿阿修罗：原著 32 强 ===
-  { id: 'ohma', work: 'kengan_ashura', affiliation: '乃木集团 / 二虎流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'counter', 'form_change', 'grapple', 'self_damage'] },
-  { id: 'kanoh', work: 'kengan_ashura', affiliation: '大日本银行 / 灭堂之牙', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'form_change', 'scaling', 'perception'] },
-  { id: 'kuroki', work: 'kengan_ashura', affiliation: '摩托头汽车 / 怪腕流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'counter', 'perception', 'bleed_dot'] },
-  { id: 'wakatsuki', work: 'kengan_ashura', affiliation: '古海制药 / 全接触空手道', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'scaling'] },
-  { id: 'gaolang', work: 'kengan_ashura', affiliation: '八咫贸易 / 泰拳·拳击', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'multi_hit', 'counter'] },
-  { id: 'hatsumi', work: 'kengan_ashura', affiliation: '乃木集团 / 初见流合气道', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'perception', 'limb_break'] },
-  { id: 'raian', work: 'kengan_ashura', affiliation: '义武房地产 / 吴一族', inKenganCanonPool: true, inKat32: true, mechanicTags: ['form_change', 'multi_hit', 'self_damage'] },
-  { id: 'mikazuchi', work: 'kengan_ashura', affiliation: '皇樱学园 / 雷心流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['multi_hit', 'stun_control'] },
-  { id: 'akoya', work: 'kengan_ashura', affiliation: '若樱生命 / 泰穗流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'counter', 'perception'] },
-  { id: 'julius', work: 'kengan_ashura', affiliation: '东洋电力 / 绝对力量', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'high_armor'] },
-  { id: 'cosmo', work: 'kengan_ashura', affiliation: '西品治警备 / 巴西柔术', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'grapple', 'perception'] },
-  { id: 'meguro', work: 'kengan_ashura', affiliation: '东洋电力 / 柔道', inKenganCanonPool: true, inKat32: true, mechanicTags: ['grapple', 'scaling'] },
-  { id: 'murobuchi', work: 'kengan_ashura', affiliation: '联合证券 / 十项全能', inKenganCanonPool: true, inKat32: true, mechanicTags: ['scaling'] },
-  { id: 'adam', work: 'kengan_ashura', affiliation: 'BOSS汉堡 / 街头斗殴', inKenganCanonPool: true, inKat32: true, mechanicTags: ['stun_control'] },
-  { id: 'rihito', work: 'kengan_ashura', affiliation: 'SF冷机 / 理人流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'bleed_dot'] },
-  { id: 'kiozan', work: 'kengan_ashura', affiliation: '麻古美堂 / 古相扑', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'stun_control'] },
-  { id: 'sekibayashi', work: 'kengan_ashura', affiliation: '犍陀罗 / 职业摔角', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'counter'] },
-  { id: 'chiba', work: 'kengan_ashura', affiliation: '青木演艺 / 无形模仿', inKenganCanonPool: true, inKat32: true, mechanicTags: ['scaling', 'domain_special'] },
-  { id: 'nikaido', work: 'kengan_ashura', affiliation: '东洋电力 / 天狼拳', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'stun_control'] },
-  { id: 'inaba', work: 'kengan_ashura', affiliation: '奔雷建设 / 因幡流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['grapple', 'form_change'] },
-  { id: 'kiryu', work: 'kengan_ashura', affiliation: '皇樱学园 / 狐影流·二虎流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'form_change', 'limb_break'] },
-  { id: 'bando', work: 'kengan_ashura', affiliation: '帝都大学 / 极柔韧体', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'stun_control'] },
-  { id: 'nezu', work: 'kengan_ashura', affiliation: '十王通信 / 毘沙门', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard'] },
-  { id: 'muteba', work: 'kengan_ashura', affiliation: '岩美重工 / 雇佣兵杀术', inKenganCanonPool: true, inKat32: true, mechanicTags: ['perception', 'limb_break', 'bleed_dot'] },
-  { id: 'mokichi', work: 'kengan_ashura', affiliation: '战神金融 / 巴顿术', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'grapple'] },
-  { id: 'okubo', work: 'kengan_ashura', affiliation: '木户武道具 / 综合格斗', inKenganCanonPool: true, inKat32: true, mechanicTags: ['grapple', 'scaling'] },
-  { id: 'hanafusa', work: 'kengan_ashura', affiliation: '帝都大学 / 改造人体', inKenganCanonPool: true, inKat32: true, mechanicTags: ['bleed_dot', 'domain_special'] },
-  { id: 'kaneda', work: 'kengan_ashura', affiliation: '义武房地产 / 久新流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['perception', 'counter', 'scaling'] },
-  { id: 'sawada', work: 'kengan_ashura', affiliation: '谋杀音乐 / 芭蕾踢技', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'stun_control'] },
-  { id: 'saw_paing', work: 'kengan_ashura', affiliation: '村雨商会 / 缅甸拳', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'high_armor', 'stun_control'] },
-  { id: 'haruo', work: 'kengan_ashura', affiliation: 'NENTENDO / 廓尔喀', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'form_change', 'scaling'] },
-  { id: 'karo', work: 'kengan_ashura', affiliation: '网代水产 / 海人之魂', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'stun_control'] },
+  { id: 'ohma', work: 'kengan_ashura', affiliation: '乃木集团 / 二虎流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'counter', 'form_change', 'grapple', 'self_damage'], managedCardFilename: '十鬼蛇王马.txt' },
+  { id: 'kanoh', work: 'kengan_ashura', affiliation: '大日本银行 / 灭堂之牙', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'form_change', 'scaling', 'perception'], managedCardFilename: '加纳咢.txt' },
+  { id: 'kuroki', work: 'kengan_ashura', affiliation: '摩托头汽车 / 怪腕流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'counter', 'perception', 'bleed_dot'], managedCardFilename: '黑木.txt' },
+  { id: 'wakatsuki', work: 'kengan_ashura', affiliation: '古海制药 / 全接触空手道', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'scaling'], managedCardFilename: '若槻武士.txt' },
+  { id: 'gaolang', work: 'kengan_ashura', affiliation: '八咫贸易 / 泰拳·拳击', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'multi_hit', 'counter'], managedCardFilename: '加奥朗.txt' },
+  { id: 'hatsumi', work: 'kengan_ashura', affiliation: '乃木集团 / 初见流合气道', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'perception', 'limb_break'], managedCardFilename: '初见泉.txt' },
+  { id: 'raian', work: 'kengan_ashura', affiliation: '义武房地产 / 吴一族', inKenganCanonPool: true, inKat32: true, mechanicTags: ['form_change', 'multi_hit', 'self_damage'], managedCardFilename: '吴雷庵.txt' },
+  { id: 'mikazuchi', work: 'kengan_ashura', affiliation: '皇樱学园 / 雷心流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['multi_hit', 'stun_control'], managedCardFilename: '杀人拳御雷.txt' },
+  { id: 'akoya', work: 'kengan_ashura', affiliation: '若樱生命 / 泰穗流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'counter', 'perception'], managedCardFilename: '阿古谷清秋.txt' },
+  { id: 'julius', work: 'kengan_ashura', affiliation: '东洋电力 / 绝对力量', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'high_armor'], managedCardFilename: '尤里乌斯.txt' },
+  { id: 'cosmo', work: 'kengan_ashura', affiliation: '西品治警备 / 巴西柔术', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'grapple', 'perception'], managedCardFilename: '今井小宇宙.txt' },
+  { id: 'meguro', work: 'kengan_ashura', affiliation: '东洋电力 / 柔道', inKenganCanonPool: true, inKat32: true, mechanicTags: ['grapple', 'scaling'], managedCardFilename: '目黑正树.txt' },
+  { id: 'murobuchi', work: 'kengan_ashura', affiliation: '联合证券 / 十项全能', inKenganCanonPool: true, inKat32: true, mechanicTags: ['scaling'], managedCardFilename: '室渊刚三.txt' },
+  { id: 'adam', work: 'kengan_ashura', affiliation: 'BOSS汉堡 / 街头斗殴', inKenganCanonPool: true, inKat32: true, mechanicTags: ['stun_control'], managedCardFilename: '亚当达多利.txt' },
+  { id: 'rihito', work: 'kengan_ashura', affiliation: 'SF冷机 / 理人流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'bleed_dot'], managedCardFilename: '中田一郎.txt' },
+  { id: 'kiozan', work: 'kengan_ashura', affiliation: '麻古美堂 / 古相扑', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'stun_control'], managedCardFilename: '鬼王山尊.txt' },
+  { id: 'sekibayashi', work: 'kengan_ashura', affiliation: '犍陀罗 / 职业摔角', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'counter'], managedCardFilename: '关林纯.txt' },
+  { id: 'chiba', work: 'kengan_ashura', affiliation: '青木演艺 / 无形模仿', inKenganCanonPool: true, inKat32: true, mechanicTags: ['scaling', 'domain_special'], managedCardFilename: '千叶贵之.txt' },
+  { id: 'nikaido', work: 'kengan_ashura', affiliation: '东洋电力 / 天狼拳', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'stun_control'], managedCardFilename: '二阶堂莲.txt' },
+  { id: 'inaba', work: 'kengan_ashura', affiliation: '奔雷建设 / 因幡流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['grapple', 'form_change'], managedCardFilename: '因番良.txt' },
+  { id: 'kiryu', work: 'kengan_ashura', affiliation: '皇樱学园 / 狐影流·二虎流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'form_change', 'limb_break'], managedCardFilename: '桐生刹那.txt' },
+  { id: 'bando', work: 'kengan_ashura', affiliation: '帝都大学 / 极柔韧体', inKenganCanonPool: true, inKat32: true, mechanicTags: ['high_armor', 'stun_control'], managedCardFilename: '坂东洋平.txt' },
+  { id: 'nezu', work: 'kengan_ashura', affiliation: '十王通信 / 毘沙门', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard'], managedCardFilename: '根津正巳.txt' },
+  { id: 'muteba', work: 'kengan_ashura', affiliation: '岩美重工 / 雇佣兵杀术', inKenganCanonPool: true, inKat32: true, mechanicTags: ['perception', 'limb_break', 'bleed_dot'], managedCardFilename: '穆特巴.txt' },
+  { id: 'mokichi', work: 'kengan_ashura', affiliation: '战神金融 / 巴顿术', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'grapple'], managedCardFilename: '茂吉罗宾逊.txt' },
+  { id: 'okubo', work: 'kengan_ashura', affiliation: '木户武道具 / 综合格斗', inKenganCanonPool: true, inKat32: true, mechanicTags: ['grapple', 'scaling'], managedCardFilename: '大久保直也.txt' },
+  { id: 'hanafusa', work: 'kengan_ashura', affiliation: '帝都大学 / 改造人体', inKenganCanonPool: true, inKat32: true, mechanicTags: ['bleed_dot', 'domain_special'], managedCardFilename: '英初.txt' },
+  { id: 'kaneda', work: 'kengan_ashura', affiliation: '义武房地产 / 久新流', inKenganCanonPool: true, inKat32: true, mechanicTags: ['perception', 'counter', 'scaling'], managedCardFilename: '金田末吉.txt' },
+  { id: 'sawada', work: 'kengan_ashura', affiliation: '谋杀音乐 / 芭蕾踢技', inKenganCanonPool: true, inKat32: true, mechanicTags: ['counter', 'stun_control'], managedCardFilename: '泽田庆三郎.txt' },
+  { id: 'saw_paing', work: 'kengan_ashura', affiliation: '村雨商会 / 缅甸拳', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'high_armor', 'stun_control'], managedCardFilename: '铠逐萨帕因.txt' },
+  { id: 'haruo', work: 'kengan_ashura', affiliation: 'NENTENDO / 廓尔喀', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'form_change', 'scaling'], managedCardFilename: '河野春男.txt' },
+  { id: 'karo', work: 'kengan_ashura', affiliation: '网代水产 / 海人之魂', inKenganCanonPool: true, inKat32: true, mechanicTags: ['safeguard', 'stun_control'], managedCardFilename: '贺露吉成.txt' },
 
   // === 拳愿阿修罗：外传/候补与进化变体 ===
-  { id: 'niko', work: 'kengan_ashura', affiliation: '二虎流', inKenganCanonPool: true, mechanicTags: ['safeguard', 'counter', 'high_armor', 'perception'] },
-  { id: 'kanoh_martial', work: 'kengan_ashura', affiliation: '大日本银行 / 灭堂之牙', variantOf: 'kanoh', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'perception', 'form_change'] },
-  { id: 'kanoh_wu', work: 'kengan_ashura', affiliation: '大日本银行 / 灭堂之牙', variantOf: 'kanoh', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'perception', 'form_change', 'scaling'] },
+  { id: 'niko', work: 'kengan_ashura', affiliation: '二虎流', inKenganCanonPool: true, mechanicTags: ['safeguard', 'counter', 'high_armor', 'perception'], managedCardFilename: '十鬼蛇二虎.txt' },
+  { id: 'kanoh_martial', work: 'kengan_ashura', affiliation: '大日本银行 / 灭堂之牙', variantOf: 'kanoh', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'perception', 'form_change'], managedCardFilename: '加纳咢【武】.txt' },
+  { id: 'kanoh_wu', work: 'kengan_ashura', affiliation: '大日本银行 / 灭堂之牙', variantOf: 'kanoh', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'perception', 'form_change', 'scaling'], managedCardFilename: '加纳咢【武·无形】.txt' },
   { id: 'raian_kure', work: 'kengan_ashura', affiliation: '吴一族', variantOf: 'raian', inKenganCanonPool: false, mechanicTags: ['form_change', 'multi_hit', 'self_damage', 'counter'], managedCardFilename: '吴雷庵【吴一族传承】.txt' },
 
   // === 拳愿奥米伽 ===
-  { id: 'yumigahama', work: 'kengan_omega', affiliation: '炼狱 / 第六代灭堂之牙', inKenganCanonPool: true, mechanicTags: ['form_change', 'bleed_dot'] },
+  { id: 'yumigahama', work: 'kengan_omega', affiliation: '炼狱 / 第六代灭堂之牙', inKenganCanonPool: true, mechanicTags: ['form_change', 'bleed_dot'], managedCardFilename: '弓浜光.txt' },
   { id: 'koga', work: 'kengan_omega', affiliation: '拳愿会 / 成岛流·二虎流', inKenganCanonPool: true, mechanicTags: ['perception', 'scaling', 'counter'], managedCardFilename: '成岛光我.txt' },
   { id: 'ryuki', work: 'kengan_omega', affiliation: '拳愿会 / 卧王流·狐影流', inKenganCanonPool: true, mechanicTags: ['form_change', 'limb_break', 'scaling'], managedCardFilename: '卧王龙鬼.txt' },
   { id: 'jurota', work: 'kengan_omega', affiliation: '炼狱 / 柔道', inKenganCanonPool: true, mechanicTags: ['safeguard', 'form_change', 'counter', 'stun_control'], managedCardFilename: '岚山十郎太.txt' },
@@ -227,9 +227,7 @@ export function getPresetPoolIds(
 export function getManagedCardEntries(
   metadataList: readonly FighterMetadata[] = FIGHTER_METADATA_LIST,
 ): ManagedCardEntry[] {
-  return metadataList
-    .filter((m): m is FighterMetadata & { managedCardFilename: string } => Boolean(m.managedCardFilename))
-    .map((m) => ({ id: m.id, filename: m.managedCardFilename }));
+  return metadataList.map((m) => ({ id: m.id, filename: m.managedCardFilename }));
 }
 
 export function getFighterVariants(
@@ -300,7 +298,9 @@ export function validateFighterMetadata(
       errors.push(`角色 ${meta.id} 属于原著 32 强，必须同时属于拳愿正统池`);
     }
 
-    if (meta.managedCardFilename !== undefined) {
+    if (!meta.managedCardFilename) {
+      errors.push(`角色 ${meta.id} 缺少托管文件名`);
+    } else {
       const fn = meta.managedCardFilename;
       if (!fn.trim() || fn.includes('/') || fn.includes('\\') || fn.includes('..') || !fn.endsWith('.txt')) {
         errors.push(`角色 ${meta.id} 的托管文件名非法: ${fn}`);

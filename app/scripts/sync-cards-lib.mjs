@@ -116,6 +116,9 @@ export function validateSyncTargets({
 
   let selectedEntries = [];
   if (fighterIds === null) {
+    for (const id of Object.keys(fighterMap)) {
+      if (!managedById.has(id)) errors.push(`角色 ${id} 缺少托管记录`);
+    }
     selectedEntries = [...managedEntries];
   } else {
     const seenRequested = new Set();
@@ -128,7 +131,7 @@ export function validateSyncTargets({
       }
       const entry = managedById.get(id);
       if (!entry) {
-        errors.push(`角色 ${id}（${fighterMap[id].name}）不是托管角色卡（原帖摘录不通过 sync-cards 覆盖）`);
+        errors.push(`角色 ${id}（${fighterMap[id].name}）缺少托管记录`);
         continue;
       }
       selectedEntries.push(entry);

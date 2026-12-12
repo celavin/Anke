@@ -91,11 +91,14 @@ describe('E1 Unified Fighter Metadata & Pool Registry', () => {
     expect(drawKengan.r1).toHaveLength(8);
   });
 
-  it('enumerates managed cards identically and leaves original-post fighters unmanaged', () => {
-    expect(getManagedCardEntries()).toEqual(LEGACY_MANAGED_CARDS);
-    expect(getFighterMetadata('ohma')?.managedCardFilename).toBeUndefined();
-    expect(getFighterMetadata('kanoh')?.managedCardFilename).toBeUndefined();
-    expect(getFighterMetadata('kuroki')?.managedCardFilename).toBeUndefined();
+  it('manages one TXT per registered fighter and preserves existing filenames', () => {
+    const entries = getManagedCardEntries();
+    expect(entries.map(e => e.id).sort()).toEqual([...ALL_FIGHTER_IDS].sort());
+    expect(new Set(entries.map(e => e.filename.toLowerCase())).size).toBe(entries.length);
+    expect(entries).toEqual(expect.arrayContaining(LEGACY_MANAGED_CARDS));
+    expect(getFighterMetadata('ohma')?.managedCardFilename).toBe('十鬼蛇王马.txt');
+    expect(getFighterMetadata('kanoh')?.managedCardFilename).toBe('加纳咢.txt');
+    expect(getFighterMetadata('kuroki')?.managedCardFilename).toBe('黑木.txt');
     expect(getFighterVariants('kanoh').map((v) => v.id)).toEqual(['kanoh_martial', 'kanoh_wu']);
     expect(getFighterVariants('raian').map((v) => v.id)).toEqual(['raian_kure']);
   });
@@ -108,6 +111,7 @@ describe('E1 Unified Fighter Metadata & Pool Registry', () => {
         id: 'ohma',
         work: 'kengan_ashura',
         affiliation: '重复',
+        managedCardFilename: '重复.txt',
         inKenganCanonPool: true,
         mechanicTags: [],
       },

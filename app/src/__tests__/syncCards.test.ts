@@ -104,17 +104,19 @@ describe('E3 sync-cards multi-agent workflow', () => {
     expect(resUnknown.validationErrors.some((e) => e.includes('unknown_xyz'))).toBe(true);
     expect(readdirSync(outDir)).toEqual([]);
 
-    const resUnmanaged = executeCardSync({
-      fighterIds: ['fei', 'ohma'],
-      check: false,
-      outDir,
-      managedEntries: managed,
-      fighterMap: FIGHTER_MAP,
-      formatFighterCardText,
-    });
-    expect(resUnmanaged.ok).toBe(false);
-    expect(resUnmanaged.validationErrors.some((e) => e.includes('ohma'))).toBe(true);
-    expect(readdirSync(outDir)).toEqual([]);
+    for (const fighterIds of [null, ['fei', 'ohma']]) {
+      const resUnmanaged = executeCardSync({
+        fighterIds,
+        check: false,
+        outDir,
+        managedEntries: managed.filter(e => e.id !== 'ohma'),
+        fighterMap: FIGHTER_MAP,
+        formatFighterCardText,
+      });
+      expect(resUnmanaged.ok).toBe(false);
+      expect(resUnmanaged.validationErrors.some((e) => e.includes('ohma'))).toBe(true);
+      expect(readdirSync(outDir)).toEqual([]);
+    }
 
     const resUnsafe = executeCardSync({
       fighterIds: null,
