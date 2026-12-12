@@ -26,6 +26,7 @@ function createKanohGrapple(): GrappleSpec {
 
 export const kanohFighter: FighterDefinition = {
   id: 'kanoh',
+  hasThrowResistance: true,
   name: '加纳 咢',
   title: '第五代灭堂之牙',
   style: 'hybrid',

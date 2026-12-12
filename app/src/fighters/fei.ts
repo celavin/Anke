@@ -16,6 +16,7 @@ function checkDivineDemon(ctx: CombatContext, self: FighterState): void {
 
 export const feiFighter: FighterDefinition = {
   id: 'fei',
+  hasThrowResistance: true,
   name: '飞王芳',
   title: '虎之器',
   style: 'hybrid',

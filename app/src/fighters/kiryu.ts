@@ -16,6 +16,7 @@ function activateFallenDemon(ctx: CombatContext, self: FighterState): void {
 
 export const kiryuFighter: FighterDefinition = {
   id: 'kiryu',
+  hasThrowResistance: true,
   name: '桐生 刹那',
   title: '美兽',
   style: 'strike',

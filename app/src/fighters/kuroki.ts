@@ -36,6 +36,7 @@ function castDevilLance(ctx: CombatContext, self: FighterState, opponent: Fighte
 
 export const kurokiFighter: FighterDefinition = {
   id: 'kuroki',
+  hasThrowResistance: true,
   name: '黑木 玄斋',
   title: '魔枪',
   style: 'strike',

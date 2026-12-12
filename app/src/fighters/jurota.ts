@@ -1,10 +1,7 @@
 import type { CombatContext, FighterDefinition, FighterState } from '../engine/types';
 
 function isHeavyOrThrowResistant(opponent: FighterState): boolean {
-  if (opponent.def.maxHp >= 28) return true;
-  return opponent.def.passives.some((p) =>
-    /(投系|投技).*?(-\d|减免|减半|减少)/.test(p.description),
-  );
+  return opponent.def.maxHp >= 28 || !!opponent.def.hasThrowResistance;
 }
 
 function checkHybridMode(ctx: CombatContext, self: FighterState, reason?: string): void {
@@ -67,6 +64,7 @@ function triggerLightSwing(
     defenderId: opponent.side,
     amount: 2,
     source: 'throw_skill',
+    skillId: 'jurota_light_swing',
     unavoidable: true,
     label,
   });
@@ -96,6 +94,7 @@ function triggerHeavySwing(ctx: CombatContext, self: FighterState, opponent: Fig
 
 export const jurotaFighter: FighterDefinition = {
   id: 'jurota',
+  hasThrowResistance: true,
   name: '岚山 十郎太',
   title: '柔和之王',
   style: 'throw',
@@ -300,7 +299,7 @@ export const jurotaFighter: FighterDefinition = {
       if (role === 'attacker') {
         if (modCtx.request.source === 'throw_skill') {
           modCtx.addBonus(1, '柔和之极·振');
-          if (modCtx.request.label.includes('触肤投') && isHeavyOrThrowResistant(opponent)) {
+          if (modCtx.request.skillId === 'jurota_light_swing' && isHeavyOrThrowResistant(opponent)) {
             modCtx.addReduction(1, '柔和的矜持');
           }
         }

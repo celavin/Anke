@@ -38,6 +38,7 @@ function rollOhmaFireHeaven(ctx: CombatContext, self: FighterState, upgradedName
 
 export const ohmaFighter: FighterDefinition = {
   id: 'ohma',
+  hasThrowResistance: true,
   name: '十鬼蛇 王马',
   title: '阿修罗',
   style: 'hybrid',

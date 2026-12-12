@@ -420,6 +420,8 @@ export interface FighterHooks {
 }
 
 export interface FighterDefinition {
+  /** 拥有投技减伤能力（含条件触发），与战斗中当前是否触发减伤无关。 */
+  hasThrowResistance?: boolean;
   id: string;
   name: string;
   title?: string;

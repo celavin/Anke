@@ -15,6 +15,7 @@ function castStardropThrow(ctx: CombatContext, self: FighterState, opponent: Fig
 
 export const hatsumiFighter: FighterDefinition = {
   id: 'hatsumi',
+  hasThrowResistance: true,
   name: '初见 泉',
   title: '浮云',
   style: 'hybrid',

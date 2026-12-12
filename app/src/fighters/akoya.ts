@@ -19,6 +19,7 @@ function castExecutionCombo(ctx: CombatContext, self: FighterState, opponent: Fi
 
 export const akoyaFighter: FighterDefinition = {
   id: 'akoya',
+  hasThrowResistance: true,
   name: '阿古谷 清秋',
   title: '处刑人',
   style: 'strike',

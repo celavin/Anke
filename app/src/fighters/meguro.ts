@@ -35,6 +35,7 @@ function createJudoMountGrapple(): GrappleSpec {
 
 export const meguroFighter: FighterDefinition = {
   id: 'meguro',
+  hasThrowResistance: true,
   name: '目黑 正树',
   title: '哭泣者',
   style: 'throw',

@@ -115,6 +115,7 @@ function triggerPassiveDragonShot(
 
 export const kanohWuFighter: FighterDefinition = {
   id: 'kanoh_wu',
+  hasThrowResistance: true,
   name: '加纳 咢【武·无形】',
   title: '第五代灭堂之牙·完全体',
   style: 'hybrid',

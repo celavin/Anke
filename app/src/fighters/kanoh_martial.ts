@@ -115,6 +115,7 @@ function triggerPassiveDragonShot(
 
 export const kanohMartialFighter: FighterDefinition = {
   id: 'kanoh_martial',
+  hasThrowResistance: true,
   name: '加纳 咢【武】',
   title: '道之极致',
   style: 'hybrid',

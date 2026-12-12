@@ -38,6 +38,7 @@ function rollFireHeavenUpgrade(ctx: CombatContext, self: FighterState, skillName
 
 export const nikoFighter: FighterDefinition = {
   id: 'niko',
+  hasThrowResistance: true,
   name: '十鬼蛇 二虎',
   title: '二虎流宗师',
   style: 'hybrid',
