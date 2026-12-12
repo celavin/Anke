@@ -11,6 +11,7 @@ function castLightBrush(ctx: CombatContext, self: FighterState, opponent: Fighte
     isTrueDamage: true,
     ignoreArmor: true,
     label: '轻拂',
+    skillId: 'shen_light_brush',
   });
   if (!ctx.state.finished) {
     opponent.baseAtk = Math.max(1, opponent.baseAtk - 3);
@@ -21,25 +22,13 @@ function castLightBrush(ctx: CombatContext, self: FighterState, opponent: Fighte
   }
 }
 
-function checkBreathRecovery(ctx: CombatContext, self: FighterState): void {
-  if (ctx.state.finished || self.flags.shenBreathRecovered || self.hp <= 0 || self.hp > 12) return;
-  self.flags.shenBreathRecovered = true;
-  const healed = ctx.heal(self, 5, '千年一息', { silent: true });
-  self.armor += 2;
-  self.stunned = false;
-  ctx.log(
-    'status',
-    `【千年一息】触发！${self.def.name} 调整呼吸恢复 ${healed} 点 HP（当前 ${self.hp}/${self.maxHp}），获得 2 点护甲并解除眩晕！`,
-  );
-}
-
 export const shenFighter: FighterDefinition = {
   id: 'shen',
   name: '申武龙',
   title: '连接者',
   style: 'hybrid',
-  baseAtk: 287,
-  maxHp: 26,
+  baseAtk: 265,
+  maxHp: 24,
   basePerception: 30,
   baseGrapple: 70,
   passives: [
@@ -47,154 +36,106 @@ export const shenFighter: FighterDefinition = {
       name: '连接者的“原理”',
       flavor: '数千年记忆沉淀出的「正确答案」',
       description:
-        '对手获得的本回合额外 ATK 增益仅生效一半（向下取整），且对手造成的伤害倍率全部无效（按 1 倍结算）。\n自身受到单次伤害 ≥ 3 点时，该次伤害 -1（对真实伤害同样生效）。\n拼点落后且差值 ≤ 15 时，本回合获得恰好足以反超 1 点的额外 ATK。\n自身造成的 1 个小伤害与 1 个中伤害视为对对手发动【轻拂】；自身受到的 1 个大伤害视为回避。',
+        '对手获得的本回合额外 ATK 增益仅生效一半（向下取整），且对手造成的伤害倍率全部无效（按 1 倍结算）。\n自身受到单次伤害 ≥ 3 点时，该次伤害 -1（对真实伤害同样生效）。\n拼点打平或落后且差值 ≤ 15 时，本回合获得恰好足以反超 1 点的额外 ATK。\n自身造成的 1 个小伤害与 1 个中伤害视为对对手发动【轻拂】；自身受到的 1 个大伤害视为回避。',
     },
     {
-      name: '千年一息',
-      flavor: '以近乎停滞的呼吸，维系超越常理的肉体',
+      name: '手下留情',
+      flavor: '我也想跟你多打一会儿嘛。',
       description:
-        '自身免疫流血与非面部肢体破坏，且眩晕解除阈值不因 HP 降低而提高（固定为 35）。\n自身受到的 1 个中伤害视为小伤害。\n本场首次 HP 降至 ≤ 12 时，恢复 5 点 HP、获得 2 点护甲并解除自身眩晕。',
+        '每次常规拼点最终落败后，自身基础 ATK 永久 +10，本场最多 3 次。\n以【原理】反超后不计为落败。组技对抗和直接指定拼点胜负均不计入。\n第一次解除限制后解锁【再来一次】。',
     },
   ],
   skills: [
     {
-      id: 'shen_plain_palm',
-      name: '素掌',
-      flavor: '没有架势，也没有死角。',
-      category: 'strike',
-      ct: 3,
-      priority: 7,
-      description:
-        '对手进行一次 1d100 察觉判定，≥85 则释放失败。\n对对手造成 4+1d2 点真实伤害，并移除对手至多 2 点护甲。',
-      execute: (ctx, self, opponent) => {
-        const perceived = ctx.checkSkillPerception(
-          self,
-          opponent,
-          { id: 'shen_plain_palm', name: '素掌', category: 'strike' },
-          85,
-          '>=',
-        );
-        if (perceived) return;
-        const r = ctx.rng.d(2);
-        const raw = 4 + r;
-        ctx.log('skill', `${self.def.name} 发动【素掌】！【4+1d2(${r})=${raw}】真实伤害！`);
-        if (opponent.armor > 0) {
-          const stripped = Math.min(2, opponent.armor);
-          opponent.armor -= stripped;
-          ctx.log(
-            'status',
-            `【素掌】移除 ${opponent.def.name} ${stripped} 点护甲（剩余 ${opponent.armor}）`,
-          );
-        }
-        ctx.dealDamage({
-          attackerId: self.side,
-          defenderId: opponent.side,
-          amount: raw,
-          source: 'strike_skill',
-          isTrueDamage: true,
-          ignoreArmor: true,
-          label: '素掌',
-        });
-      },
-    },
-    {
-      id: 'shen_redirect_throw',
-      name: '引落',
-      flavor: '力量越强，失去重心时便越致命',
+      id: 'shen_try_again',
+      name: '再来一次',
+      flavor: '咦？刚才那一下，我可没让你啊。',
       category: 'throw',
-      phase: 'post_buff',
-      ct: 4,
-      priority: 7,
+      ct: 3,
+      priority: 6,
       description:
-        '在对手状态与常规增益阶段之后发动。\n对手进行一次 1d100 察觉判定，≥85 则释放失败。\n消除对手本回合全部额外 ATK，对对手造成 3+1d3 点投技伤害，并使对手下回合 ATK -10；若本次实际消除了对手的额外 ATK，本回合自身拼点自动胜利。',
+        '仅在上一次常规拼点最终落败后可用。每次落败只提供一次机会，不累积。再次常规拼点获胜时机会消失。\n对手进行一次 1d100 察觉判定，≥80 则释放失败。被察觉同样消耗机会。\n对对手造成 3+1d3 点投技伤害，使对手下回合 ATK -10。',
+      canUse: (_ctx, self) =>
+        (self.counters.shenLimitBreaks ?? 0) >= 1 && Boolean(self.flags.shenRetryReady),
       execute: (ctx, self, opponent) => {
+        self.flags.shenRetryReady = false;
         const perceived = ctx.checkSkillPerception(
           self,
           opponent,
-          { id: 'shen_redirect_throw', name: '引落', category: 'throw' },
-          85,
+          { id: 'shen_try_again', name: '再来一次', category: 'throw' },
+          80,
           '>=',
         );
         if (perceived) return;
-        const hadBonus = opponent.turnBonusAtk > 0;
-        if (hadBonus) {
-          ctx.clearTurnBonusAtk(opponent);
-          self.flags.autoWinClashThisTurn = true;
-        }
         const r = ctx.rng.d(3);
         const raw = 3 + r;
-        ctx.log(
-          'skill',
-          `${self.def.name} 发动【引落】！${hadBonus ? '消除对手额外 ATK 并锁定拼点自动胜利，' : ''}造成【3+1d3(${r})=${raw}】投技伤害！`,
-        );
+        ctx.log('skill', `${self.def.name} 发动【再来一次】！造成【3+1d3(${r})=${raw}】点投技伤害，${opponent.def.name} 下回合 ATK -10`);
         ctx.dealDamage({
           attackerId: self.side,
           defenderId: opponent.side,
           amount: raw,
           source: 'throw_skill',
-          label: '引落',
+          label: '再来一次',
         });
         if (!ctx.state.finished) {
-          ctx.addNextTurnAtkMod(opponent, -10, '引落');
+          ctx.addNextTurnAtkMod(opponent, -10, '再来一次');
         }
       },
     },
     {
-      id: 'shen_piercing_palm',
-      name: '贯掌',
-      flavor: '穿透一切防御的极致发力',
+      id: 'shen_straight_punch',
+      name: '正拳',
+      flavor: '王马，肩膀再往这边挪一点。对，就这么多。',
       category: 'strike',
-      ct: 6,
+      ct: 5,
       oncePerMatch: true,
-      unblockable: true,
-      priority: 9,
+      priority: 8,
       description:
-        '无法被封锁/破解。\n一场比赛只能使用一次。\n对手进行一次 1d100 察觉判定，≥90 则释放失败。\n本回合自身获得 +15 额外 ATK，对对手造成 6+1d3 点真实伤害，并附加一次小型肢体破坏。',
+        '一场比赛只能使用一次。仅在解除至少 2 次限制后可用。\n对手进行一次 1d100 察觉判定，≥85 则释放失败。\n对对手造成 5+1d3 点打击伤害。已解除 3 次限制时改为无视护甲。',
+      canUse: (_ctx, self) => (self.counters.shenLimitBreaks ?? 0) >= 2,
       execute: (ctx, self, opponent) => {
         const perceived = ctx.checkSkillPerception(
           self,
           opponent,
-          { id: 'shen_piercing_palm', name: '贯掌', category: 'strike' },
-          90,
+          { id: 'shen_straight_punch', name: '正拳', category: 'strike' },
+          85,
           '>=',
         );
         if (perceived) return;
-        ctx.addTurnBonusAtk(self, 15, '贯掌');
         const r = ctx.rng.d(3);
-        const raw = 6 + r;
-        ctx.log('skill', `${self.def.name} 发动【贯掌】！本回合 ATK +15，造成【6+1d3(${r})=${raw}】真实伤害！`);
+        const raw = 5 + r;
+        const ignoreArmor = (self.counters.shenLimitBreaks ?? 0) >= 3;
+        ctx.log(
+          'skill',
+          `${self.def.name} 挥出【正拳】！造成【5+1d3(${r})=${raw}】点${ignoreArmor ? '无视护甲' : ''}打击伤害！`,
+        );
         ctx.dealDamage({
           attackerId: self.side,
           defenderId: opponent.side,
           amount: raw,
           source: 'strike_skill',
-          isTrueDamage: true,
-          ignoreArmor: true,
-          label: '贯掌',
+          ignoreArmor,
+          label: '正拳',
         });
-        if (!ctx.state.finished) {
-          ctx.applyLimbBreak(opponent, undefined, 'minor');
-        }
       },
     },
     {
       id: 'shen_light_brush',
       name: '轻拂',
-      flavor: '轻描淡写的重创',
+      flavor: '仿佛替人掸去了肩上的灰。',
       category: 'strike',
       passiveOnly: true,
       triggerLabel: '被动触发·受击表替换',
-      description: '对对手造成 4 点真实伤害，并永久降低对手 3 点基础 ATK。',
+      description: '免除对手察觉判定。对对手造成 4 点真实伤害，并永久降低对手 3 点基础 ATK。',
       execute: () => {},
     },
   ],
   hooks: {
     onBattleStart: (_ctx, self) => {
       self.flags.halveOpponentTurnBonusAtk = true;
-      self.flags.immuneToBleed = true;
-      self.flags.immuneToNonFaceLimbBreak = true;
-      self.flags.flatStunThreshold = true;
       self.flags.mitigateTrueDamage = true;
+      self.counters.shenLimitBreaks = 0;
+      self.flags.shenRetryReady = false;
     },
     onAfterClashRoll: (ctx, self, _opponent, selfTotal, oppTotal) => {
       const diff = oppTotal - selfTotal;
@@ -208,6 +149,29 @@ export const shenFighter: FighterDefinition = {
       }
       return undefined;
     },
+    onClashResolved: (ctx, self, _opponent, info) => {
+      if (!info.won) {
+        const prev = self.counters.shenLimitBreaks ?? 0;
+        if (prev < 3) {
+          const next = prev + 1;
+          self.counters.shenLimitBreaks = next;
+          self.baseAtk += 10;
+          const unlockNote =
+            next === 1
+              ? '，解锁【再来一次】'
+              : next === 2
+                ? '，解锁【正拳】'
+                : '，【正拳】强化为无视护甲';
+          ctx.log(
+            'status',
+            `【手下留情】${self.def.name} 解除第 ${next}/3 次限制：基础 ATK 永久 +10（当前 ${self.baseAtk}）${unlockNote}！`,
+          );
+        }
+        self.flags.shenRetryReady = true;
+      } else {
+        self.flags.shenRetryReady = false;
+      }
+    },
     onModifyDamageTable: (_ctx, _self, _opp, slots, role) => {
       const updated = slots.map((s) => ({ ...s }));
       if (role === 'defender') {
@@ -218,15 +182,6 @@ export const shenFighter: FighterDefinition = {
             kind: 'dodge',
             label: '回避（原理）',
             modifiedBy: '连接者的“原理”',
-          };
-        }
-        const medIdx = updated.findIndex((s) => s.kind === 'medium');
-        if (medIdx >= 0) {
-          updated[medIdx] = {
-            ...updated[medIdx],
-            kind: 'small',
-            label: '小伤害（千年一息）',
-            modifiedBy: '千年一息',
           };
         }
         return updated;
@@ -275,11 +230,6 @@ export const shenFighter: FighterDefinition = {
         : Math.max(0, raw + modCtx.flatBonus - modCtx.flatReduction);
       if (estimatedOutgoing >= 3) {
         modCtx.addReduction(1, '连接者的“原理”·卸力');
-      }
-    },
-    onAfterDamageApply: (ctx, self, _opponent, _finalDamage, _req, role) => {
-      if (role === 'defender') {
-        checkBreathRecovery(ctx, self);
       }
     },
   },

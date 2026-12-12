@@ -772,104 +772,248 @@ describe('6 New Iconic Fighters + 5 Raw Fighters mechanics', () => {
 });
 
 describe('Gojo & Sukuna jujutsu mechanics', () => {
-  it('Gojo 无下限·不可侵 converts slots 2..5 to dodge, cancels non-true skills, and blocks physical grapples', () => {
+  it('Gojo 无下限·不可侵 blocks only once per turn (shared by small strike, direct skill, grapple), pierced by true/ignoreArmor without consuming charge, and disabled by burnout or opponent domain', () => {
     const engine = new BattleEngine(cosmoFighter, gojoFighter, 42);
     const ctx = engine.getContext();
     const cosmo = engine.state.fighters.A;
     const gojo = engine.state.fighters.B;
 
-    ctx.resolveStrikeAttack(cosmo, gojo);
-    const table = engine.state.events.find((e) => e.kind === 'damage_table')!.tableDisplay!;
-    for (let idx = 2; idx <= 5; idx++) {
-      expect(table.slots[idx - 1].kind).toBe('dodge');
-      expect(table.slots[idx - 1].label).toBe('回避（不可侵）');
-    }
-    expect(table.slots[5].kind).toBe('large');
+    // True damage & ignoreArmor pierce without consuming Infinity charge
+    const hp0 = gojo.hp;
+    const trueDmg = ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 2,
+      source: 'strike_skill',
+      isTrueDamage: true,
+      label: '真实穿透测试',
+    });
+    expect(trueDmg).toBe(2);
+    expect(gojo.flags.infinityUsedThisTurn).toBe(false);
 
-    const hpBefore = gojo.hp;
-    const dealt = ctx.dealDamage({
+    const pierceDmg = ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 2,
+      source: 'strike_skill',
+      ignoreArmor: true,
+      label: '无视护甲测试',
+    });
+    expect(pierceDmg).toBe(2);
+    expect(gojo.flags.infinityUsedThisTurn).toBe(false);
+
+    // First direct skill damage is cancelled and consumes this turn's charge
+    const blocked1 = ctx.dealDamage({
       attackerId: 'A',
       defenderId: 'B',
       amount: 5,
       source: 'strike_skill',
-      label: '好重的拳！',
+      label: '第一次直接技能',
     });
-    expect(dealt).toBe(0);
-    expect(gojo.hp).toBe(hpBefore);
+    expect(blocked1).toBe(0);
+    expect(gojo.flags.infinityUsedThisTurn).toBe(true);
+    expect(gojo.hp).toBe(hp0 - 4);
 
+    // Second event in same turn (small strike or grapple) is NOT blocked
+    const secondHit = ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 1,
+      tier: 'small',
+      source: 'normal_strike',
+      label: '第二次小伤害',
+    });
+    expect(secondHit).toBe(1);
+
+    // Next turn resets Infinity: grapple start consumes the charge
+    gojoFighter.hooks!.onTurnStart!(ctx, gojo, cosmo);
+    expect(gojo.flags.infinityUsedThisTurn).toBe(false);
     ctx.startGrapple(cosmo, gojo, cosmoFighter.defaultGrapple!(ctx, cosmo, gojo));
     expect(engine.state.activeGrapple).toBeNull();
+    expect(gojo.flags.infinityUsedThisTurn).toBe(true);
 
-    // Burnout or opponent Domain Amplification disables Infinity
+    // Burnout or opponent domain disables Infinity
+    gojoFighter.hooks!.onTurnStart!(ctx, gojo, cosmo);
     gojo.counters.burnoutTurns = 1;
-    ctx.resolveStrikeAttack(cosmo, gojo);
-    const burnoutTable = [...engine.state.events].reverse().find((e) => e.kind === 'damage_table')!.tableDisplay!;
-    expect(burnoutTable.slots[3].kind).toBe('medium');
+    expect(
+      ctx.dealDamage({
+        attackerId: 'A',
+        defenderId: 'B',
+        amount: 3,
+        source: 'strike_skill',
+        label: '熔断期命中',
+      }),
+    ).toBe(3);
 
     gojo.counters.burnoutTurns = 0;
-    cosmo.flags.domainAmplificationThisTurn = true;
-    const daDealt = ctx.dealDamage({
+    cosmo.counters.domainTurns = 1;
+    expect(
+      ctx.dealDamage({
+        attackerId: 'A',
+        defenderId: 'B',
+        amount: 3,
+        source: 'strike_skill',
+        label: '敌方领域期命中',
+      }),
+    ).toBe(3);
+  });
+
+  it('Gojo 六眼 grants +20 seen-skill perception (kept in burnout), unlocks 茈 after casting 苍 & 赫 (even if perceived, not if blocked before execution)', () => {
+    const engine = new BattleEngine(gojoFighter, kurokiFighter, 101);
+    const ctx = engine.getContext();
+    const gojo = engine.state.fighters.A;
+    const kuroki = engine.state.fighters.B;
+
+    expect(gojo.flags.senseFirstSeenBonus).toBe(true);
+    const blue = gojoFighter.skills.find((s) => s.id === 'gojo_blue')!;
+    const red = gojoFighter.skills.find((s) => s.id === 'gojo_red')!;
+    const purple = gojoFighter.skills.find((s) => s.id === 'gojo_hollow_purple')!;
+
+    // Initially locked
+    expect(purple.canUse!(ctx, gojo, kuroki)).toBe(false);
+
+    // Simulated skillUseCounts increment (e.g. blocked before execute) must NOT unlock 茈
+    gojo.skillUseCounts.gojo_blue = 1;
+    gojo.skillUseCounts.gojo_red = 1;
+    expect(purple.canUse!(ctx, gojo, kuroki)).toBe(false);
+
+    // Even when opponent perceives 苍 and 赫 (high perception), executing them unlocks 茈
+    kuroki.basePerception = 200;
+    blue.execute(ctx, gojo, kuroki);
+    expect(gojo.flags.gojoCastBlue).toBe(true);
+    expect(purple.canUse!(ctx, gojo, kuroki)).toBe(false);
+
+    red.execute(ctx, gojo, kuroki);
+    expect(gojo.flags.gojoCastRed).toBe(true);
+    expect(purple.canUse!(ctx, gojo, kuroki)).toBe(true);
+
+    // During burnout, active skills cannot be used, but 六眼 records & +20 seen perception remain
+    gojo.counters.burnoutTurns = 2;
+    expect(purple.canUse!(ctx, gojo, kuroki)).toBe(false);
+    expect(gojo.flags.senseFirstSeenBonus).toBe(true);
+    expect(gojo.flags.gojoCastBlue && gojo.flags.gojoCastRed).toBe(true);
+  });
+
+  it('Sukuna 御厨子 appends 解 when target was not bleeding and 捌 when already bleeding (once per turn, disabled in burnout)', () => {
+    const engine = new BattleEngine(sukunaFighter, adamFighter, 42);
+    const ctx = engine.getContext();
+    const sukuna = engine.state.fighters.A;
+    const adam = engine.state.fighters.B;
+    adam.armor = 3;
+
+    // 1st normal strike against non-bleeding target -> appends 解 (2T bleed, no extra direct dmg)
+    const hpBefore1 = adam.hp;
+    ctx.dealDamage({
       attackerId: 'A',
       defenderId: 'B',
       amount: 4,
-      source: 'strike_skill',
-      label: '测试穿防技',
+      tier: 'medium',
+      source: 'normal_strike',
+      label: '普通打击1',
     });
-    expect(daDealt).toBe(4);
+    expect(adam.hp).toBe(hpBefore1 - 1); // 4 - 3 armor = 1
+    expect(adam.bleedTurns).toBe(2);
+    expect(sukuna.flags.sukunaKitchenUsedThisTurn).toBe(true);
+
+    // 2nd normal strike same turn does NOT trigger 御厨子 again
+    adam.armor = 3;
+    const hpBefore2 = adam.hp;
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 4,
+      tier: 'medium',
+      source: 'normal_strike',
+      label: '普通打击2',
+    });
+    expect(adam.hp).toBe(hpBefore2 - 1); // only normal strike damage (4 - 3 armor), no 捌
+
+    // Next turn, target already bleeding (bleedTurns = 1) -> appends 捌 (2 ignoreArmor dmg, does not refresh bleed)
+    sukunaFighter.hooks!.onTurnStart!(ctx, sukuna, adam);
+    adam.armor = 3;
+    adam.bleedTurns = 1;
+    const hpBefore3 = adam.hp;
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 4,
+      tier: 'medium',
+      source: 'normal_strike',
+      label: '普通打击3',
+    });
+    expect(adam.hp).toBe(hpBefore3 - 1 - 2); // 1 normal + 2 ignoreArmor 捌
+    expect(adam.bleedTurns).toBe(1); // bleed NOT refreshed
+
+    // During burnout, 御厨子 does not trigger
+    sukunaFighter.hooks!.onTurnStart!(ctx, sukuna, adam);
+    sukuna.counters.burnoutTurns = 1;
+    adam.bleedTurns = 0;
+    ctx.dealDamage({
+      attackerId: 'A',
+      defenderId: 'B',
+      amount: 4,
+      tier: 'medium',
+      source: 'normal_strike',
+      label: '熔断期普通打击',
+    });
+    expect(adam.bleedTurns).toBe(0);
   });
 
-  it('Gojo & Sukuna domain clash triggers 领域对拼 and puts the clash loser into burnout', () => {
-    const engine = new BattleEngine(gojoFighter, sukunaFighter, 2026);
-    const ctx = engine.getContext();
-    const gojo = engine.state.fighters.A;
-    const sukuna = engine.state.fighters.B;
-
+  it('Sukuna 灶·「开」 unlocks only after 伏魔御厨子 resolves: normal T6->T7 window, domain clash loss, delayed domain, and stunned missed window', () => {
+    const fuga = sukunaFighter.skills.find((s) => s.id === 'sukuna_fuga')!;
+    const dismantle = sukunaFighter.skills.find((s) => s.id === 'sukuna_dismantle')!;
     const shrine = sukunaFighter.skills.find((s) => s.id === 'sukuna_malevolent_shrine')!;
     const voidDomain = gojoFighter.skills.find((s) => s.id === 'gojo_unlimited_void')!;
 
-    shrine.execute(ctx, sukuna, gojo);
-    expect(sukuna.counters.domainTurns).toBe(2);
+    // Priority: 灶 > 解·连斩
+    expect(fuga.priority!).toBeGreaterThan(dismantle.priority!);
 
-    voidDomain.execute(ctx, gojo, sukuna);
-    expect(engine.state.events.some((e) => e.text.includes('【领域对拼】'))).toBe(true);
-    const oneWinnerInDomain =
-      ((gojo.counters.domainTurns ?? 0) > 0 && (sukuna.counters.burnoutTurns ?? 0) > 0) ||
-      ((sukuna.counters.domainTurns ?? 0) > 0 && (gojo.counters.burnoutTurns ?? 0) > 0);
-    expect(oneWinnerInDomain).toBe(true);
-  });
+    // Case 1: Normal T6 open -> T6 end resolves -> T7 available
+    const e1 = new BattleEngine(sukunaFighter, adamFighter, 42);
+    const c1 = e1.getContext();
+    const s1 = e1.state.fighters.A;
+    const a1 = e1.state.fighters.B;
+    e1.state.turn = 6;
+    shrine.execute(c1, s1, a1);
+    expect(s1.counters.domainTurns).toBe(2);
+    expect(fuga.canUse!(c1, s1, a1)).toBe(false); // before first resolution
+    sukunaFighter.hooks!.onTurnEnd!(c1, s1, a1);
+    expect(s1.counters.domainTurns).toBe(1);
+    expect(s1.flags.sukunaFugaUnlocked).toBe(true);
+    e1.state.turn = 7;
+    expect(fuga.canUse!(c1, s1, a1)).toBe(true);
 
-  it('Sukuna 世界斩击 pierces active Infinity at 5 stacks and 受肉完全恢复 revives once at 8 HP', () => {
-    const engine = new BattleEngine(sukunaFighter, gojoFighter, 42);
-    const ctx = engine.getContext();
-    const sukuna = engine.state.fighters.A;
-    const gojo = engine.state.fighters.B;
+    // Case 2: Missed window (stunned on T7 -> domain expires at T7 end -> 灶 locked)
+    sukunaFighter.hooks!.onTurnEnd!(c1, s1, a1);
+    expect(s1.counters.domainTurns).toBe(0);
+    expect(s1.counters.burnoutTurns).toBe(2);
+    expect(fuga.canUse!(c1, s1, a1)).toBe(false);
 
-    sukuna.counters.adaptationStacks = 5;
-    const worldSlash = sukunaFighter.skills.find((s) => s.id === 'sukuna_world_slash')!;
-    expect(worldSlash.canUse!(ctx, sukuna, gojo)).toBe(true);
+    // Case 3: Domain clash loss -> domain shattered, no resolution, 灶 never unlocked
+    const e2 = new BattleEngine(sukunaFighter, gojoFighter, 2026);
+    const c2 = e2.getContext();
+    const s2 = e2.state.fighters.A;
+    const g2 = e2.state.fighters.B;
+    g2.basePerception = 200; // guarantee Gojo wins domain clash
+    shrine.execute(c2, s2, g2);
+    voidDomain.execute(c2, g2, s2);
+    expect(s2.counters.domainTurns).toBe(0);
+    expect(s2.counters.burnoutTurns).toBe(2);
+    expect(s2.flags.sukunaFugaUnlocked).toBe(false);
+    expect(fuga.canUse!(c2, s2, g2)).toBe(false);
 
-    const gojoHpBefore = gojo.hp;
-    worldSlash.execute(ctx, sukuna, gojo);
-    expect(sukuna.counters.adaptationStacks).toBe(0);
-    expect(gojo.hp).toBeLessThan(gojoHpBefore);
-    expect(gojo.brokenLimbs.length).toBe(1);
-
-    const reviveEngine = new BattleEngine(sukunaFighter, gojoFighter, 42);
-    const rCtx = reviveEngine.getContext();
-    const rSukuna = reviveEngine.state.fighters.A;
-    const baseAtkBefore = rSukuna.baseAtk;
-    rCtx.dealDamage({
-      attackerId: 'B',
-      defenderId: 'A',
-      amount: 50,
-      source: 'strike_skill',
-      isTrueDamage: true,
-      label: '致命测试',
-    });
-    expect(reviveEngine.state.finished).toBe(false);
-    expect(rSukuna.flags.sukunaIncarnationUsed).toBe(true);
-    expect(rSukuna.hp).toBe(8);
-    expect(rSukuna.baseAtk).toBe(baseAtkBefore + 3);
+    // Case 4: Delayed domain open on T7 -> resolves at T7 end -> T8 available (not tied to fixed turn 7)
+    const e3 = new BattleEngine(sukunaFighter, adamFighter, 99);
+    const c3 = e3.getContext();
+    const s3 = e3.state.fighters.A;
+    const a3 = e3.state.fighters.B;
+    e3.state.turn = 7;
+    expect(fuga.canUse!(c3, s3, a3)).toBe(false);
+    shrine.execute(c3, s3, a3);
+    expect(fuga.canUse!(c3, s3, a3)).toBe(false);
+    sukunaFighter.hooks!.onTurnEnd!(c3, s3, a3);
+    e3.state.turn = 8;
+    expect(fuga.canUse!(c3, s3, a3)).toBe(true);
   });
 
   it('Gojo vs Sukuna 20-match simulation completes cleanly with zero draws', () => {
@@ -1250,10 +1394,13 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     });
     expect(halvedLarge).toBe(2); // ceil(3 / 2) = 2
 
-    // 5. Fei: 常态 -2 skill dmg, 神魔 triggers at HP <= 14 (+25 ATK, +10 perc, loses dodge)
+    // 5. Fei: 常态 -2 skill dmg, 神魔 triggers once at HP <= 14 (+25 ATK, +10 perc, loses dodge, progressive 1/2/3/3 self-dmg), 血弹 HP>=3, 最大出力 priority & 3 paths
+    expect(feiFighter.hasThrowResistance).toBe(true);
     const feiEngine = new BattleEngine(feiFighter, adamFighter, 42);
     const feiCtx = feiEngine.getContext();
     const fei = feiEngine.state.fighters.A;
+    const feiOpp = feiEngine.state.fighters.B;
+    feiEngine.state.turn = 2;
     feiCtx.dealDamage({
       attackerId: 'B',
       defenderId: 'A',
@@ -1266,19 +1413,80 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
     expect(fei.flags.feiDivineDemon).toBe(true);
     expect(fei.baseAtk).toBe(300);
     expect(fei.basePerception).toBe(30);
-    feiCtx.resolveStrikeAttack(feiEngine.state.fighters.B, fei);
+    // Subsequent hit must NOT re-trigger 神魔 (+25 ATK only once)
+    feiCtx.dealDamage({
+      attackerId: 'B',
+      defenderId: 'A',
+      amount: 1,
+      source: 'other',
+      label: '二次受击不重复开启',
+    });
+    expect(fei.baseAtk).toBe(300);
+    feiCtx.resolveStrikeAttack(feiOpp, fei);
     const feiDefTable = [...feiEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
     expect(feiDefTable?.tableDisplay?.slots[0].kind).toBe('small');
 
-    // 6. Shen: 连接者的“原理” (halves opp turnBonusAtk, mitigates >=3 dmg incl. true dmg, overtakes clash <=15, table mods) & 千年一息 (bleed/non-face limb immune, HP<=12 heals 5 + 2 armor + clears stun)
+    // Progressive self-damage: turn 2 (start) = 0, turn 3 = 1, turn 4 = 2, turn 5 = 3, turn 6 = 3
+    fei.hp = 20;
+    feiFighter.hooks!.onTurnStart!(feiCtx, fei, feiOpp); // turn 2
+    expect(fei.hp).toBe(20);
+    feiEngine.state.turn = 3;
+    feiFighter.hooks!.onTurnStart!(feiCtx, fei, feiOpp);
+    expect(fei.hp).toBe(19);
+    feiEngine.state.turn = 4;
+    feiFighter.hooks!.onTurnStart!(feiCtx, fei, feiOpp);
+    expect(fei.hp).toBe(17);
+    feiEngine.state.turn = 5;
+    feiFighter.hooks!.onTurnStart!(feiCtx, fei, feiOpp);
+    expect(fei.hp).toBe(14);
+    feiEngine.state.turn = 6;
+    feiFighter.hooks!.onTurnStart!(feiCtx, fei, feiOpp);
+    expect(fei.hp).toBe(11);
+
+    // Skill priorities: 最大出力 > 血弹 > 弹指
+    const feiMaxOut = feiFighter.skills.find((s) => s.id === 'fei_max_output_divine_demon')!;
+    const feiBlood = feiFighter.skills.find((s) => s.id === 'fei_blood_bullets')!;
+    const feiFlick = feiFighter.skills.find((s) => s.id === 'fei_flashfire_flick')!;
+    expect(feiMaxOut.priority!).toBeGreaterThan(feiBlood.priority!);
+    expect(feiBlood.priority!).toBeGreaterThan(feiFlick.priority!);
+
+    // Path 1: Low HP (HP <= 2 disables 血弹; HP >= 3 enables it)
+    fei.hp = 2;
+    expect(feiBlood.canUse!(feiCtx, fei, feiOpp)).toBe(false);
+    fei.hp = 3;
+    expect(feiBlood.canUse!(feiCtx, fei, feiOpp)).toBe(true);
+
+    // Path 2: 最大出力 perceived -> no countdown, self-damage continues
+    feiOpp.basePerception = 200;
+    feiMaxOut.execute(feiCtx, fei, feiOpp);
+    expect(fei.flags.feiSelfDamageStopped).toBe(false);
+    expect(fei.counters.feiBurstDefeatTurn).toBeUndefined();
+
+    // Path 3: 最大出力 passes -> stops self-damage, forces loss at end of next turn if match still ongoing
+    feiOpp.basePerception = -100;
+    feiOpp.hp = 50;
+    fei.hp = 10;
+    feiEngine.state.turn = 6;
+    feiMaxOut.execute(feiCtx, fei, feiOpp);
+    expect(fei.flags.feiSelfDamageStopped).toBe(true);
+    expect(fei.counters.feiBurstDefeatTurn).toBe(7);
+    feiEngine.state.turn = 7;
+    feiFighter.hooks!.onTurnStart!(feiCtx, fei, feiOpp);
+    expect(fei.hp).toBe(10); // self-damage stopped
+    feiFighter.hooks!.onTurnEnd!(feiCtx, fei, feiOpp);
+    expect(feiEngine.state.finished).toBe(true);
+    expect(feiEngine.state.winner).toBe('B');
+
+    // 6. Shen: 连接者的“原理” + 手下留情 (independent limit break counter up to 3, 再来一次 & 正拳)
     const shenEngine = new BattleEngine(shenFighter, adamFighter, 42);
     const shenCtx = shenEngine.getContext();
     const shen = shenEngine.state.fighters.A;
     const sOpp = shenEngine.state.fighters.B;
-    expect(shen.baseAtk).toBe(287);
-    expect(shen.maxHp).toBe(26);
-    shenCtx.applyBleed(shen, 3, sOpp);
-    expect(shen.bleedTurns).toBe(0);
+    expect(shen.baseAtk).toBe(265);
+    expect(shen.maxHp).toBe(24);
+    // No longer immune to bleed (千年一息 removed)
+    shenCtx.applyBleed(shen, 2, sOpp);
+    expect(shen.bleedTurns).toBe(2);
     shenCtx.addTurnBonusAtk(sOpp, 20, '测试增益');
     expect(shenCtx.getStat(sOpp, 'atk', 'normal')).toBe(260); // 250 + floor(20/2) = 260
     const clashMod = shenFighter.hooks!.onAfterClashRoll!(shenCtx, shen, sOpp, 300, 315);
@@ -1292,23 +1500,53 @@ describe('19 Newly Implemented Kengan Fighters mechanics', () => {
       label: '真伤卸力测试',
     });
     expect(trueDealt).toBe(4); // 5 - 1 (连接者的“原理”·卸力)
-    shen.stunned = true;
-    shenCtx.dealDamage({
-      attackerId: 'B',
-      defenderId: 'A',
-      amount: 11,
-      source: 'strike_skill',
-      isTrueDamage: true,
-      label: '触发千年一息测试',
-    });
-    // 26 - 4 - (11 - 1) = 12 <= 12 -> 千年一息 heals 5 (->17), +2 armor, clears stun
-    expect(shen.flags.shenBreathRecovered).toBe(true);
-    expect(shen.hp).toBe(17);
-    expect(shen.armor).toBe(2);
-    expect(shen.stunned).toBe(false);
     shenCtx.resolveStrikeAttack(shen, sOpp);
     const shenAtkTable = [...shenEngine.state.events].reverse().find((e) => e.kind === 'damage_table');
     expect(shenAtkTable?.tableDisplay?.slots.filter((s) => s.label === '技能【轻拂】')).toHaveLength(2);
+
+    // 手下留情 limit breaks & 再来一次 / 正拳 gating
+    const tryAgain = shenFighter.skills.find((s) => s.id === 'shen_try_again')!;
+    const straightPunch = shenFighter.skills.find((s) => s.id === 'shen_straight_punch')!;
+    expect(tryAgain.canUse!(shenCtx, shen, sOpp)).toBe(false);
+    expect(straightPunch.canUse!(shenCtx, shen, sOpp)).toBe(false);
+
+    // 1st regular clash loss -> baseAtk +10 (275), unlocks 再来一次
+    shenFighter.hooks!.onClashResolved!(shenCtx, shen, sOpp, { won: false, selfTotal: 300, oppTotal: 330, overflow: 0, viaPredict: false });
+    expect(shen.counters.shenLimitBreaks).toBe(1);
+    expect(shen.baseAtk).toBe(275);
+    expect(tryAgain.canUse!(shenCtx, shen, sOpp)).toBe(true);
+    expect(straightPunch.canUse!(shenCtx, shen, sOpp)).toBe(false);
+
+    // Being perceived still consumes 再来一次 opportunity
+    sOpp.basePerception = 200;
+    tryAgain.execute(shenCtx, shen, sOpp);
+    expect(shen.flags.shenRetryReady).toBe(false);
+    expect(tryAgain.canUse!(shenCtx, shen, sOpp)).toBe(false);
+
+    // 2nd loss -> unlocks 正拳; subsequent win clears shenRetryReady
+    shenFighter.hooks!.onClashResolved!(shenCtx, shen, sOpp, { won: false, selfTotal: 300, oppTotal: 330, overflow: 0, viaPredict: false });
+    expect(shen.counters.shenLimitBreaks).toBe(2);
+    expect(shen.baseAtk).toBe(285);
+    expect(straightPunch.canUse!(shenCtx, shen, sOpp)).toBe(true);
+    shenFighter.hooks!.onClashResolved!(shenCtx, shen, sOpp, { won: true, selfTotal: 340, oppTotal: 300, overflow: 40, viaPredict: false });
+    expect(shen.flags.shenRetryReady).toBe(false);
+
+    // 3rd loss -> cap at 3 (+10 -> 295); 4th loss does not add ATK but STILL grants 再来一次
+    shenFighter.hooks!.onClashResolved!(shenCtx, shen, sOpp, { won: false, selfTotal: 300, oppTotal: 330, overflow: 0, viaPredict: false });
+    expect(shen.counters.shenLimitBreaks).toBe(3);
+    expect(shen.baseAtk).toBe(295);
+    shen.flags.shenRetryReady = false;
+    shenFighter.hooks!.onClashResolved!(shenCtx, shen, sOpp, { won: false, selfTotal: 300, oppTotal: 330, overflow: 0, viaPredict: false });
+    expect(shen.counters.shenLimitBreaks).toBe(3);
+    expect(shen.baseAtk).toBe(295);
+    expect(shen.flags.shenRetryReady).toBe(true);
+
+    // Auto-win clash (opponent stunned / autoWinClashThisTurn) does NOT trigger onClashResolved
+    const autoEngine = new BattleEngine(shenFighter, adamFighter, 7);
+    autoEngine.state.fighters.A.stunned = true;
+    autoEngine.stepTurn();
+    expect(autoEngine.state.fighters.A.counters.shenLimitBreaks).toBe(0);
+    expect(autoEngine.state.fighters.A.baseAtk).toBe(265);
   });
 
   it('Ohma 极·水镜 mirrors on escape & resolves turn 1 immediately; Meguro 柔道骑乘 needs 3 counter hits; Okubo 脚跟锁 resolves T1 and breaks right_leg', () => {

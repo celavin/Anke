@@ -79,10 +79,6 @@ function getSafeguardItems(fighter: FighterState): Array<{ label: string; availa
     items.push({ label: '首次破组技', available: !fighter.flags.nezuBrokeFirstGrapple });
   } else if (id === 'saw_paing') {
     items.push({ label: '抵抗性肘击', available: !fighter.flags.sawPaingElbowUsed });
-  } else if (id === 'shen') {
-    items.push({ label: '千年一息调息', available: !fighter.flags.shenBreathRecovered });
-  } else if (id === 'sukuna') {
-    items.push({ label: '受肉完全恢复', available: !fighter.flags.sukunaIncarnationUsed });
   } else if (id === 'ryuki') {
     items.push({ label: '杀意首次免死', available: !fighter.flags.ryukiLethalSaved });
   } else if (id === 'jurota') {
@@ -91,9 +87,6 @@ function getSafeguardItems(fighter: FighterState): Array<{ label: string; availa
     items.push({ label: '马尼拉首次锁1血', available: !fighter.flags.rolonLethalSaved });
   } else if (id === 'ryu') {
     items.push({ label: '架势（限一次）', available: !fighter.flags.ryuStanceUsed });
-  } else if (id === 'shen') {
-    items.push({ label: '呼吸首次免眩晕', available: Boolean(fighter.flags.shenFirstStunImmune) });
-    items.push({ label: '濒死调息锁2HP', available: !fighter.flags.shenLethalSaved });
   }
   return items;
 }
@@ -337,11 +330,10 @@ function FighterPanel({
         {(fighter.counters.burnoutTurns ?? 0) > 0 && (
           <span className="status-pill warn">术式熔断 ({fighter.counters.burnoutTurns}T)</span>
         )}
-        {fighter.flags.domainAmplificationThisTurn && (
-          <span className="status-pill form">领域展延</span>
-        )}
-        {fighter.flags.sukunaIncarnationUsed && (
-          <span className="status-pill form">四手真身</span>
+        {fighter.flags.feiDivineDemon && (
+          <span className="status-pill form">
+            神魔{fighter.flags.feiSelfDamageStopped ? '·最大出力倒计时' : ''}
+          </span>
         )}
         {fighter.flags.fallenDemonActive && (
           <span className="status-pill form">
@@ -426,20 +418,60 @@ function FighterPanel({
 
           {(fighter.def.id === 'gojo' || fighter.def.id === 'sukuna') && (
             <div className="tracker-row">
-              <span className={`tracker-chip ${(fighter.counters.rctCharges ?? 0) > 0 ? 'avail' : 'spent'}`}>
-                反转术式出力：{fighter.counters.rctCharges ?? 0}/3
-              </span>
               <span className={`tracker-chip ${(fighter.counters.domainUses ?? 0) < 1 ? 'avail' : 'spent'}`}>
                 领域展开：{fighter.counters.domainUses ?? 0}/1
               </span>
-              {(fighter.counters.blackFlashCount ?? 0) > 0 && (
-                <span className="tracker-chip avail">黑闪×{fighter.counters.blackFlashCount}</span>
+              {fighter.def.id === 'gojo' && (
+                <>
+                  <span
+                    className={`tracker-chip ${
+                      (fighter.counters.burnoutTurns ?? 0) <= 0 &&
+                      (opponent.counters.domainTurns ?? 0) <= 0 &&
+                      !fighter.flags.infinityUsedThisTurn
+                        ? 'avail'
+                        : 'spent'
+                    }`}
+                  >
+                    不可侵：
+                    {(fighter.counters.burnoutTurns ?? 0) > 0 || (opponent.counters.domainTurns ?? 0) > 0
+                      ? '失效'
+                      : fighter.flags.infinityUsedThisTurn
+                        ? '本回合已用'
+                        : '就绪'}
+                  </span>
+                  <span
+                    className={`tracker-chip ${
+                      fighter.flags.gojoCastBlue && fighter.flags.gojoCastRed ? 'avail' : 'spent'
+                    }`}
+                  >
+                    六眼·茈：{fighter.flags.gojoCastBlue ? '苍✓' : '苍×'}/{fighter.flags.gojoCastRed ? '赫✓' : '赫×'}
+                  </span>
+                </>
               )}
               {fighter.def.id === 'sukuna' && (
-                <span className={`tracker-chip ${(fighter.counters.adaptationStacks ?? 0) >= 5 ? 'avail' : 'spent'}`}>
-                  空间解析：{fighter.counters.adaptationStacks ?? 0}/5
-                  {(fighter.counters.adaptationStacks ?? 0) >= 5 ? '（世界斩击就绪）' : ''}
+                <span
+                  className={`tracker-chip ${
+                    fighter.flags.sukunaFugaUnlocked && (fighter.counters.domainTurns ?? 0) > 0
+                      ? 'avail'
+                      : 'spent'
+                  }`}
+                >
+                  灶·「开」：
+                  {fighter.flags.sukunaFugaUnlocked && (fighter.counters.domainTurns ?? 0) > 0
+                    ? '窗口就绪'
+                    : '未就绪'}
                 </span>
+              )}
+            </div>
+          )}
+
+          {fighter.def.id === 'shen' && (
+            <div className="tracker-row">
+              <span className={`tracker-chip ${(fighter.counters.shenLimitBreaks ?? 0) > 0 ? 'avail' : 'spent'}`}>
+                手下留情·限制解除：{fighter.counters.shenLimitBreaks ?? 0}/3
+              </span>
+              {fighter.flags.shenRetryReady && (
+                <span className="tracker-chip avail">再来一次就绪</span>
               )}
             </div>
           )}

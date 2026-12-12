@@ -1,35 +1,14 @@
 import type { CombatContext, FighterState } from '../engine/types';
 
 /**
- * 判断五条悟的【无下限·不可侵】当前是否处于生效状态。
+ * 判断五条悟的【无下限术式·不可侵】当前是否处于生效状态。
  */
 export function isInfinityActive(gojo: FighterState, opponent: FighterState): boolean {
-  return (
-    (gojo.counters.burnoutTurns ?? 0) <= 0 &&
-    !opponent.flags.domainAmplificationThisTurn &&
-    (opponent.counters.domainTurns ?? 0) <= 0
-  );
+  return (gojo.counters.burnoutTurns ?? 0) <= 0 && (opponent.counters.domainTurns ?? 0) <= 0;
 }
 
 /**
- * 为宿傩累积【魔虚罗适应·空间解析】层数，并在达到 5 层时解锁【世界斩击】。
- */
-export function grantSukunaAdaptation(
-  ctx: CombatContext,
-  sukuna: FighterState,
-  reason: string,
-): void {
-  const stacks = (sukuna.counters.adaptationStacks ?? 0) + 1;
-  sukuna.counters.adaptationStacks = stacks;
-  if (stacks === 5) {
-    ctx.log('status', `【魔虚罗适应·法轮转动】空间解析完成（5/5），解锁【世界斩击】！`);
-  } else {
-    ctx.log('status', `【魔虚罗适应】${reason} → 空间解析 ${stacks}/5`);
-  }
-}
-
-/**
- * 结算咒术师【领域展开】及双方同时开域时的【领域对拼】。
+ * 结算咒术师【领域展开】及双方领域重叠时的【领域对拼】。
  */
 export function resolveDomainExpansion(
   ctx: CombatContext,
@@ -41,9 +20,8 @@ export function resolveDomainExpansion(
   if ((opponent.counters.domainTurns ?? 0) > 0) {
     const selfRoll = ctx.rng.d(100);
     const oppRoll = ctx.rng.d(100);
-    const selfBonus = (opts.openBarrierBonus ?? 0) + (self.counters.blackFlashCount ?? 0) * 5;
-    const oppBonus =
-      (opponent.flags.openBarrierDomain ? 5 : 0) + (opponent.counters.blackFlashCount ?? 0) * 5;
+    const selfBonus = opts.openBarrierBonus ?? 0;
+    const oppBonus = opponent.flags.openBarrierDomain ? 5 : 0;
     const selfTotal = ctx.getStat(self, 'perception', 'normal') + selfBonus + selfRoll;
     const oppTotal = ctx.getStat(opponent, 'perception', 'normal') + oppBonus + oppRoll;
 
@@ -57,6 +35,7 @@ export function resolveDomainExpansion(
       self.flags.openBarrierDomain = Boolean(opts.openBarrierBonus);
       opponent.counters.domainTurns = 0;
       opponent.flags.openBarrierDomain = false;
+      opponent.flags.sukunaFugaUnlocked = false;
       opponent.counters.burnoutTurns = 2;
       opponent.flags.justEnteredBurnout = true;
       ctx.log(
@@ -66,6 +45,7 @@ export function resolveDomainExpansion(
     } else {
       self.counters.domainTurns = 0;
       self.flags.openBarrierDomain = false;
+      self.flags.sukunaFugaUnlocked = false;
       self.counters.burnoutTurns = 2;
       self.flags.justEnteredBurnout = true;
       ctx.log(
@@ -82,26 +62,14 @@ export function resolveDomainExpansion(
 }
 
 /**
- * 回合初统一处理领域展延标记清理与反转术式回血净化。
+ * 回合初清理熔断当回合标记。
  */
-export function runJujutsuTurnStart(ctx: CombatContext, self: FighterState): void {
-  self.flags.domainAmplificationThisTurn = false;
+export function runJujutsuTurnStart(self: FighterState): void {
   self.flags.justEnteredBurnout = false;
-
-  if (self.hp > 0 && self.hp < self.maxHp && (self.counters.rctCharges ?? 0) > 0) {
-    self.counters.rctCharges -= 1;
-    const heal = ctx.heal(self, 2, '反转术式', { silent: true });
-    self.bleedTurns = 0;
-    self.severeInjuryCount = Math.max(0, self.severeInjuryCount - 1);
-    ctx.log(
-      'status',
-      `【反转术式】${self.def.name} 回复 ${heal} 点 HP 并净化伤势（HP ${self.hp}/${self.maxHp}，剩余出力 ${self.counters.rctCharges}）`,
-    );
-  }
 }
 
 /**
- * 回合末结算领域必中效果、领域到期进入熔断，以及熔断倒计时递减。
+ * 回合末结算领域效果、领域到期进入熔断，以及熔断倒计时递减。
  */
 export function tickDomainOrBurnoutAtTurnEnd(
   ctx: CombatContext,
@@ -120,6 +88,7 @@ export function tickDomainOrBurnoutAtTurnEnd(
     if (self.counters.domainTurns <= 0) {
       self.counters.domainTurns = 0;
       self.flags.openBarrierDomain = false;
+      self.flags.sukunaFugaUnlocked = false;
       self.counters.burnoutTurns = 2;
       ctx.log('status', `${self.def.name} 领域解除，进入 2 回合【术式熔断】！`);
     }
