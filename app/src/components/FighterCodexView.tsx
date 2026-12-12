@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { FighterAvatar } from './FighterAvatar';
 import { formatFighterCardText } from '../engine';
 import {
   FIGHTER_MAP,
@@ -140,6 +141,7 @@ export function FighterCodexView({
                     setMobilePickerOpen(false);
                   }}
                 >
+                  <FighterAvatar id={f.id} />
                   <div className="codex-item-top">
                     <span className="codex-item-name">
                       <i className={`style-dot style-dot-${f.style}`} />
@@ -162,7 +164,8 @@ export function FighterCodexView({
 
       <section className="codex-detail">
         <div className="codex-card-header">
-          <div>
+          <FighterAvatar id={fighter.id} />
+          <div className="codex-identity">
             <div className="codex-title-line">
               <h2>{fighter.name}</h2>
               {fighter.title && <span className="fighter-title">「{fighter.title}」</span>}

@@ -9,6 +9,8 @@ import {
 import { AnalyticsView } from './components/AnalyticsView';
 import { BattleReaderModal } from './components/BattleReaderModal';
 import { FighterCodexView } from './components/FighterCodexView';
+import { FighterAvatar } from './components/FighterAvatar';
+import { FighterPicker } from './components/FighterPicker';
 import { FighterStatusSection } from './components/FighterStatusSection';
 import { MatchRecapPanel } from './components/MatchRecapPanel';
 import { PwaUpdatePrompt } from './components/PwaUpdatePrompt';
@@ -116,37 +118,27 @@ function FighterPanel({
   return (
     <section className={`fighter-card ${isWinner ? 'fighter-winner' : ''} ${detailsExpanded ? '' : 'is-folded'}`}>
       <div className="fighter-header">
+        <FighterAvatar id={selectedFighterId} />
         <div className="fighter-identity">
           <div className="fighter-picker-row">
             <span className="side-badge">{fighter.side}</span>
-            <select
-              className="fighter-name-select"
-              aria-label={`选择选手 ${fighter.side}`}
-              value={selectedFighterId}
-              onChange={(e) => onSelectFighter(e.target.value)}
-            >
-              {STARTER_FIGHTERS.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {f.name}（{STYLE_LABELS[f.style]}）
-                </option>
-              ))}
-            </select>
+            <FighterPicker id={selectedFighterId} side={fighter.side} onSelect={onSelectFighter} />
           </div>
           {fighter.def.title && <span className="fighter-title">「{fighter.def.title}」</span>}
-        </div>
-        <div className="fighter-header-actions">
-          <span className={`style-tag style-${fighter.def.style}`}>
-            {STYLE_LABELS[fighter.def.style]}
-          </span>
-          <button
-            type="button"
-            className="btn-ghost btn-xs fighter-fold-btn"
-            onClick={() => setDetailsExpanded((v) => !v)}
-            aria-expanded={detailsExpanded}
-            title={detailsExpanded ? '收起受击表、被动特质与技能列表' : '展开受击表、被动特质与技能列表'}
-          >
-            {detailsExpanded ? '收起详情' : '展开详情'}
-          </button>
+          <div className="fighter-header-actions">
+            <span className={`style-tag style-${fighter.def.style}`}>
+              {STYLE_LABELS[fighter.def.style]}
+            </span>
+            <button
+              type="button"
+              className="btn-ghost btn-xs fighter-fold-btn"
+              onClick={() => setDetailsExpanded((v) => !v)}
+              aria-expanded={detailsExpanded}
+              title={detailsExpanded ? '收起受击表、被动特质与技能列表' : '展开受击表、被动特质与技能列表'}
+            >
+              {detailsExpanded ? '收起详情' : '展开详情'}
+            </button>
+          </div>
         </div>
       </div>
 
