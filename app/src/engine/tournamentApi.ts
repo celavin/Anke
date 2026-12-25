@@ -57,6 +57,21 @@ export interface CompactRoundSummary {
   matches: CompactMatchSummary[];
 }
 
+function parseOptionalInteger(
+  value: number | undefined,
+  label: string,
+  options: { min?: number } = {},
+): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isFinite(value) || !Number.isInteger(value)) {
+    throw new Error(`${label}必须为有限整数，当前值：${String(value)}`);
+  }
+  if (options.min !== undefined && value < options.min) {
+    throw new Error(`${label}不能小于 ${options.min}，当前值：${value}`);
+  }
+  return value;
+}
+
 function normalizeFighterToken(token: string): string {
   return token.trim().toLowerCase().replace(/\s+/g, '');
 }
@@ -277,9 +292,11 @@ export function simulateTournamentStateless(
 ) {
   const { bracket: init, preset, poolSize, size } = buildInitialBracket(params, allFighters);
   const totalRounds = init.rounds.length;
+  const requestedUpToRound = parseOptionalInteger(params.upToRound, 'upToRound');
+  const requestedRound = parseOptionalInteger(params.round, 'round', { min: 1 });
   const targetUpTo =
-    params.upToRound !== undefined
-      ? Math.max(0, Math.min(totalRounds, Math.floor(params.upToRound)))
+    requestedUpToRound !== undefined
+      ? Math.max(0, Math.min(totalRounds, requestedUpToRound))
       : totalRounds;
 
   let state = init;
@@ -300,8 +317,8 @@ export function simulateTournamentStateless(
 
   // Only include rounds that are finished or currently ready (unless specific round requested)
   const visibleRounds =
-    params.round !== undefined
-      ? allRounds.filter((r) => r.r === params.round)
+    requestedRound !== undefined
+      ? allRounds.filter((r) => r.r === requestedRound)
       : allRounds.filter((r) => r.matches.some((m) => m.status !== 'pending'));
 
   return {
