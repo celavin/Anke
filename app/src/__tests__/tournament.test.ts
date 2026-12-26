@@ -55,6 +55,7 @@ describe('Tournament engine & bracket simulation', () => {
       'rolon',
       'ryu',
       'ryuki',
+      'sekiro',
       'shen',
       'sukuna',
       'yumigahama',

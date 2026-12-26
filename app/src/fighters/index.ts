@@ -57,6 +57,7 @@ import { reijiFighter } from './reiji';
 import { wakatsukiFighter } from './wakatsuki';
 import { yumigahamaFighter } from './yumigahama';
 import { yuzuhaFighter } from './yuzuha';
+import { sekiroFighter } from './sekiro';
 
 export const STARTER_FIGHTERS: FighterDefinition[] = [
   ohmaFighter,
@@ -117,6 +118,7 @@ export const STARTER_FIGHTERS: FighterDefinition[] = [
   reijiFighter,
   musashiFighter,
   yuzuhaFighter,
+  sekiroFighter,
 ];
 
 export const FIGHTER_MAP: Record<string, FighterDefinition> = Object.fromEntries(
@@ -220,4 +222,5 @@ export {
   reijiFighter,
   yumigahamaFighter,
   yuzuhaFighter,
+  sekiroFighter,
 };

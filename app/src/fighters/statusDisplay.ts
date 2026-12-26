@@ -577,6 +577,41 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
     }
     return items;
   },
+
+  sekiro: (f) => {
+    const posture = f.counters.sekiroPosture ?? 0;
+    const used = f.counters.sekiroResurrectCount ?? 0;
+    const locked = Boolean(f.flags.sekiroResurrectLocked);
+    const resurrectReady = used < 2 && !locked;
+    const resurrectLabel =
+      used >= 2
+        ? '龙胤回生：已耗尽'
+        : locked
+          ? '龙胤回生：锁定中（需忍杀解锁）'
+          : `龙胤回生：可用（剩余 ${2 - used} 次）`;
+    return [
+      {
+        key: 'sekiro:posture',
+        label: `躯干：${posture}/10`,
+        kind: 'resource',
+        placement: 'tracker',
+        tone: posture >= 7 ? 'warn' : 'avail',
+        value: posture,
+        max: 10,
+        available: posture < 10,
+      },
+      {
+        key: 'sekiro:resurrect',
+        label: resurrectLabel,
+        kind: 'safeguard',
+        placement: 'tracker',
+        tone: resurrectReady ? 'avail' : used >= 2 ? 'spent' : 'warn',
+        value: Math.max(0, 2 - used),
+        max: 2,
+        available: resurrectReady,
+      },
+    ];
+  },
 };
 
 /** 跨角色或可能由对手施加的状态（例如领域、术式熔断、光我破绽） */
@@ -616,6 +651,19 @@ function getCrossFighterStatusItems(fighter: Readonly<FighterState>): FighterDis
       tone: 'warn',
       value: kogaFlaw,
       available: false,
+    });
+  }
+  if (fighter.flags.sekiroPostureActive && fighter.def.id !== 'sekiro') {
+    const posture = fighter.counters.sekiroPosture ?? 0;
+    items.push({
+      key: 'shared:sekiro_posture',
+      label: `躯干：${posture}/10`,
+      kind: 'resource',
+      placement: 'tracker',
+      tone: posture >= 7 ? 'warn' : 'avail',
+      value: posture,
+      max: 10,
+      available: posture < 10,
     });
   }
   return items;
