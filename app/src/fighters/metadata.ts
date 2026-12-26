@@ -11,7 +11,8 @@ export type FighterWorkId =
   | 'jojo'
   | 'kaiji'
   | 'fatal_fury'
-  | 'baki';
+  | 'baki'
+  | 'strike_it_rich';
 
 export type FighterPoolPreset = 'kat32' | 'kengan' | 'all';
 
@@ -74,6 +75,7 @@ export const WORK_META: Record<FighterWorkId, WorkMeta> = {
   jojo: { id: 'jojo', label: 'JOJO的奇妙冒险' },
   kaiji: { id: 'kaiji', label: '赌博默示录' },
   baki: { id: 'baki', label: '刃牙' },
+  strike_it_rich: { id: 'strike_it_rich', label: '一胜千金' },
 };
 
 export const MECHANIC_TAG_META: Record<MechanicTagId, MechanicTagMeta> = {
@@ -193,6 +195,7 @@ export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   { id: 'jotaro', work: 'jojo', affiliation: '星尘十字军', inKenganCanonPool: false, mechanicTags: ['perception', 'counter', 'multi_hit', 'domain_special'], managedCardFilename: '空条承太郎.txt' },
   { id: 'reiji', work: 'kaiji', affiliation: '帝爱集团地下赌局（原创）', inKenganCanonPool: false, mechanicTags: ['self_damage', 'limb_break', 'domain_special'], managedCardFilename: '神代零次.txt' },
   { id: 'musashi', work: 'baki', affiliation: '二天一流', inKenganCanonPool: false, mechanicTags: ['perception', 'bleed_dot', 'domain_special', 'counter'], managedCardFilename: '宫本武藏.txt' },
+  { id: 'yuzuha', work: 'strike_it_rich', affiliation: '女武神 / 珍意六合拳', inKenganCanonPool: false, mechanicTags: ['counter', 'high_armor', 'limb_break', 'multi_hit', 'stun_control'], managedCardFilename: '李柚巴.txt' },
 ];
 
 export const FIGHTER_METADATA_MAP: Record<string, FighterMetadata> = Object.fromEntries(

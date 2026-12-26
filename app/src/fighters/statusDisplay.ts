@@ -522,6 +522,35 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
     }
     return items;
   },
+
+  yuzuha: (f, opp) => {
+    const items: FighterDisplayStatusItem[] = [];
+    const legBroken = f.brokenLimbs.some((part) => part.endsWith('_leg'));
+    const huajinReady = !legBroken && !f.flags.yuzuhaHuajinUsedThisTurn;
+    items.push({
+      key: 'yuzuha:huajin',
+      label: `化劲：${legBroken ? '已失效（腿部受损）' : f.flags.yuzuhaHuajinUsedThisTurn ? '本回合已用' : '就绪'}`,
+      kind: 'form',
+      placement: 'tracker',
+      tone: huajinReady ? 'avail' : 'spent',
+      available: huajinReady,
+    });
+    const hpDiff = opp.maxHp - f.maxHp;
+    if (hpDiff >= 5) {
+      const atkBonus = Math.min(20, Math.floor(hpDiff / 5) * 5);
+      items.push({
+        key: 'yuzuha:queen_atk',
+        label: `地下格斗女王 (+${atkBonus} ATK)`,
+        kind: 'resource',
+        placement: 'pill',
+        tone: 'form',
+        value: atkBonus,
+        max: 20,
+        available: true,
+      });
+    }
+    return items;
+  },
 };
 
 /** 跨角色或可能由对手施加的状态（例如领域、术式熔断、光我破绽） */

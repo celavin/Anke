@@ -56,6 +56,7 @@ describe('Tournament engine & bracket simulation', () => {
       'shen',
       'sukuna',
       'yumigahama',
+      'yuzuha',
     ]);
   });
 
