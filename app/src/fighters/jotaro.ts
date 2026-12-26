@@ -4,55 +4,48 @@ import type { CombatContext, FighterDefinition, FighterState, SkillDefinition } 
 interface PendingHit {
   action: string;
   amount: number;
-  twos?: number;
+  perfect?: boolean;
 }
 
 // 先记录时停期间的全部动作，恢复后才掷防御骰。
 function rollBarrage(ctx: CombatContext, action: string) {
   const dice = Array.from({ length: 7 }, () => ctx.rng.d(2));
-  const twos = dice.filter(n => n === 2).length;
-  const amount = 7 + twos;
-  ctx.log('skill', '【' + action + '】7d2 = [' + dice.join('、') + ']，合计 ' + amount + ' 点，掷出 ' + twos + ' 个 2。');
-  return { action, amount, twos };
+  const amount = dice.reduce((sum, n) => sum + n, 0);
+  ctx.log('skill', '【' + action + '】7d2 = [' + dice.join('、') + ']，合计 ' + amount + ' 点。');
+  // 时停接近加伤不参与满骰判定。
+  return { action, amount, perfect: amount === 14 };
 }
 
-function afterBarrage(ctx: CombatContext, s: FighterState, o: FighterState, twos: number) {
-  if (ctx.state.finished || twos < 3) return;
-  if (twos <= 4) ctx.addNextTurnAtkMod(o, -20, barrage.name);
-  else if (twos === 5) ctx.applyStun(o, 'skill');
-  else if (twos === 6) ctx.applyLimbBreak(o, 'face');
-  else {
-    ctx.observeSkill(s, sevenPages.id);
-    sevenPages.execute(ctx, s, o);
-  }
+function followUp(ctx: CombatContext, s: FighterState, o: FighterState, frame: PendingHit) {
+  if (!frame.perfect || ctx.state.finished) return;
+  ctx.observeSkill(s, sevenPages.id);
+  sevenPages.execute(ctx, s, o);
 }
 
 function resumeTime(ctx: CombatContext, s: FighterState, o: FighterState, pending: PendingHit[] = []) {
-  const combo = new Set(pending.map(f => f.action)).size >= 3;
-  ctx.log('skill', `【时间开始流动】共 ${pending.length} 击${combo ? '，最后一击翻倍' : ''}。`);
-  for (const [i, frame] of pending.entries()) {
+  ctx.log('skill', `【时间开始流动】共 ${pending.length} 击。`);
+  for (const frame of pending) {
     if (ctx.state.finished) return;
-    const amount = frame.amount * (combo && i === pending.length - 1 ? 2 : 1);
-    if (amount) ctx.dealDamage({
-      attackerId: s.side, defenderId: o.side, amount, label: frame.action,
+    ctx.dealDamage({
+      attackerId: s.side, defenderId: o.side, amount: frame.amount, label: frame.action,
       source: 'strike_skill', skillId: 'jotaro_stop', isTrueDamage: frame.action === '精密打击',
       tier: frame.action === '全力一击' ? 'xlarge' : undefined,
     });
-    if (frame.twos !== undefined) afterBarrage(ctx, s, o, frame.twos);
+    followUp(ctx, s, o, frame);
   }
   if (pending.length >= 6 && !ctx.state.finished) ctx.applyStun(o, 'skill');
 }
 
 const resumeSkill = { id: 'jotaro_resume', name: '时间开始流动', category: 'status', passiveOnly: true, unblockable: true,
   flavor: '然后，时间开始流动。',
-  description: '时间恢复流动，依次打出记录的攻击。\n攻击来自至少 3 种动作时，最后一击伤害翻倍。\n记录至少 6 击时，全部结算后使对手眩晕。',
+  description: '时间恢复流动，依次打出记录的攻击。\n记录至少 6 击时，全部结算后使对手眩晕。',
   execute: resumeTime,
 } satisfies SkillDefinition;
 
 const timeStopSkill: SkillDefinition = {
   id: 'jotaro_stop', name: '白金之星·世界', category: 'status', passiveOnly: true, unblockable: true,
   flavor: 'Star Platinum！The World！',
-  description: '无法被封锁或破解。时间停止，每秒掷 1d10，最多 5 秒。时停期间对手不能行动。\n1：观察，预掷下一秒，若 ≤4 则改为 10。\n2～3：接近，此后每击伤害 +1，可叠加。\n4～6：欧拉，记录 1 次 2 点打击伤害。\n7～8：连打，记录 2 次 2 点打击伤害。\n9：精密打击，记录 1 次 3 点真实伤害。\n10：全力一击，记录 1 次特大伤害，提前结束。\n未记录攻击时补一次【欧拉欧拉欧拉欧拉！】。结束时发动【时间开始流动】。',
+  description: '无法被封锁或破解。时间停止 5 秒，每秒掷 1d10。时停期间对手不能行动。\n1：观察，预掷下一秒，若 ≤4 则改为 10。\n2～3：接近，此后每击伤害 +1，可叠加。\n4～6：欧拉，记录 1 次 2 点打击伤害。\n7～8：连打，记录 2 次 2 点打击伤害。\n9：精密打击，记录 1 次 3 点真实伤害。\n10：全力一击，记录 1 次特大伤害。\n未记录攻击时补一次【欧拉欧拉欧拉欧拉！】。结束时发动【时间开始流动】。',
   execute(ctx, s, o) {
     const pending: PendingHit[] = [];
     let proximity = 0;
@@ -77,7 +70,6 @@ const timeStopSkill: SkillDefinition = {
         const count = action === '连打' ? 2 : 1;
         for (let i = 0; i < count; i++) pending.push({ action, amount });
         ctx.log('skill', prefix + `${action}，暂存 ${count} × ${amount} 点。`);
-        if (roll === 10) break;
       }
     }
     if (!pending.length) {
@@ -112,14 +104,13 @@ function gainRage(ctx: CombatContext, s: FighterState, amount: number) {
 const rapid: SkillDefinition = {
   id: 'jotaro_rapid', name: '欧拉', category: 'strike', passiveOnly: true,
   flavor: '欧拉！',
-  description: '小伤害算作第一拳。每拳后掷 1d6。\n1～3：停止。4～5：再打 1 点打击伤害。6：发动【欧拉欧拉欧拉欧拉！】并停止。\n最多 5 拳。',
+  description: '掷 1d4，追加等同于出目的拳数，每拳造成 1 点打击伤害。\n若掷出 4，改为发动【欧拉欧拉欧拉欧拉！】。',
   execute(ctx, s, o) {
-    for (let i = 1; i <= 5 && !ctx.state.finished; i++) {
-      const roll = ctx.rng.d(6);
-      ctx.log('skill', `【欧拉】第 ${i} 拳，1d6 = ${roll}。`);
-      if (roll <= 3) return;
-      if (roll === 6) return barrage.execute(ctx, s, o);
-      if (i < 5) ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount: 1,
+    const punches = ctx.rng.d(4);
+    ctx.log('skill', '【欧拉】1d4 = ' + punches + (punches === 4 ? '，发动连打！' : '，追加 ' + punches + ' 拳。'));
+    if (punches === 4) return barrage.execute(ctx, s, o);
+    for (let i = 0; i < punches && !ctx.state.finished; i++) {
+      ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount: 1,
         source: 'strike_skill', label: '欧拉', skillId: 'jotaro_rapid' });
     }
   },
@@ -129,12 +120,12 @@ const rapid: SkillDefinition = {
 const barrage: SkillDefinition = {
   id: 'jotaro_five', name: '欧拉欧拉欧拉欧拉！', category: 'strike', passiveOnly: true,
   flavor: '欧拉欧拉欧拉欧拉欧拉欧拉！',
-  description: '掷 7d2，造成等同于总和的打击伤害。按出目为 2 的骰子数量追加一项效果。\n0～2 个：无追加效果。\n3～4 个：对手下回合 ATK -20。\n5 个：对手陷入眩晕。\n6 个：对手受到面部肢体破坏。\n7 个：发动【七页欧拉】。',
+  description: '掷 7d2，造成等同于总和的打击伤害。\n若 7 枚骰子全部为 2，发动【七页欧拉】。',
   execute(ctx, s, o) {
     const frame = rollBarrage(ctx, barrage.name);
     ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount: frame.amount,
       source: 'strike_skill', label: frame.action, skillId: barrage.id });
-    if (frame.twos !== undefined) afterBarrage(ctx, s, o, frame.twos);
+    followUp(ctx, s, o, frame);
   },
 };
 

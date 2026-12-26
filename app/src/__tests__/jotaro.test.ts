@@ -17,25 +17,25 @@ function setup(skills: SkillDefinition[] = []) {
   return { s, o, ctx, dice, rolls, cast, hit };
 }
 
-test('愤怒满 8 立即记录五秒，时间开始流动顺序及最后一击翻倍', () => {
+test('愤怒满 8 立即记录五秒，恢复后按原伤害依次结算', () => {
   const { s, o, ctx, rolls, hit } = setup();
   const damage = vi.spyOn(ctx, 'dealDamage');
   rolls(2, 7, 9, 5, 10);
   hit(8);
   expect(s.hp).toBe(16);
-  expect(o.hp).toBe(57);
+  expect(o.hp).toBe(62);
   const shots = damage.mock.calls.slice(1).map(([request]) => request);
-  expect(shots.map(r => r.amount)).toEqual([3, 3, 4, 3, 10]);
+  expect(shots.map(r => r.amount)).toEqual([3, 3, 4, 3, 5]);
   expect(shots[2].isTrueDamage).toBe(true);
   expect(shots[4].tier).toBe('xlarge');
 });
 
-test('观察只预掷一次，转为全力一击后立即结束', () => {
+test('观察只预掷一次，转为全力一击后仍打满五秒', () => {
   const { dice, rolls, cast, o } = setup();
-  rolls(1, 4);
+  rolls(1, 4, 10, 5, 5);
   cast('stop');
-  expect(dice).toHaveBeenCalledTimes(2);
-  expect(o.hp).toBe(76);
+  expect(dice).toHaveBeenCalledTimes(5);
+  expect(o.hp).toBe(68);
 });
 
 test('五次接近后补打，六击以上追加眩晕', () => {
@@ -43,7 +43,7 @@ test('五次接近后补打，六击以上追加眩晕', () => {
   rolls(2, 2, 2, 2, 2, 1, 2, 2, 2, 1, 1, 1);
   cast('stop');
   expect(o.hp).toBe(65);
-  expect(o.nextTurnAtkMod).toBe(-20);
+  expect(o.nextTurnAtkMod).toBe(0);
   rolls(7, 8, 7, 2, 3);
   cast('stop');
   expect(o.hp).toBe(53);
@@ -71,7 +71,7 @@ test('愤怒只算实际扣血，眩晕和肢破可触发，冷却持续后两�
   expect(s.counters.rage).toBe(3);
   ctx.applyStun(s, 'skill');
   expect(s.counters.rage).toBe(5);
-  rolls(10, 1);
+  rolls(10, 2, 2, 2, 2, 1);
   ctx.applyLimbBreak(s, 'left_arm');
   expect(s.counters.timeStopRest).toBe(2);
   for (let i = 0; i < 3; i++) {
@@ -131,15 +131,15 @@ test('白金之星·吸气保留正面修正，改表只持续一回合', () => 
 
 test('拼点差 30 追加一次受击表，小伤害启动有上限的连打', () => {
   const { ctx, s, o, rolls } = setup();
-  rolls(80, 50, 2, 4, 4, 4, 4, 4);
+  rolls(80, 50, 2, 3);
   ctx.runAtkClash();
   expect(s.stats.extraAttacks).toBe(1);
-  expect(o.hp).toBe(75);
+  expect(o.hp).toBe(76);
 });
 
 test('单次损失 16 点 Hp 保留余怒，冷却结束后再停一次', () => {
   const { ctx, s, o, hit, rolls } = setup();
-  rolls(10, 10);
+  rolls(10, 2, 2, 2, 2, 10, 2, 2, 2, 2);
   hit(16);
   expect(s.counters.rage).toBe(8);
   for (let i = 0; i < 3; i++) {
@@ -151,17 +151,16 @@ test('单次损失 16 点 Hp 保留余怒，冷却结束后再停一次', () => 
   expect(o.hp).toBe(72);
 });
 
-test.each([0, 1, 2, 3, 4, 5, 6, 7])('欧拉连打掷出 %i 个 2，仅触发对应档位', twos => {
+test.each([0, 1, 2, 3, 4, 5, 6, 7])('欧拉连打掷出 %i 个 2，仅满骰触发七页欧拉', twos => {
   const { rolls, cast, ctx, o } = setup();
   const limb = vi.spyOn(ctx, 'applyLimbBreak').mockImplementation(() => {});
   const damage = vi.spyOn(ctx, 'dealDamage');
-  rolls(6, ...Array.from({ length: 7 }, (_, i) => i < twos ? 2 : 1), ...Array(7).fill(2));
+  rolls(4, ...Array.from({ length: 7 }, (_, i) => i < twos ? 2 : 1), ...Array(7).fill(2));
   cast('rapid');
   expect(80 - o.hp).toBe(7 + twos + (twos === 7 ? 14 : 0));
-  expect(o.nextTurnAtkMod).toBe(twos === 3 || twos === 4 ? -20 : 0);
-  expect(o.stunned).toBe(twos === 5);
-  expect(limb).toHaveBeenCalledTimes(twos >= 6 ? 1 : 0);
-  if (twos === 6) expect(limb).toHaveBeenCalledWith(o, 'face');
+  expect(o.nextTurnAtkMod).toBe(0);
+  expect(o.stunned).toBe(false);
+  expect(limb).toHaveBeenCalledTimes(twos === 7 ? 1 : 0);
   if (twos === 7) {
     expect(limb).toHaveBeenCalledWith(o);
     expect(damage.mock.calls[1][0].isTrueDamage).toBe(true);
