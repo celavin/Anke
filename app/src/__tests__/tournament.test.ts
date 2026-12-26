@@ -39,6 +39,7 @@ describe('Tournament engine & bracket simulation', () => {
       'dio',
       'fei',
       'gojo',
+      'ippo',
       'jotaro',
       'jurota',
       'kanoh_martial',

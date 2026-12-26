@@ -38,6 +38,7 @@ const LEGACY_NON_CANON_IDS = [
   'musashi',
   'yuzuha',
   'sekiro',
+  'ippo',
   'kanoh_martial',
   'kanoh_wu',
   'raian_kure',
@@ -67,6 +68,7 @@ const LEGACY_MANAGED_CARDS = [
   { id: 'musashi', filename: '宫本武藏.txt' },
   { id: 'yuzuha', filename: '李柚巴.txt' },
   { id: 'sekiro', filename: '狼.txt' },
+  { id: 'ippo', filename: '幕之内一步.txt' },
 ];
 
 describe('E1 Unified Fighter Metadata & Pool Registry', () => {

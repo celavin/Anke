@@ -13,6 +13,7 @@ export type FighterWorkId =
   | 'kof'
   | 'fatal_fury'
   | 'baki'
+  | 'hajime_no_ippo'
   | 'strike_it_rich'
   | 'sekiro';
 
@@ -78,6 +79,7 @@ export const WORK_META: Record<FighterWorkId, WorkMeta> = {
   jojo: { id: 'jojo', label: 'JOJO的奇妙冒险' },
   kaiji: { id: 'kaiji', label: '赌博默示录' },
   baki: { id: 'baki', label: '刃牙' },
+  hajime_no_ippo: { id: 'hajime_no_ippo', label: '第一神拳' },
   strike_it_rich: { id: 'strike_it_rich', label: '一胜千金' },
   sekiro: { id: 'sekiro', label: '只狼：影逝二度' },
 };
@@ -203,6 +205,7 @@ export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   { id: 'musashi', work: 'baki', affiliation: '二天一流', inKenganCanonPool: false, mechanicTags: ['perception', 'bleed_dot', 'domain_special', 'counter'], managedCardFilename: '宫本武藏.txt' },
   { id: 'yuzuha', work: 'strike_it_rich', affiliation: '女武神 / 珍意六合拳', inKenganCanonPool: false, mechanicTags: ['counter', 'high_armor', 'limb_break', 'multi_hit', 'stun_control'], managedCardFilename: '李柚巴.txt' },
   { id: 'sekiro', work: 'sekiro', affiliation: '苇名 / 忍者', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'bleed_dot', 'self_damage', 'domain_special'], managedCardFilename: '狼.txt' },
+  { id: 'ippo', work: 'hajime_no_ippo', affiliation: '鸭川拳击馆 / 拳击', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'multi_hit', 'stun_control'], managedCardFilename: '幕之内一步.txt' },
 ];
 
 export const FIGHTER_METADATA_MAP: Record<string, FighterMetadata> = Object.fromEntries(

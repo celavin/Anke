@@ -578,6 +578,15 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
     return items;
   },
 
+  ippo: (f) => {
+    const items = [safeguardItem('ippo:challenge', '挑战者', !f.flags.ippoSaved)];
+    if (f.flags.ippoRoll) items.push({
+      key: 'ippo:roll', label: f.flags.ippoBrake ? '新型轮摆（急停可用）' : '轮摆',
+      kind: 'form', placement: 'pill', tone: 'form',
+    });
+    return items;
+  },
+
   sekiro: (f) => {
     const posture = f.counters.sekiroPosture ?? 0;
     const used = f.counters.sekiroResurrectCount ?? 0;
