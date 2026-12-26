@@ -601,11 +601,9 @@ export class BattleEngine {
       defender.stats.skillsPerceivedAsDefender += 1;
       if (this.collectTelemetry) {
         this.getOrCreateSkillLedger(caster, skill.id).perceivedCount += 1;
-        const activeFrame = this.findActiveSkillFrame(caster.side);
-        if (activeFrame && activeFrame.skillId === skill.id) {
-          activeFrame.perceivedInThisExec = true;
-        }
       }
+      const activeFrame = this.findActiveSkillFrame(caster.side);
+      if (activeFrame?.skillId === skill.id) activeFrame.perceivedInThisExec = true;
       const segs: BattleEventSegment[] = [
         { type: 'text', text: `${defender.def.name} 察觉判定【` },
         { type: 'formula', formula },
@@ -1164,7 +1162,8 @@ export class BattleEngine {
           : undefined,
     });
 
-    if (defender.hp < hpBefore) defender.def.hooks?.onHpLost?.(this.ctx, defender);
+    if (defender.hp < hpBefore) defender.def.hooks?.onHpLost?.(this.ctx, defender, hpBefore - defender.hp);
+    if (this.state.finished) return finalHpLoss;
     if (modCtx.request.source !== 'self') {
       attacker.def.hooks?.onAfterDamageApply?.(
         this.ctx,
@@ -1809,6 +1808,9 @@ export class BattleEngine {
       try {
         opponent.def.hooks?.onOpponentSkillCast?.(this.ctx, opponent, fighter, chosen);
         chosen.execute(this.ctx, fighter, opponent);
+        if (!this.state.finished && !execFrame.perceivedInThisExec) {
+          opponent.def.hooks?.onOpponentSkillResolved?.(this.ctx, opponent, fighter, chosen);
+        }
       } finally {
         this.skillExecStack.pop();
         if (this.collectTelemetry) {
@@ -2104,8 +2106,7 @@ export class BattleEngine {
     const dieCountB = b.turnClashDice?.count ?? b.def.combatDieCount ?? 1;
     const dieA = a.turnClashDice?.sides ?? a.def.combatDieSides ?? 100;
     const dieB = b.turnClashDice?.sides ?? b.def.combatDieSides ?? 100;
-    const dieLabelA = `${dieCountA}d${dieA}出目`;
-    const dieLabelB = `${dieCountB}d${dieB}出目`;
+
     const maxRollB = dieCountB * dieB;
     const rollDie = (count: number, sides: number): number => {
       let sum = 0;
@@ -2121,11 +2122,14 @@ export class BattleEngine {
         b.def.hooks?.onRerollClash ||
         a.def.hooks?.onClashDice ||
         b.def.hooks?.onClashDice ||
+        a.def.hooks?.onClashRematch || b.def.hooks?.onClashRematch ||
         a.def.hooks?.onClashResolved ||
         b.def.hooks?.onClashResolved,
     );
 
     for (let attempt = 0; attempt < 5; attempt++) {
+      let dieLabelA = `${dieCountA}d${dieA}出目`;
+      let dieLabelB = `${dieCountB}d${dieB}出目`;
       const rawA = a.nextClashRoll ?? rollDie(dieCountA, dieA);
       a.nextClashRoll = undefined;
       let rollA = rawA;
@@ -2329,6 +2333,24 @@ export class BattleEngine {
         totalA += modB.oppBonus;
       }
 
+      if (totalA !== totalB && (a.def.hooks?.onClashRematch || b.def.hooks?.onClashRematch)) {
+        const rematch = (self: FighterState, other: FighterState, mine: number, theirs: number,
+          selfRoll: number, oppRoll: number) => self.def.hooks?.onClashRematch?.(this.ctx, self, other, {
+          won: mine > theirs, selfTotal: mine, oppTotal: theirs, overflow: Math.max(0, mine - theirs),
+          viaPredict: false, selfRoll, oppRoll,
+        });
+        const first = rematch(a, b, totalA, totalB, rollA, rollB);
+        const second = first ? undefined : rematch(b, a, totalB, totalA, rollB, rollA);
+        if (first || second) {
+          const nextA = first?.selfRoll ?? second!.oppRoll;
+          const nextB = first?.oppRoll ?? second!.selfRoll;
+          totalA += nextA - rollA;
+          totalB += nextB - rollB;
+          rollA = nextA;
+          rollB = nextB;
+          dieLabelA = dieLabelB = '底牌';
+        }
+      }
       if (totalA === totalB) {
         this.log('clash', `ATK 拼点平局（${totalA} = ${totalB}），重新判定`);
         continue;

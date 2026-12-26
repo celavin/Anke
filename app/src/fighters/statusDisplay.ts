@@ -58,6 +58,15 @@ function formPill(key: string, label: string, tone: 'form' | 'warn' = 'form'): F
 }
 
 export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
+  jotaro: (f) => {
+    const value = f.counters.rage ?? 0;
+    const rest = f.counters.timeStopRest ?? 0;
+    return [{
+      key: 'jotaro:rage', kind: 'resource', placement: 'tracker',
+      label: `愤怒 ${value}/8${rest ? ' · 冷却 ' + rest + ' 回合' : ''}`,
+      value, max: 8, tone: rest ? 'spent' : 'avail', available: !rest,
+    }];
+  },
   reiji: (f) => {
     const debt = f.counters.debt ?? 0;
     const limit = f.flags.creditClosed ? 0 : f.flags.mortgaged ? 60 : 40;

@@ -37,6 +37,7 @@ describe('Tournament engine & bracket simulation', () => {
       'chunli',
       'fei',
       'gojo',
+      'jotaro',
       'jurota',
       'kanoh_martial',
       'kanoh_wu',

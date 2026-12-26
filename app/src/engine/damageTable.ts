@@ -355,6 +355,8 @@ export function resolveLimbBreak(
 
   if (!victim.brokenLimbs.includes(chosenPart)) {
     victim.brokenLimbs.push(chosenPart);
+    victim.def.hooks?.onLimbBroken?.(ctx, victim, chosenPart);
+    if (ctx.state.finished) return;
   }
 
   const faceMult = victim.flags.doubleFaceLimbBreak && chosenPart === 'face' ? 2 : 1;

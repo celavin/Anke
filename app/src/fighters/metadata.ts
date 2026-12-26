@@ -8,6 +8,7 @@ export type FighterWorkId =
   | 'kengan_omega'
   | 'jujutsu_kaisen'
   | 'street_fighter'
+  | 'jojo'
   | 'kaiji'
   | 'fatal_fury'
   | 'baki';
@@ -70,6 +71,7 @@ export const WORK_META: Record<FighterWorkId, WorkMeta> = {
   jujutsu_kaisen: { id: 'jujutsu_kaisen', label: '咒术回战' },
   street_fighter: { id: 'street_fighter', label: '街头霸王' },
   fatal_fury: { id: 'fatal_fury', label: '饿狼传说' },
+  jojo: { id: 'jojo', label: 'JOJO的奇妙冒险' },
   kaiji: { id: 'kaiji', label: '赌博默示录' },
   baki: { id: 'baki', label: '刃牙' },
 };
@@ -187,6 +189,7 @@ export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   { id: 'chunli', work: 'street_fighter', affiliation: '国际刑警 / 中国拳法', inKenganCanonPool: false, mechanicTags: ['multi_hit', 'counter', 'perception'], managedCardFilename: '春丽.txt' },
   { id: 'bison', work: 'street_fighter', affiliation: '影罗 / 精神力量', inKenganCanonPool: false, mechanicTags: ['safeguard', 'bleed_dot', 'domain_special'], managedCardFilename: '维加.txt' },
   { id: 'retsu', work: 'baki', affiliation: '白林寺 / 中国四千年武术', inKenganCanonPool: false, mechanicTags: ['counter', 'multi_hit', 'perception'], managedCardFilename: '烈海王.txt' },
+  { id: 'jotaro', work: 'jojo', affiliation: '星尘十字军', inKenganCanonPool: false, mechanicTags: ['perception', 'counter', 'multi_hit', 'domain_special'], managedCardFilename: '空条承太郎.txt' },
   { id: 'reiji', work: 'kaiji', affiliation: '帝爱集团地下赌局（原创）', inKenganCanonPool: false, mechanicTags: ['self_damage', 'limb_break', 'domain_special'], managedCardFilename: '神代零次.txt' },
   { id: 'musashi', work: 'baki', affiliation: '二天一流', inKenganCanonPool: false, mechanicTags: ['perception', 'bleed_dot', 'domain_special', 'counter'], managedCardFilename: '宫本武藏.txt' },
 ];

@@ -366,7 +366,12 @@ export interface FighterHooks {
     role: 'attacker' | 'defender',
   ) => void;
   /** HP 实际减少后触发，包括自伤与流血。 */
-  onHpLost?: (ctx: CombatContext, self: FighterState) => void;
+  onHpLost?: (ctx: CombatContext, self: FighterState, lost: number) => void;
+  onLimbBroken?: (ctx: CombatContext, self: FighterState, part: LimbPart) => void;
+  onOpponentSkillResolved?: (ctx: CombatContext, self: FighterState, caster: FighterState, skill: SkillDefinition) => void;
+  /** 双方拼点修正结束后，用预先保存的出目替换本次拼点骰。 */
+  onClashRematch?: (ctx: CombatContext, self: FighterState, opponent: FighterState,
+    info: Required<ClashResolvedInfo>) => { selfRoll: number; oppRoll: number } | undefined;
   onAfterDamageApply?: (
     ctx: CombatContext,
     self: FighterState,
