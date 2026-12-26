@@ -74,7 +74,7 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
   ],
   johnny: (f) => {
     const act = f.counters.act ?? 1;
-    const detail = act === 1 ? '爪弹 ' + (f.counters.nails ?? 0) + '/3'
+    const detail = act === 1 ? '爪弹 ' + (f.counters.nails ?? 0) + '/2'
       : act === 2 ? (f.flags.hole ? '已有弹孔' : '无弹孔')
       : act === 3 ? '第五课 +' + (f.counters.lessonBonus ?? 0)
       : '无限回转 ' + (f.counters.spin ?? 0);

@@ -41,7 +41,7 @@ const escape: SkillDefinition = {
 
 export const johnnyFighter: FighterDefinition = {
   id: 'johnny', name: '乔尼·乔斯达', title: '牙', style: 'strike',
-  baseAtk: 250, maxHp: 22, basePerception: 25, baseGrapple: 0,
+  baseAtk: 250, maxHp: 26, basePerception: 25, baseGrapple: 0,
   passives: [
     { name: '漆黑的意志', flavor: '我有着即使杀了你，也要达成目的的觉悟。',
       description: '自身 Hp 低于对手时，ATK +15。' },
@@ -49,7 +49,7 @@ export const johnnyFighter: FighterDefinition = {
       description: `开场时为 ACT1，进化后失去上一阶段的效果与技能，重置自身技能冷却。
 ACT1：旋转的指甲
 自身拼点胜出或失败时发动【爪弹】。
-累计发动 3 次【爪弹】后进化为 ACT2。
+累计发动 2 次【爪弹】后进化为 ACT2。
 ACT2：黄金长方形
 自身 ATK +10。
 自身拼点失败时留下一个弹孔，至多存在一个。
@@ -79,19 +79,19 @@ ACT4：无限回转
           source: 'strike_skill', label: this.name, skillId: this.id });
       },
     },
-    { id: 'johnny_lesson', name: '第五课', category: 'status', phase: 'status', ct: 3,
+    { id: 'johnny_lesson', name: '第五课', category: 'status', phase: 'status', ct: 2,
       flavor: '杰洛……你究竟想告诉我什么？',
-      description: '仅在 ACT3 时可用。\n自身受到 2 点真实伤害，掷 1d10。\n1～5：马匹受惊，本回合自身 ATK -30。\n6～9：马匹奔跑，本回合自身 ATK +50。\n≥10：领悟骑兵的回转，进化为 ACT4。',
+      description: '仅在 ACT3 时可用。\n自身受到 1 点真实伤害，掷 1d10。\n1～5：马匹受惊，本回合自身 ATK -30。\n6～7：马匹奔跑，本回合自身 ATK +50。\n≥8：领悟骑兵的回转，进化为 ACT4。',
       canUse: (_, s) => s.counters.act === 3,
       execute(ctx, s) {
-        ctx.dealDamage({ attackerId: s.side, defenderId: s.side, amount: 2, source: 'self',
+        ctx.dealDamage({ attackerId: s.side, defenderId: s.side, amount: 1, source: 'self',
           isTrueDamage: true, label: this.name, skillId: this.id });
         if (ctx.state.finished) return;
         const roll = ctx.rng.d(10);
         const total = roll + s.counters.lessonBonus;
         ctx.log('skill', `【第五课】1d10 = ${roll} + ${s.counters.lessonBonus} = ${total}，` +
-          (total >= 10 ? '领悟骑兵的回转！' : total <= 5 ? '马匹受惊。' : '马匹奔跑。'));
-        if (total >= 10) evolve(ctx, s);
+          (total >= 8 ? '领悟骑兵的回转！' : total <= 5 ? '马匹受惊。' : '马匹奔跑。'));
+        if (total >= 8) evolve(ctx, s);
         else ctx.addTurnBonusAtk(s, total <= 5 ? -30 : 50, this.name);
       },
     },
@@ -126,7 +126,7 @@ ACT4：无限回转
         if (isSkillSealed(ctx, s, nail)) return;
         ctx.observeSkill(s, nail.id);
         nail.execute(ctx, s, o);
-        if (++s.counters.nails === 3 && !ctx.state.finished) evolve(ctx, s);
+        if (++s.counters.nails === 2 && !ctx.state.finished) evolve(ctx, s);
         return;
       }
       if (s.counters.act !== 2) return;
