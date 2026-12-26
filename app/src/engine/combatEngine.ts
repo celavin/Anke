@@ -5,6 +5,7 @@ import {
   TIER_LABELS,
   buildEffectiveDamageTable,
   resolveFumbleTable,
+  triggerDefensiveSlot,
   resolveLimbBreak,
 } from './damageTable';
 import { buildDamageFormula, buildSumFormula } from './formula';
@@ -1633,6 +1634,10 @@ export class BattleEngine {
         break;
       }
       case 'custom_skill': {
+        if (selectedSlot.customOwner === 'defender') {
+          triggerDefensiveSlot(this.ctx, defender, attacker, selectedSlot);
+          break;
+        }
         this.ctx.observeSkill(attacker, selectedSlot.customId ?? '', selectedSlot.label);
         attacker.def.hooks?.onCustomSlotTriggered?.(
           this.ctx,
@@ -2068,7 +2073,8 @@ export class BattleEngine {
       res.winner.stats.clashTotal += 1;
       res.loser.stats.clashTotal += 1;
       res.winner.def.hooks?.onClashOutcome?.(this.ctx, res.winner, res.loser, true);
-      res.loser.def.hooks?.onClashOutcome?.(this.ctx, res.loser, res.winner, false);
+      // 保留胜负统计，只取消此次拼点产生的攻击。
+      if (res.loser.def.hooks?.onClashOutcome?.(this.ctx, res.loser, res.winner, false) === 'evade') return null;
     }
     return this.state.finished ? null : res;
   }

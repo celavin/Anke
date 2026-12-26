@@ -128,6 +128,12 @@ export function buildFumbleDamageTable(
   });
 }
 
+export function triggerDefensiveSlot(ctx: CombatContext, defender: FighterState, attacker: FighterState, slot: DamageSlot) {
+  const id = slot.customId ?? slot.label;
+  ctx.observeSkill(defender, id, slot.label);
+  defender.def.hooks?.onCustomSlotTriggered?.(ctx, defender, attacker, id);
+}
+
 export function resolveFumbleTable(
   ctx: CombatContext,
   victim: FighterState,
@@ -253,6 +259,10 @@ export function resolveFumbleTable(
         break;
       }
       case 'custom_skill': {
+        if (hitSlot.customOwner === 'defender') {
+          triggerDefensiveSlot(ctx, victim, attacker, hitSlot);
+          break;
+        }
         attacker.def.hooks?.onCustomSlotTriggered?.(
           ctx,
           attacker,

@@ -66,6 +66,15 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
     { key: 'dio:regen', kind: 'resource', placement: 'tracker', tone: f.counters.regenLock ? 'warn' : 'form',
       label: f.counters.regenLock ? `再生暂停 ${f.counters.regenLock} 回合` : `肢体修复 ${f.counters.repair ?? 0}/5` },
   ],
+  johnny: (f) => {
+    const act = f.counters.act ?? 1;
+    const detail = act === 1 ? '爪弹 ' + (f.counters.nails ?? 0) + '/3'
+      : act === 2 ? (f.flags.hole ? '已有弹孔' : '无弹孔')
+      : act === 3 ? '第五课 +' + (f.counters.lessonBonus ?? 0)
+      : '无限回转 ' + (f.counters.spin ?? 0);
+    return [{ key: 'johnny:act', kind: 'form', placement: 'pill', tone: 'form',
+      label: '牙 ACT' + act + ' · ' + detail }];
+  },
   jotaro: (f) => {
     const value = f.counters.rage ?? 0;
     const rest = f.counters.timeStopRest ?? 0;

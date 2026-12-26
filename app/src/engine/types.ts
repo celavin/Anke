@@ -29,6 +29,7 @@ export interface DamageSlot {
   kind: DamageSlotKind;
   label: string;
   customId?: string;
+  customOwner?: 'defender';
   modifiedBy?: string;
 }
 
@@ -246,7 +247,7 @@ export interface FighterHooks {
   onTimeStopCounter?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onOpponentSkillCast?: (ctx: CombatContext, self: FighterState, caster: FighterState, skill: SkillDefinition) => void;
   onClashDice?: (ctx: CombatContext, self: FighterState, roll: number, opponentRaw: number) => number | { adjustedRoll: number } | undefined;
-  onClashOutcome?: (ctx: CombatContext, self: FighterState, opponent: FighterState, won: boolean) => void;
+  onClashOutcome?: (ctx: CombatContext, self: FighterState, opponent: FighterState, won: boolean) => void | 'evade';
   onBattleStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onTurnStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onCustomTurnPhase?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => boolean;
