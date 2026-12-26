@@ -22,10 +22,19 @@
   border-radius: var(--r-lg);
 }
 
+.codex-sidebar-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  flex: 1;
+  min-height: 0;
+}
+
 .codex-sidebar-controls {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+  flex-shrink: 0;
 }
 
 .codex-search {
@@ -48,6 +57,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--sp-1);
+  flex: 1;
   min-height: 0;
   padding-right: 2px;
   overflow-y: auto;
@@ -57,6 +67,7 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  flex-shrink: 0;
   gap: 2px;
   width: 100%;
   min-height: 0;
