@@ -14,6 +14,7 @@ export const SKILL_CAT_LABELS: Record<string, string> = {
   throw: '投技',
   grapple: '组技',
   status: '状态',
+  special: '特殊',
 };
 
 export const LIMB_LABELS: Record<string, string> = {

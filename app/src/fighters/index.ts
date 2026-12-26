@@ -22,6 +22,7 @@ import { kiozanFighter } from './kiozan';
 import { kiryuFighter } from './kiryu';
 import { kogaFighter } from './koga';
 import { kurokiFighter } from './kuroki';
+import { orochiFighter } from './orochi';
 import { chrisFighter } from './chris';
 import { maiFighter } from './mai';
 import { kenFighter } from './ken';
@@ -106,6 +107,7 @@ export const STARTER_FIGHTERS: FighterDefinition[] = [
   ryuFighter,
   maiFighter,
   chrisFighter,
+  orochiFighter,
   kenFighter,
   chunliFighter,
   bisonFighter,
@@ -185,6 +187,7 @@ export {
   kurokiFighter,
   maiFighter,
   chrisFighter,
+  orochiFighter,
   kenFighter,
   chunliFighter,
   bisonFighter,

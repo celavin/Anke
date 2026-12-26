@@ -327,6 +327,7 @@ export function resolveLimbBreak(
   severity: LimbBreakSeverity = 'major',
 ): void {
   if (ctx.state.finished) return;
+  if (victim.def.hooks?.onReplaceLimbBreak?.(ctx, victim)) return;
   if (victim.flags.immuneToLimbBreak) {
     ctx.log('limb_break', `${victim.def.name} 免疫肢体破坏效果`);
     return;

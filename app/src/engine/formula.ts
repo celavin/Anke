@@ -107,19 +107,19 @@ export function buildDamageFormula(p: BuildDamageFormulaParams): CalcFormulaDisp
 
     appendSignedItems(tokens, p.defenderBonusItems, 'bonus');
     appendSignedItems(tokens, p.defenderReductionItems, 'penalty');
-
-    if (p.wasCapped && p.maxDamageCap !== undefined) {
-      tokens.unshift({ text: 'min(', tone: 'op' });
-      tokens.push({ text: ',', tone: 'op' });
-      tokens.push({
-        text: String(p.maxDamageCap),
-        source: `${p.maxDamageCapSource ?? '单次伤害上限'} (上限 ${p.maxDamageCap})`,
-        tone: 'penalty',
-      });
-      tokens.push({ text: ')', tone: 'op' });
-    }
   } else if (p.mitigateTrueDamage && p.defenderReductionItems.length > 0) {
     appendSignedItems(tokens, p.defenderReductionItems, 'penalty');
+  }
+
+  if (p.wasCapped && p.maxDamageCap !== undefined) {
+    tokens.unshift({ text: 'min(', tone: 'op' });
+    tokens.push({ text: ',', tone: 'op' });
+    tokens.push({
+      text: String(p.maxDamageCap),
+      source: `${p.maxDamageCapSource ?? '单次伤害上限'} (上限 ${p.maxDamageCap})`,
+      tone: 'penalty',
+    });
+    tokens.push({ text: ')', tone: 'op' });
   }
 
   if (p.absorbed > 0) {

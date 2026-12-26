@@ -113,7 +113,7 @@ export const mikazuchiFighter: FighterDefinition = {
       // Status skills fire before Round 1
       ctx.runSkillPhaseFor(self, opponent, 'status');
       ctx.runSkillPhaseFor(opponent, self, 'status');
-      if (ctx.state.finished || ctx.isTurnInterruptedByGrapple()) {
+      if (ctx.state.finished || ctx.state.endTurnRequested || ctx.isTurnInterruptedByGrapple()) {
         self.flags.dreamStepThisTurn = false;
         self.flags.inRound2 = false;
         return true;

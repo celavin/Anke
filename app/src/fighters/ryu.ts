@@ -453,6 +453,7 @@ export const ryuFighter: FighterDefinition = {
       if (
         role !== 'defender' ||
         self.flags.ryuStanceUsed ||
+        modCtx.request.uncounterable ||
         (opponent.flags.unavoidableThisTurn && modCtx.request.isTrueDamage) ||
         modCtx.cancelDamage ||
         modCtx.request.source === 'self' ||

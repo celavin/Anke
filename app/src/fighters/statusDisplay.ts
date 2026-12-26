@@ -472,6 +472,20 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
     return items;
   },
 
+  orochi: (f) => {
+    const dice = f.publicDice;
+    if (!dice) return [];
+    const items = [
+      formPill('orochi:cycle', '轮回 ' + (f.counters.cycles ?? 0) + '/3'),
+      formPill('orochi:cap', dice.earth.length < 4 ? '伤害上限 ' + (5 + dice.earth.length) : '降临失稳', dice.earth.length < 4 ? 'form' : 'warn'),
+    ];
+    for (const [name, rolls] of [['八杰集', dice.remaining], ['天', dice.heaven], ['地', dice.earth]] as const) {
+      items.push({ key: 'orochi:' + name, kind: 'resource', placement: 'tracker', tone: name === '地' ? 'warn' : 'form',
+        label: name + ' · ' + (rolls.join(' / ') || '空') });
+    }
+    return items;
+  },
+
   chris: (f) => {
     const c = f.counters;
     const shadows = [c.shadow, c.secondShadow].filter(Boolean).join('、');

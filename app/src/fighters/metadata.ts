@@ -188,6 +188,7 @@ export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   { id: 'gojo', work: 'jujutsu_kaisen', affiliation: '东京都立咒术高等专门学校', inKenganCanonPool: false, mechanicTags: ['high_armor', 'domain_special', 'stun_control'], managedCardFilename: '五条悟.txt' },
   { id: 'sukuna', work: 'jujutsu_kaisen', affiliation: '诅咒之王', inKenganCanonPool: false, mechanicTags: ['domain_special', 'bleed_dot', 'limb_break', 'multi_hit'], managedCardFilename: '两面宿傩.txt' },
   { id: 'ryu', work: 'street_fighter', affiliation: '波动流暗杀拳', inKenganCanonPool: false, mechanicTags: ['safeguard', 'form_change', 'counter'], managedCardFilename: '隆.txt' },
+  { id: 'orochi', work: 'kof', affiliation: '大蛇一族', inKenganCanonPool: false, mechanicTags: ['counter', 'multi_hit', 'scaling', 'domain_special'], managedCardFilename: '大蛇.txt' },
   { id: 'chris', work: 'kof', affiliation: '新面孔队', inKenganCanonPool: false, mechanicTags: ['counter', 'multi_hit', 'stun_control'], managedCardFilename: '克里斯.txt' },
   { id: 'mai', work: 'fatal_fury', affiliation: '不知火流忍术', inKenganCanonPool: false, mechanicTags: ['form_change', 'multi_hit', 'bleed_dot'], managedCardFilename: '不知火舞.txt' },
   { id: 'ken', work: 'street_fighter', affiliation: '波动流暗杀拳', inKenganCanonPool: false, mechanicTags: ['safeguard', 'form_change', 'multi_hit'], managedCardFilename: '肯.txt' },

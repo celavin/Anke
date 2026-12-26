@@ -4,7 +4,7 @@ export type Side = 'A' | 'B';
 
 export type FighterStyle = 'strike' | 'hybrid' | 'throw' | 'grapple';
 
-export type SkillCategory = 'strike' | 'throw' | 'grapple' | 'status';
+export type SkillCategory = 'strike' | 'throw' | 'grapple' | 'status' | 'special';
 
 export type SkillPhase = 'status' | 'main' | 'post_buff';
 
@@ -66,6 +66,8 @@ export interface DamageRequest {
   tier?: DamageTier;
   source: DamageSource;
   isTrueDamage?: boolean;
+  /** 跳过受击反应，保留伤害结算与濒死保命。 */
+  suppressReactions?: boolean;
   nonLethal?: boolean;
   ignoreArmor?: boolean;
   /** 禁止反击打断，仍允许普通回避与减伤。 */
@@ -230,6 +232,11 @@ export interface ClashResolvedInfo {
 }
 
 export interface FighterHooks {
+  onReplaceLimbBreak?: (ctx: CombatContext, self: FighterState) => boolean;
+  onOpponentSaved?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
+  interceptTurnBonus?: (ctx: CombatContext, self: FighterState, amount: number, source: string) => boolean;
+  selectNormalRoll?: (ctx: CombatContext, self: FighterState, otherRoll: number, atkLead: number) =>
+    { roll: number; otherRoll: number; bonus: number; label: string };
   onIncomingAttack?: (ctx: CombatContext, self: FighterState, attacker: FighterState) => void;
   onHealing?: (ctx: CombatContext, self: FighterState, healed: number) => void;
   onLimbInjury?: (ctx: CombatContext, self: FighterState, part: LimbPart) => void;
@@ -600,6 +607,7 @@ export interface FighterState {
   stats: FighterBattleStats;
   flags: Record<string, boolean>;
   counters: Record<string, number>;
+  publicDice?: { remaining: number[]; heaven: number[]; earth: number[] };
   scheduledEffects: ScheduledEffect[];
   customAttackOverride?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
 }
@@ -758,6 +766,7 @@ export interface TurnSnapshot {
 }
 
 export interface BattleState {
+  endTurnRequested?: boolean;
   turn: number;
   finished: boolean;
   winner?: Side | 'draw';

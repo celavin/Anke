@@ -282,6 +282,8 @@ export class BattleEngine {
       areSkillsSealed: (fighter) => this.areSkillsSealed(fighter),
       addTurnBonusAtk: (fighter, amount, source) => {
         if (amount === 0) return;
+        const other = this.ctx.getOpponent(fighter.side);
+        if (amount > 0 && other.def.hooks?.interceptTurnBonus?.(this.ctx, other, amount, source)) return;
         fighter.turnBonusAtk += amount;
         fighter.turnBonusAtkItems.push({ amount, source });
       },
@@ -686,7 +688,8 @@ export class BattleEngine {
             break;
           }
         }
-        return false;
+        opp.def.hooks?.onOpponentSaved?.(this.ctx, opp, victim);
+        return this.state.finished;
       }
     }
 
@@ -752,7 +755,8 @@ export class BattleEngine {
       const bucket =
         req.source === 'normal_strike'
           ? 'normal'
-          : req.source === 'strike_skill' || req.source === 'throw_skill'
+          : req.source === 'strike_skill' || req.source === 'throw_skill' ||
+              (req.source === 'other' && req.skillId && attacker.def.skills.some(s => s.id === req.skillId && s.category === 'special'))
             ? 'skill'
             : req.source === 'grapple_tick' || req.source === 'grapple_finish'
               ? 'grapple'
@@ -798,11 +802,11 @@ export class BattleEngine {
 
     const attacker = this.state.fighters[req.attackerId];
     const defender = this.state.fighters[req.defenderId];
-    if (attacker !== defender && req.source !== 'self' && req.source !== 'bleed' && req.source !== 'other') {
+    if (!req.suppressReactions && attacker !== defender && req.source !== 'self' && req.source !== 'bleed' && req.source !== 'other') {
       defender.def.hooks?.onIncomingAttack?.(this.ctx, defender, attacker);
       if (this.state.finished) return 0;
     }
-    if (defender.def.hooks?.onOpponentSkillCast && attacker !== defender &&
+    if (!req.suppressReactions && defender.def.hooks?.onOpponentSkillCast && attacker !== defender &&
         (req.skillId || req.source === 'strike_skill' || req.source === 'throw_skill' || req.source === 'other')) {
       this.ctx.observeSkill(attacker, req.skillId ?? '', req.label);
     }
@@ -951,7 +955,7 @@ export class BattleEngine {
         }
       }
       this.log('dodge', `${defender.def.name} 免疫/回避了本次 ${req.label}`);
-      modCtx.afterCancel?.();
+      if (!req.uncounterable) modCtx.afterCancel?.();
       return 0;
     }
 
@@ -981,6 +985,13 @@ export class BattleEngine {
       if (passiveSaved > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
         defender.stats.passiveMitigated += passiveSaved;
       }
+    }
+
+    if (defender.flags.capTrueDamage && modCtx.request.isTrueDamage &&
+        modCtx.maxDamageCap !== undefined && computed > modCtx.maxDamageCap) {
+      defender.stats.passiveMitigated += computed - modCtx.maxDamageCap;
+      computed = modCtx.maxDamageCap;
+      wasCapped = true;
     }
 
     const effectiveArmor = modCtx.request.isTrueDamage || modCtx.request.ignoreArmor ? 0 : defender.armor;
@@ -1051,7 +1062,7 @@ export class BattleEngine {
           ],
         },
       );
-      if (modCtx.request.source !== 'self') {
+      if (!req.suppressReactions && modCtx.request.source !== 'self') {
         attacker.def.hooks?.onAfterDamageApply?.(this.ctx, attacker, defender, finalHpLoss, modCtx.request, 'attacker', absorbed);
         defender.def.hooks?.onAfterDamageApply?.(this.ctx, defender, attacker, finalHpLoss, modCtx.request, 'defender', absorbed);
       }
@@ -1167,9 +1178,9 @@ export class BattleEngine {
           : undefined,
     });
 
-    if (defender.hp < hpBefore) defender.def.hooks?.onHpLost?.(this.ctx, defender, hpBefore - defender.hp);
+    if (!req.suppressReactions && defender.hp < hpBefore) defender.def.hooks?.onHpLost?.(this.ctx, defender, hpBefore - defender.hp);
     if (this.state.finished) return finalHpLoss;
-    if (modCtx.request.source !== 'self') {
+    if (!req.suppressReactions && modCtx.request.source !== 'self') {
       attacker.def.hooks?.onAfterDamageApply?.(
         this.ctx,
         attacker,
@@ -1730,8 +1741,12 @@ export class BattleEngine {
     return [a, b];
   }
 
+  private canContinueTurn(): boolean {
+    return !(this.state.finished || this.state.endTurnRequested || this.state.activeGrapple || this.grappleTriggeredThisTurn);
+  }
+
   private runSkillPhase(fighter: FighterState, opponent: FighterState, phase: SkillPhase): void {
-    if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) return;
+    if (!this.canContinueTurn()) return;
     if (fighter.cannotActThisTurn) return;
     if (fighter.stunned && !fighter.def.skills.some(s => s.usableWhileStunned)) return;
     if (fighter.flags.reactiveSkillsOnly) return;
@@ -1758,7 +1773,7 @@ export class BattleEngine {
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 
     for (const chosen of candidates) {
-      if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
+      if (!this.canContinueTurn()) break;
       if (chosen.canUse && !chosen.canUse(this.ctx, fighter, opponent)) continue;
 
       if (this.collectTelemetry) {
@@ -1789,7 +1804,7 @@ export class BattleEngine {
         }
       }
 
-      if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
+      if (!this.canContinueTurn()) break;
       fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
       fighter.stats.skillsCast += 1;
       fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
@@ -2044,6 +2059,7 @@ export class BattleEngine {
   }
 
   private runAtkClash(round1PerceptionDefender?: FighterState): ClashOutcome | null {
+    if (this.state.endTurnRequested) return null;
     const res = this.resolveAtkClashInternal(round1PerceptionDefender);
     this.state.fighters.A.nextClashRoll = this.state.fighters.B.nextClashRoll = undefined;
     if (this.state.finished) return null;
@@ -2114,8 +2130,8 @@ export class BattleEngine {
       if (pB !== 0) extrasB.push({ amount: pB, source: '雷神·察觉加成' });
     }
 
-    const atkA = bdA.base + extrasA.reduce((s, x) => s + x.amount, 0);
-    const atkB = bdB.base + extrasB.reduce((s, x) => s + x.amount, 0);
+    const baseTotalA = bdA.base + extrasA.reduce((s, x) => s + x.amount, 0);
+    const baseTotalB = bdB.base + extrasB.reduce((s, x) => s + x.amount, 0);
     const dieCountA = a.turnClashDice?.count ?? a.def.combatDieCount ?? 1;
     const dieCountB = b.turnClashDice?.count ?? b.def.combatDieCount ?? 1;
     const dieA = a.turnClashDice?.sides ?? a.def.combatDieSides ?? 100;
@@ -2141,10 +2157,44 @@ export class BattleEngine {
         b.def.hooks?.onClashResolved,
     );
 
+    const selectA = normal && a.publicDice?.remaining.length ? a.def.hooks?.selectNormalRoll : undefined;
+    const selectB = normal && b.publicDice?.remaining.length ? b.def.hooks?.selectNormalRoll : undefined;
+    const countA = extrasA.length;
+    const countB = extrasB.length;
     for (let attempt = 0; attempt < 5; attempt++) {
+      // 平局重试不消耗公开骰，也不累计上一轮的溢出修正。
+      extrasA.length = countA;
+      extrasB.length = countB;
+      let atkA = baseTotalA;
+      let atkB = baseTotalB;
       let dieLabelA = `${dieCountA}d${dieA}出目`;
       let dieLabelB = `${dieCountB}d${dieB}出目`;
-      const rawA = (normal && b.counters.lockedOpponentRoll) || a.nextClashRoll || rollDie(dieCountA, dieA);
+      const drawB = () => (normal && a.counters.lockedOpponentRoll) || b.nextClashRoll || rollDie(dieCountB, dieB);
+      let preparedB: number | undefined;
+      let rawA: number;
+      if (selectA && selectB) {
+        // 双方均须后选时，同步揭示各自最小骰。
+        rawA = Math.min(...a.publicDice!.remaining);
+        preparedB = Math.min(...b.publicDice!.remaining);
+        dieLabelA = dieLabelB = '公开骰';
+      } else if (selectA) {
+        const pick = selectA(this.ctx, a, drawB(), atkA - atkB);
+        rawA = pick.roll;
+        preparedB = pick.otherRoll;
+        dieLabelA = pick.label;
+        atkA += pick.bonus;
+        if (pick.bonus) extrasA.push({ amount: pick.bonus, source: '誓约' });
+      } else {
+        rawA = (normal && b.counters.lockedOpponentRoll) || a.nextClashRoll || rollDie(dieCountA, dieA);
+        if (selectB) {
+          const pick = selectB(this.ctx, b, rawA, atkB - atkA);
+          rawA = pick.otherRoll;
+          preparedB = pick.roll;
+          dieLabelB = pick.label;
+          atkB += pick.bonus;
+          if (pick.bonus) extrasB.push({ amount: pick.bonus, source: '誓约' });
+        }
+      }
       a.nextClashRoll = undefined;
       let rollA = rawA;
       if (a.turnClashRollFloor) rollA = Math.max(rollA, a.turnClashRollFloor);
@@ -2203,7 +2253,7 @@ export class BattleEngine {
         return { winner: a, loser: b };
       }
 
-      const rawB = (normal && a.counters.lockedOpponentRoll) || b.nextClashRoll || rollDie(dieCountB, dieB);
+      const rawB = preparedB ?? drawB();
       b.nextClashRoll = undefined;
       const rawRollsFor = (fighter: FighterState) => {
         if (!normal) return undefined;
@@ -2455,6 +2505,7 @@ export class BattleEngine {
   stepTurn(): void {
     if (this.state.finished) return;
 
+    this.state.endTurnRequested = false;
     this.state.turn += 1;
     const turn = this.state.turn;
     this.currentTurnEvents = [];
@@ -2492,6 +2543,15 @@ export class BattleEngine {
     for (const f of [a, b]) {
       f.turnBonusAtk = f.nextTurnAtkMod;
       f.turnBonusAtkItems = [...f.nextTurnAtkModItems];
+      const other = this.ctx.getOpponent(f.side);
+      const intercept = other.def.hooks?.interceptTurnBonus;
+      if (intercept) {
+        f.turnBonusAtkItems = f.turnBonusAtkItems.filter(item => {
+          if (!intercept(this.ctx, other, item.amount, item.source)) return true;
+          f.turnBonusAtk -= item.amount;
+          return false;
+        });
+      }
       f.nextTurnAtkMod = 0;
       f.nextTurnAtkModItems = [];
       f.turnDamageMultiplier = 1;
@@ -2637,22 +2697,22 @@ export class BattleEngine {
 
       if (!handledCustomFirst && !handledCustomSecond) {
         for (const phase of ['status', 'main', 'post_buff'] as SkillPhase[]) {
-          if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
+          if (!this.canContinueTurn()) break;
           const [p1, p2] = this.getInitiativeOrder();
           this.runSkillPhase(p1, p2, phase);
-          if (this.state.finished || this.state.activeGrapple || this.grappleTriggeredThisTurn) break;
+          if (!this.canContinueTurn()) break;
           this.runSkillPhase(p2, p1, phase);
         }
 
-        if (!this.state.finished && !this.state.activeGrapple && !this.grappleTriggeredThisTurn) {
+        if (this.canContinueTurn()) {
           const [p1, p2] = this.getInitiativeOrder();
           p1.def.hooks?.onPostSkillPhase?.(this.ctx, p1, p2);
-          if (!this.state.finished && !this.state.activeGrapple && !this.grappleTriggeredThisTurn) {
+          if (this.canContinueTurn()) {
             p2.def.hooks?.onPostSkillPhase?.(this.ctx, p2, p1);
           }
         }
 
-        if (!this.state.finished && !this.state.activeGrapple && !this.grappleTriggeredThisTurn) {
+        if (this.canContinueTurn()) {
           const clashResult = this.runAtkClash();
           if (clashResult) {
             this.resolveStrikeAttack(clashResult.winner, clashResult.loser);

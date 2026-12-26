@@ -288,7 +288,7 @@ export const nikoFighter: FighterDefinition = {
       }
 
       // Demonsbane check: highest CT (>5) skill OR lethal incoming damage
-      if (!self.flags.nikoDemonsbaneUsed && !self.flags._inDemonsbane) {
+      if (!modCtx.request.uncounterable && !self.flags.nikoDemonsbaneUsed && !self.flags._inDemonsbane) {
         const raw = modCtx.overrideFixedAmount ?? modCtx.request.amount;
         const estOutgoing = modCtx.request.isTrueDamage
           ? Math.max(0, Math.floor(raw * modCtx.multiplier))

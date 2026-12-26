@@ -12,6 +12,7 @@ const SKILL_CAT_TEXT: Record<SkillCategory, string> = {
   throw: '投系技能',
   grapple: '组系技能',
   status: '状态系技能',
+  special: '特殊系技能',
 };
 
 /**

@@ -48,6 +48,7 @@ describe('Tournament engine & bracket simulation', () => {
       'mai',
       'musashi',
       'niko',
+      'orochi',
       'raian_kure',
       'reiji',
       'retsu',

@@ -430,7 +430,7 @@ export const ohmaFighter: FighterDefinition = {
         modCtx.addReduction(1 + d3, `二虎流·操流(1+1d3:${d3})`);
       }
 
-      if (!self.flags.ohmaDemonsbaneUsed && !self.flags._inOhmaDemonsbane) {
+      if (!modCtx.request.uncounterable && !self.flags.ohmaDemonsbaneUsed && !self.flags._inOhmaDemonsbane) {
         const raw = modCtx.overrideFixedAmount ?? modCtx.request.amount;
         // Match the engine's order: attack multiplier first, then defensive reductions.
         const defenseReduction = modCtx.flatReduction - attackReduction;
