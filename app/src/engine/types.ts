@@ -231,7 +231,7 @@ export interface ClashResolvedInfo {
 
 export interface FighterHooks {
   onOpponentSkillCast?: (ctx: CombatContext, self: FighterState, caster: FighterState, skill: SkillDefinition) => void;
-  onClashDice?: (ctx: CombatContext, self: FighterState, roll: number, opponentRaw: number) => number | undefined;
+  onClashDice?: (ctx: CombatContext, self: FighterState, roll: number, opponentRaw: number) => number | { adjustedRoll: number } | undefined;
   onClashOutcome?: (ctx: CombatContext, self: FighterState, opponent: FighterState, won: boolean) => void;
   onBattleStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onTurnStart?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
@@ -570,6 +570,8 @@ export interface FighterState {
   turnDamageMultiplier: number;
   turnDamageMultiplierItems: ModifierItem[];
   turnClashRollFloor?: number;
+  turnClashDice?: { count: number; sides: number };
+  nextClashRoll?: number;
   turnForcedDamageTier?: DamageTier;
   stunned: boolean;
   cannotActThisTurn: boolean;

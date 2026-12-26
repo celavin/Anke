@@ -2035,6 +2035,8 @@ export class BattleEngine {
 
   private runAtkClash(round1PerceptionDefender?: FighterState): ClashOutcome | null {
     const res = this.resolveAtkClashInternal(round1PerceptionDefender);
+    this.state.fighters.A.nextClashRoll = this.state.fighters.B.nextClashRoll = undefined;
+    if (this.state.finished) return null;
     if (res) {
       res.winner.stats.clashWins += 1;
       res.winner.stats.clashTotal += 1;
@@ -2042,7 +2044,7 @@ export class BattleEngine {
       res.winner.def.hooks?.onClashOutcome?.(this.ctx, res.winner, res.loser, true);
       res.loser.def.hooks?.onClashOutcome?.(this.ctx, res.loser, res.winner, false);
     }
-    return res;
+    return this.state.finished ? null : res;
   }
 
   private resolveAtkClashInternal(round1PerceptionDefender?: FighterState): ClashOutcome | null {
@@ -2098,10 +2100,10 @@ export class BattleEngine {
 
     const atkA = bdA.base + extrasA.reduce((s, x) => s + x.amount, 0);
     const atkB = bdB.base + extrasB.reduce((s, x) => s + x.amount, 0);
-    const dieCountA = a.def.combatDieCount ?? 1;
-    const dieCountB = b.def.combatDieCount ?? 1;
-    const dieA = a.def.combatDieSides ?? 100;
-    const dieB = b.def.combatDieSides ?? 100;
+    const dieCountA = a.turnClashDice?.count ?? a.def.combatDieCount ?? 1;
+    const dieCountB = b.turnClashDice?.count ?? b.def.combatDieCount ?? 1;
+    const dieA = a.turnClashDice?.sides ?? a.def.combatDieSides ?? 100;
+    const dieB = b.turnClashDice?.sides ?? b.def.combatDieSides ?? 100;
     const dieLabelA = `${dieCountA}d${dieA}出目`;
     const dieLabelB = `${dieCountB}d${dieB}出目`;
     const maxRollB = dieCountB * dieB;
@@ -2124,7 +2126,8 @@ export class BattleEngine {
     );
 
     for (let attempt = 0; attempt < 5; attempt++) {
-      const rawA = rollDie(dieCountA, dieA);
+      const rawA = a.nextClashRoll ?? rollDie(dieCountA, dieA);
+      a.nextClashRoll = undefined;
       let rollA = rawA;
       if (a.turnClashRollFloor) rollA = Math.max(rollA, a.turnClashRollFloor);
       const formulaAInit = buildSumFormula(
@@ -2182,7 +2185,8 @@ export class BattleEngine {
         return { winner: a, loser: b };
       }
 
-      const rawB = rollDie(dieCountB, dieB);
+      const rawB = b.nextClashRoll ?? rollDie(dieCountB, dieB);
+      b.nextClashRoll = undefined;
       let rollB = rawB;
       if (b.turnClashRollFloor) rollB = Math.max(rollB, b.turnClashRollFloor);
       let totalB = atkB + rollB;
@@ -2269,17 +2273,23 @@ export class BattleEngine {
       let rerolledA = false;
       let rerolledB = false;
       const revisedA = a.def.hooks?.onClashDice?.(this.ctx, a, rollA, rawB);
+      if (this.state.finished) return null;
       const revisedB = b.def.hooks?.onClashDice?.(this.ctx, b, rollB, rawA);
+      if (this.state.finished) return null;
       if (revisedA !== undefined) {
-        a.stats.clashRerolls++;
-        rerolledA = true;
-        rollA = revisedA;
+        if (typeof revisedA === 'number') {
+          a.stats.clashRerolls++;
+          rerolledA = true;
+          rollA = revisedA;
+        } else rollA = revisedA.adjustedRoll;
         totalA = atkA + rollA;
       }
       if (revisedB !== undefined) {
-        b.stats.clashRerolls++;
-        rerolledB = true;
-        rollB = revisedB;
+        if (typeof revisedB === 'number') {
+          b.stats.clashRerolls++;
+          rerolledB = true;
+          rollB = revisedB;
+        } else rollB = revisedB.adjustedRoll;
         totalB = atkB + rollB;
       }
       if (totalA < totalB && a.def.hooks?.onRerollClash) {
@@ -2303,6 +2313,7 @@ export class BattleEngine {
       const clashExtrasA = [...extrasA];
       const clashExtrasB = [...extrasB];
       const modA = a.def.hooks?.onAfterClashRoll?.(this.ctx, a, b, totalA, totalB);
+      if (this.state.finished) return null;
       if (modA) {
         if (modA.selfBonus !== 0) clashExtrasA.push({ amount: modA.selfBonus, source: '拼点修正' });
         if (modA.oppBonus !== 0) clashExtrasB.push({ amount: modA.oppBonus, source: '拼点修正' });
@@ -2310,6 +2321,7 @@ export class BattleEngine {
         totalB += modA.oppBonus;
       }
       const modB = b.def.hooks?.onAfterClashRoll?.(this.ctx, b, a, totalB, totalA);
+      if (this.state.finished) return null;
       if (modB) {
         if (modB.selfBonus !== 0) clashExtrasB.push({ amount: modB.selfBonus, source: '拼点修正' });
         if (modB.oppBonus !== 0) clashExtrasA.push({ amount: modB.oppBonus, source: '拼点修正' });
@@ -2442,6 +2454,7 @@ export class BattleEngine {
       f.turnDamageMultiplierItems = [];
       f.turnDamageDealt = 0;
       f.turnClashRollFloor = undefined;
+      f.turnClashDice = undefined;
       f.turnForcedDamageTier = undefined;
       f.counters._extraAttacksThisTurn = 0;
       f.customAttackOverride = undefined;

@@ -30,6 +30,7 @@ const LEGACY_NON_CANON_IDS = [
   'chunli',
   'bison',
   'retsu',
+  'reiji',
   'musashi',
   'kanoh_martial',
   'kanoh_wu',
@@ -52,6 +53,7 @@ const LEGACY_MANAGED_CARDS = [
   { id: 'chunli', filename: '春丽.txt' },
   { id: 'bison', filename: '维加.txt' },
   { id: 'retsu', filename: '烈海王.txt' },
+  { id: 'reiji', filename: '神代零次.txt' },
   { id: 'musashi', filename: '宫本武藏.txt' },
 ];
 

@@ -58,6 +58,15 @@ function formPill(key: string, label: string, tone: 'form' | 'warn' = 'form'): F
 }
 
 export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
+  reiji: (f) => {
+    const debt = f.counters.debt ?? 0;
+    const limit = f.flags.creditClosed ? 0 : f.flags.mortgaged ? 60 : 40;
+    return [{
+      key: 'reiji:debt', kind: 'resource', placement: 'tracker',
+      label: `负债 ${debt}/70 · ${limit ? '额度 ' + limit * (f.flags.doubleBet ? 2 : 1) : '停贷'}`,
+      value: debt, max: 70, tone: debt || !limit ? 'spent' : 'avail', available: !debt && !!limit,
+    }];
+  },
   kuroki: (f) => [safeguardItem('kuroki:survived', '首次锁1血', !f.flags.kurokiSurvived)],
 
   cosmo: (f) => [safeguardItem('cosmo:revived', '濒死复活3HP', !f.flags.cosmoRevived)],
