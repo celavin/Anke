@@ -719,6 +719,7 @@ export class BattleEngine {
         `${target.def.name} ${srcNote}回复 ${healed} 点 HP（HP: ${before} → ${after}）`,
       );
     }
+    if (healed) target.def.hooks?.onHealing?.(this.ctx, target, healed);
     return healed;
   }
 
@@ -797,6 +798,10 @@ export class BattleEngine {
 
     const attacker = this.state.fighters[req.attackerId];
     const defender = this.state.fighters[req.defenderId];
+    if (attacker !== defender && req.source !== 'self' && req.source !== 'bleed' && req.source !== 'other') {
+      defender.def.hooks?.onIncomingAttack?.(this.ctx, defender, attacker);
+      if (this.state.finished) return 0;
+    }
     if (defender.def.hooks?.onOpponentSkillCast && attacker !== defender &&
         (req.skillId || req.source === 'strike_skill' || req.source === 'throw_skill' || req.source === 'other')) {
       this.ctx.observeSkill(attacker, req.skillId ?? '', req.label);
@@ -1491,6 +1496,8 @@ export class BattleEngine {
     if (options.isCounter) attacker.stats.counterAttacks += 1;
     if (options.isExtraAttack) attacker.stats.extraAttacks += 1;
 
+    defender.def.hooks?.onIncomingAttack?.(this.ctx, defender, attacker);
+    if (this.state.finished) return;
     attacker.def.hooks?.onBeforeStrikeAttack?.(this.ctx, attacker, defender, options);
 
     const { finalSlots } = buildEffectiveDamageTable(this.ctx, attacker, defender);
@@ -1807,7 +1814,8 @@ export class BattleEngine {
       this.skillExecStack.push(execFrame);
       try {
         opponent.def.hooks?.onOpponentSkillCast?.(this.ctx, opponent, fighter, chosen);
-        chosen.execute(this.ctx, fighter, opponent);
+        opponent.def.hooks?.onOpponentActiveSkill?.(this.ctx, opponent, fighter, chosen);
+        if (!this.state.finished) chosen.execute(this.ctx, fighter, opponent);
         if (!this.state.finished && !execFrame.perceivedInThisExec) {
           opponent.def.hooks?.onOpponentSkillResolved?.(this.ctx, opponent, fighter, chosen);
         }
@@ -2525,7 +2533,7 @@ export class BattleEngine {
 
     if (!this.state.finished) {
       a.def.hooks?.onTurnStart?.(this.ctx, a, b);
-      b.def.hooks?.onTurnStart?.(this.ctx, b, a);
+      if (!this.state.finished) b.def.hooks?.onTurnStart?.(this.ctx, b, a);
     }
 
     // Stun recovery check

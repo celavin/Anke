@@ -35,6 +35,7 @@ describe('Tournament engine & bracket simulation', () => {
     expect(excluded.sort()).toEqual([
       'bison',
       'chunli',
+      'dio',
       'fei',
       'gojo',
       'jotaro',

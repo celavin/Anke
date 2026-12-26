@@ -189,6 +189,7 @@ export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   { id: 'chunli', work: 'street_fighter', affiliation: '国际刑警 / 中国拳法', inKenganCanonPool: false, mechanicTags: ['multi_hit', 'counter', 'perception'], managedCardFilename: '春丽.txt' },
   { id: 'bison', work: 'street_fighter', affiliation: '影罗 / 精神力量', inKenganCanonPool: false, mechanicTags: ['safeguard', 'bleed_dot', 'domain_special'], managedCardFilename: '维加.txt' },
   { id: 'retsu', work: 'baki', affiliation: '白林寺 / 中国四千年武术', inKenganCanonPool: false, mechanicTags: ['counter', 'multi_hit', 'perception'], managedCardFilename: '烈海王.txt' },
+  { id: 'dio', work: 'jojo', affiliation: '吸血鬼 / 世界', inKenganCanonPool: false, mechanicTags: ['counter', 'multi_hit', 'limb_break', 'scaling', 'domain_special'], managedCardFilename: 'DIO.txt' },
   { id: 'jotaro', work: 'jojo', affiliation: '星尘十字军', inKenganCanonPool: false, mechanicTags: ['perception', 'counter', 'multi_hit', 'domain_special'], managedCardFilename: '空条承太郎.txt' },
   { id: 'reiji', work: 'kaiji', affiliation: '帝爱集团地下赌局（原创）', inKenganCanonPool: false, mechanicTags: ['self_damage', 'limb_break', 'domain_special'], managedCardFilename: '神代零次.txt' },
   { id: 'musashi', work: 'baki', affiliation: '二天一流', inKenganCanonPool: false, mechanicTags: ['perception', 'bleed_dot', 'domain_special', 'counter'], managedCardFilename: '宫本武藏.txt' },

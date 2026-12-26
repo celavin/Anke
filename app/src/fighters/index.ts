@@ -49,6 +49,7 @@ import { sawadaFighter } from './sawada';
 import { sekibayashiFighter } from './sekibayashi';
 import { shenFighter } from './shen';
 import { sukunaFighter } from './sukuna';
+import { dioFighter } from './dio';
 import { jotaroFighter } from './jotaro';
 import { reijiFighter } from './reiji';
 import { wakatsukiFighter } from './wakatsuki';
@@ -106,6 +107,7 @@ export const STARTER_FIGHTERS: FighterDefinition[] = [
   chunliFighter,
   bisonFighter,
   retsuFighter,
+  dioFighter,
   jotaroFighter,
   reijiFighter,
   musashiFighter,
@@ -205,6 +207,7 @@ export {
   shenFighter,
   sukunaFighter,
   wakatsukiFighter,
+  dioFighter,
   jotaroFighter,
   reijiFighter,
   yumigahamaFighter,

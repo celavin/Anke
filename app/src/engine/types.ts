@@ -230,6 +230,13 @@ export interface ClashResolvedInfo {
 }
 
 export interface FighterHooks {
+  onIncomingAttack?: (ctx: CombatContext, self: FighterState, attacker: FighterState) => void;
+  onHealing?: (ctx: CombatContext, self: FighterState, healed: number) => void;
+  onLimbInjury?: (ctx: CombatContext, self: FighterState, part: LimbPart) => void;
+  onLimbAtkLoss?: (self: FighterState, part: LimbPart, loss: number) => void;
+  onOpponentLimbInjury?: (ctx: CombatContext, self: FighterState, victim: FighterState, part: LimbPart) => void;
+  onOpponentActiveSkill?: (ctx: CombatContext, self: FighterState, caster: FighterState, skill: SkillDefinition) => void;
+  onTimeStopCounter?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onOpponentSkillCast?: (ctx: CombatContext, self: FighterState, caster: FighterState, skill: SkillDefinition) => void;
   onClashDice?: (ctx: CombatContext, self: FighterState, roll: number, opponentRaw: number) => number | { adjustedRoll: number } | undefined;
   onClashOutcome?: (ctx: CombatContext, self: FighterState, opponent: FighterState, won: boolean) => void;

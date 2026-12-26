@@ -58,6 +58,14 @@ function formPill(key: string, label: string, tone: 'form' | 'warn' = 'form'): F
 }
 
 export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
+  dio: (f) => [
+    { key: 'dio:world', kind: 'resource', placement: 'tracker', tone: 'form',
+      label: `世界 ${f.counters.worldSeconds ?? 5} 秒 · ${f.counters.worldWait ? '冷却 ' + f.counters.worldWait + ' 回合' : '就绪'}` },
+    { key: 'dio:blood', kind: 'resource', placement: 'tracker', tone: 'avail',
+      label: f.flags.high ? '最高到 HIGH！' : `吸血 ${f.counters.blood ?? 0}/10` },
+    { key: 'dio:regen', kind: 'resource', placement: 'tracker', tone: f.counters.regenLock ? 'warn' : 'form',
+      label: f.counters.regenLock ? `再生暂停 ${f.counters.regenLock} 回合` : `肢体修复 ${f.counters.repair ?? 0}/5` },
+  ],
   jotaro: (f) => {
     const value = f.counters.rage ?? 0;
     const rest = f.counters.timeStopRest ?? 0;

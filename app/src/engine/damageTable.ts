@@ -359,6 +359,17 @@ export function resolveLimbBreak(
     if (ctx.state.finished) return;
   }
 
+  // 重复受创也算一次伤害事件，但不重复触发首次破坏钩子。
+  victim.def.hooks?.onLimbInjury?.(ctx, victim, chosenPart);
+  if (ctx.state.finished) return;
+  const opponent = ctx.getOpponent(victim.side);
+  opponent.def.hooks?.onOpponentLimbInjury?.(ctx, opponent, victim, chosenPart);
+  if (ctx.state.finished) return;
+  const applyAtkLoss = (loss: number) => {
+    const before = victim.baseAtk;
+    victim.baseAtk = Math.max(1, before - loss);
+    victim.def.hooks?.onLimbAtkLoss?.(victim, chosenPart, before - victim.baseAtk);
+  };
   const faceMult = victim.flags.doubleFaceLimbBreak && chosenPart === 'face' ? 2 : 1;
   const scaleVal = (base: number) => {
     const mult = base * faceMult;
@@ -392,27 +403,27 @@ export function resolveLimbBreak(
   if (severity === 'minor') {
     if (roll >= 1 && roll <= 4) {
       const atkLoss = scaleVal(5);
-      victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+      applyAtkLoss(atkLoss);
       ctx.log('limb_break', `${victim.def.name} 基础 ATK -${atkLoss}（当前 ${victim.baseAtk}）`);
     } else if (roll >= 5 && roll <= 7) {
       if (chosenPart === 'face') {
         const percLoss = scaleVal(3);
         const atkLoss = scaleVal(5);
         victim.basePerception = Math.max(0, victim.basePerception - percLoss);
-        victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+        applyAtkLoss(atkLoss);
         ctx.log(
           'limb_break',
           `${victim.def.name} 面部受创，基础察觉 -${percLoss}（当前 ${victim.basePerception}），ATK -${atkLoss}（当前 ${victim.baseAtk}）`,
         );
       } else {
         const atkLoss = scaleVal(8);
-        victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+        applyAtkLoss(atkLoss);
         ctx.log('limb_break', `${victim.def.name} 基础 ATK -${atkLoss}（当前 ${victim.baseAtk}）`);
       }
     } else if (roll === 8 || roll === 9) {
       const atkLoss = scaleVal(5);
       const hpLoss = scaleVal(2);
-      victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+      applyAtkLoss(atkLoss);
       ctx.log('limb_break', `${victim.def.name} 基础 ATK -${atkLoss}（当前 ${victim.baseAtk}）`);
       if (hpLoss > 0) {
         ctx.dealDamage({
@@ -431,7 +442,7 @@ export function resolveLimbBreak(
       } else {
         const atkLoss = scaleVal(10);
         const hpLoss = scaleVal(2);
-        victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+        applyAtkLoss(atkLoss);
         ctx.log('limb_break', `${victim.def.name} 小型肢体破坏大失败！基础 ATK -${atkLoss}（当前 ${victim.baseAtk}）`);
         if (hpLoss > 0) {
           ctx.dealDamage({
@@ -451,7 +462,7 @@ export function resolveLimbBreak(
   // Major limb break
   if (roll >= 1 && roll <= 4) {
     const atkLoss = scaleVal(10);
-    victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+    applyAtkLoss(atkLoss);
     ctx.log('limb_break', `${victim.def.name} 基础 ATK -${atkLoss}（当前 ${victim.baseAtk}）`);
   } else if (roll >= 5 && roll <= 8) {
     const hpLoss = scaleVal(roll <= 6 ? 2 : 4);
@@ -471,7 +482,7 @@ export function resolveLimbBreak(
   } else if (roll === 9) {
     const atkLoss = scaleVal(10);
     const hpLoss = scaleVal(4);
-    victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+    applyAtkLoss(atkLoss);
     ctx.log('limb_break', `${victim.def.name} 基础 ATK -${atkLoss}（当前 ${victim.baseAtk}）`);
     if (hpLoss > 0) {
       ctx.dealDamage({
@@ -494,7 +505,7 @@ export function resolveLimbBreak(
       ctx.forceWin(ctx.getOpponent(victim.side).side, `${victim.def.name} 多处肢体破坏且伤重不支，失去作战能力`);
     } else {
       const atkLoss = scaleVal(10);
-      victim.baseAtk = Math.max(1, victim.baseAtk - atkLoss);
+      applyAtkLoss(atkLoss);
       ctx.log('limb_break', `${victim.def.name} 肢体破坏大失败，基础 ATK -${atkLoss}（当前 ${victim.baseAtk}）并陷入重伤！`);
       ctx.applySevereInjury(victim);
     }

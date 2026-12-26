@@ -90,6 +90,10 @@ function gainRage(ctx: CombatContext, s: FighterState, amount: number) {
   if (value < 8) return;
   s.counters.rage -= 8;
   ctx.log('skill', `【白金之星·世界】时间停止！消耗 8 点愤怒，剩余 ${s.counters.rage} 点。`);
+  stopTime(ctx, s);
+}
+
+function stopTime(ctx: CombatContext, s: FighterState) {
   s.flags.timeStopped = true;
   s.counters.timeStopRest = 2;
   s.counters.stopTurn = ctx.state.turn;
@@ -210,6 +214,11 @@ export const jotaroFighter: FighterDefinition = {
     resumeSkill,
   ],
   hooks: {
+    onTimeStopCounter(ctx, s) {
+      if (s.flags.timeStopped || s.counters.timeStopRest || ctx.state.finished) return;
+      ctx.log('skill', '【白金之星·世界】我在你停止的时间里，停止了时间！');
+      stopTime(ctx, s);
+    },
     onTurnStart(ctx, s, o) {
       if ((s.counters.rage ?? 0) >= 8) gainRage(ctx, s, 0);
       s.counters.castBaseline = o.stats.skillsCast;
