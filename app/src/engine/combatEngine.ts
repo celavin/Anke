@@ -2099,6 +2099,12 @@ export class BattleEngine {
     const bdB = this.getStatBreakdown(b, 'atk', 'normal');
     const extrasA = [...bdA.items];
     const extrasB = [...bdB.items];
+    // 技能内部的对拼与雷神首轮突袭都不直接决定普通打击。
+    const normal = !round1PerceptionDefender && !this.skillExecStack.length;
+    if (normal && (a.flags.swapClashBase || b.flags.swapClashBase)) {
+      extrasA.push({ amount: b.baseAtk - a.baseAtk, source: '方向转换' });
+      extrasB.push({ amount: a.baseAtk - b.baseAtk, source: '方向转换' });
+    }
     if (round1PerceptionDefender?.side === 'A') {
       const pA = this.getStat(a, 'perception', 'normal');
       if (pA !== 0) extrasA.push({ amount: pA, source: '雷神·察觉加成' });
@@ -2138,7 +2144,7 @@ export class BattleEngine {
     for (let attempt = 0; attempt < 5; attempt++) {
       let dieLabelA = `${dieCountA}d${dieA}出目`;
       let dieLabelB = `${dieCountB}d${dieB}出目`;
-      const rawA = a.nextClashRoll ?? rollDie(dieCountA, dieA);
+      const rawA = (normal && b.counters.lockedOpponentRoll) || a.nextClashRoll || rollDie(dieCountA, dieA);
       a.nextClashRoll = undefined;
       let rollA = rawA;
       if (a.turnClashRollFloor) rollA = Math.max(rollA, a.turnClashRollFloor);
@@ -2197,8 +2203,12 @@ export class BattleEngine {
         return { winner: a, loser: b };
       }
 
-      const rawB = b.nextClashRoll ?? rollDie(dieCountB, dieB);
+      const rawB = (normal && a.counters.lockedOpponentRoll) || b.nextClashRoll || rollDie(dieCountB, dieB);
       b.nextClashRoll = undefined;
+      const rawRollsFor = (fighter: FighterState) => {
+        if (!normal) return undefined;
+        return fighter === a ? { self: rawA, opponent: rawB } : { self: rawB, opponent: rawA };
+      };
       let rollB = rawB;
       if (b.turnClashRollFloor) rollB = Math.max(rollB, b.turnClashRollFloor);
       let totalB = atkB + rollB;
@@ -2266,6 +2276,7 @@ export class BattleEngine {
           viaPredict: true,
           selfRoll: winRoll,
           oppRoll: loseRoll,
+          normalRolls: rawRollsFor(winner),
         });
         loser.def.hooks?.onClashResolved?.(this.ctx, loser, winner, {
           won: false,
@@ -2275,6 +2286,7 @@ export class BattleEngine {
           viaPredict: true,
           selfRoll: loseRoll,
           oppRoll: winRoll,
+          normalRolls: rawRollsFor(loser),
         });
         return { winner, loser };
       }
@@ -2420,6 +2432,7 @@ export class BattleEngine {
         viaPredict: false,
         selfRoll: winRoll,
         oppRoll: loseRoll,
+        normalRolls: rawRollsFor(winner),
       });
       loser.def.hooks?.onClashResolved?.(this.ctx, loser, winner, {
         won: false,
@@ -2429,6 +2442,7 @@ export class BattleEngine {
         viaPredict: false,
         selfRoll: loseRoll,
         oppRoll: winRoll,
+        normalRolls: rawRollsFor(loser),
       });
       return { winner, loser };
     }

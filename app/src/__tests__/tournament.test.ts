@@ -23,7 +23,7 @@ import {
 import { FIGHTER_MAP, STARTER_FIGHTERS } from '../fighters';
 
 describe('Tournament engine & bracket simulation', () => {
-  it('defines canonical 32-fighter KAT pool with zero duplicates and 6 excluded fighters', () => {
+  it('defines canonical 32-fighter KAT pool with zero duplicates and excludes non-KAT fighters', () => {
     expect(CANONICAL_KAT_32_IDS).toHaveLength(32);
     expect(new Set(CANONICAL_KAT_32_IDS).size).toBe(32);
     for (const id of CANONICAL_KAT_32_IDS) {
@@ -34,6 +34,7 @@ describe('Tournament engine & bracket simulation', () => {
     );
     expect(excluded.sort()).toEqual([
       'bison',
+      'chris',
       'chunli',
       'dio',
       'fei',

@@ -472,6 +472,18 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
     return items;
   },
 
+  chris: (f) => {
+    const c = f.counters;
+    const shadows = [c.shadow, c.secondShadow].filter(Boolean).join('、');
+    const items = [formPill('chris:shadow', '残影 ' + (shadows || '无'))];
+    if (c.moon) items.push(formPill('chris:moon', '月亮的空气 ' + c.moon + 'T'));
+    if (c.twist) items.push(formPill('chris:twist', '扭曲的舞步 ' + c.twist + 'T · 锁定 ' + (c.lockedOpponentRoll || '待定')));
+    if (f.flags.speedNext) items.push(formPill('chris:speed', '下回合 1d120'));
+    if (f.flags.reverseNext) items.push(formPill('chris:reverse', '下回合交换基础 ATK'));
+    if (f.flags.chrisUnavoidable) items.push(formPill('chris:shoot', '下次普通打击无法回避'));
+    return items;
+  },
+
   mai: (f) => {
     const items: FighterDisplayStatusItem[] = [];
     const flame = f.counters.flame ?? 0;

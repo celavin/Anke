@@ -288,7 +288,7 @@ export interface FighterHooks {
     ctx: CombatContext,
     self: FighterState,
     opponent: FighterState,
-    info: ClashResolvedInfo,
+    info: ClashResolvedInfo & { normalRolls?: { self: number; opponent: number } },
   ) => void;
   onBeforeStrikeAttack?: (
     ctx: CombatContext,
