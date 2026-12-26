@@ -4,15 +4,27 @@ import type { CombatContext, FighterDefinition, FighterState, SkillDefinition } 
 interface PendingHit {
   action: string;
   amount: number;
-  face?: boolean;
+  twos?: number;
 }
 
 // 先记录时停期间的全部动作，恢复后才掷防御骰。
-function burst(ctx: CombatContext): PendingHit {
-  const dice = Array.from({ length: 5 }, () => ctx.rng.d(2));
-  const amount = dice.filter(n => n === 2).length;
-  ctx.log('skill', `【欧拉欧拉欧拉欧拉！】5d2 = [${dice.join('、')}]，命中 ${amount} 次。`);
-  return { action: '欧拉欧拉欧拉欧拉！', amount, face: amount === 5 };
+function rollBarrage(ctx: CombatContext, action: string) {
+  const dice = Array.from({ length: 7 }, () => ctx.rng.d(2));
+  const twos = dice.filter(n => n === 2).length;
+  const amount = 7 + twos;
+  ctx.log('skill', '【' + action + '】7d2 = [' + dice.join('、') + ']，合计 ' + amount + ' 点，掷出 ' + twos + ' 个 2。');
+  return { action, amount, twos };
+}
+
+function afterBarrage(ctx: CombatContext, s: FighterState, o: FighterState, twos: number) {
+  if (ctx.state.finished || twos < 3) return;
+  if (twos <= 4) ctx.addNextTurnAtkMod(o, -20, barrage.name);
+  else if (twos === 5) ctx.applyStun(o, 'skill');
+  else if (twos === 6) ctx.applyLimbBreak(o, 'face');
+  else {
+    ctx.observeSkill(s, sevenPages.id);
+    sevenPages.execute(ctx, s, o);
+  }
 }
 
 function resumeTime(ctx: CombatContext, s: FighterState, o: FighterState, pending: PendingHit[] = []) {
@@ -26,7 +38,7 @@ function resumeTime(ctx: CombatContext, s: FighterState, o: FighterState, pendin
       source: 'strike_skill', skillId: 'jotaro_stop', isTrueDamage: frame.action === '精密打击',
       tier: frame.action === '全力一击' ? 'xlarge' : undefined,
     });
-    if (frame.face && !ctx.state.finished) ctx.applyLimbBreak(o, 'face');
+    if (frame.twos !== undefined) afterBarrage(ctx, s, o, frame.twos);
   }
   if (pending.length >= 6 && !ctx.state.finished) ctx.applyStun(o, 'skill');
 }
@@ -69,7 +81,7 @@ const timeStopSkill: SkillDefinition = {
       }
     }
     if (!pending.length) {
-      const fallback = burst(ctx);
+      const fallback = rollBarrage(ctx, barrage.name);
       fallback.amount += proximity;
       pending.push(fallback);
     }
@@ -106,22 +118,35 @@ const rapid: SkillDefinition = {
       const roll = ctx.rng.d(6);
       ctx.log('skill', `【欧拉】第 ${i} 拳，1d6 = ${roll}。`);
       if (roll <= 3) return;
-      if (roll === 6) return five.execute(ctx, s, o);
+      if (roll === 6) return barrage.execute(ctx, s, o);
       if (i < 5) ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount: 1,
         source: 'strike_skill', label: '欧拉', skillId: 'jotaro_rapid' });
     }
   },
 };
 
-const five: SkillDefinition = {
+// 保留原技能 ID，便于对照历史战报。
+const barrage: SkillDefinition = {
   id: 'jotaro_five', name: '欧拉欧拉欧拉欧拉！', category: 'strike', passiveOnly: true,
   flavor: '欧拉欧拉欧拉欧拉欧拉欧拉！',
-  description: '掷 5d2，每个 2 造成 1 点打击伤害，合并结算。\n全部为 2 时，额外造成面部肢体破坏。',
+  description: '掷 7d2，造成等同于总和的打击伤害。按出目为 2 的骰子数量追加一项效果。\n0～2 个：无追加效果。\n3～4 个：对手下回合 ATK -20。\n5 个：对手陷入眩晕。\n6 个：对手受到面部肢体破坏。\n7 个：发动【七页欧拉】。',
   execute(ctx, s, o) {
-    const frame = burst(ctx);
-    if (frame.amount) ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount: frame.amount,
-      source: 'strike_skill', label: frame.action, skillId: 'jotaro_five' });
-    if (frame.face && !ctx.state.finished) ctx.applyLimbBreak(o, 'face');
+    const frame = rollBarrage(ctx, barrage.name);
+    ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount: frame.amount,
+      source: 'strike_skill', label: frame.action, skillId: barrage.id });
+    if (frame.twos !== undefined) afterBarrage(ctx, s, o, frame.twos);
+  },
+};
+
+const sevenPages: SkillDefinition = {
+  id: 'jotaro_seven_pages', name: '七页欧拉', category: 'strike', passiveOnly: true,
+  flavor: '你欠下的债，是没办法用钱来偿还的！',
+  description: '再次掷 7d2，造成等同于总和的真实伤害。\n随后对手受到一次随机肢体破坏。',
+  execute(ctx, s, o) {
+    const { amount } = rollBarrage(ctx, sevenPages.name);
+    ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount, isTrueDamage: true,
+      source: 'strike_skill', label: sevenPages.name, skillId: sevenPages.id });
+    if (!ctx.state.finished) ctx.applyLimbBreak(o);
   },
 };
 
@@ -190,7 +215,7 @@ export const jotaroFighter: FighterDefinition = {
         o.counters.card = ctx.rng.d(100);
         ctx.log('skill', `【我赌上我母亲的灵魂】空条承太郎底牌 ${s.counters.card}，对手底牌 ${o.counters.card}。`);
       } },
-    rapid, five, intercept, timeStopSkill,
+    rapid, barrage, sevenPages, intercept, timeStopSkill,
     resumeSkill,
   ],
   hooks: {

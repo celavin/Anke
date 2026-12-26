@@ -40,12 +40,13 @@ test('观察只预掷一次，转为全力一击后立即结束', () => {
 
 test('五次接近后补打，六击以上追加眩晕', () => {
   const { rolls, cast, o } = setup();
-  rolls(2, 2, 2, 2, 2, 1, 2, 2, 2, 1);
+  rolls(2, 2, 2, 2, 2, 1, 2, 2, 2, 1, 1, 1);
   cast('stop');
-  expect(o.hp).toBe(72);
+  expect(o.hp).toBe(65);
+  expect(o.nextTurnAtkMod).toBe(-20);
   rolls(7, 8, 7, 2, 3);
   cast('stop');
-  expect(o.hp).toBe(60);
+  expect(o.hp).toBe(53);
   expect(o.stunned).toBe(true);
 });
 
@@ -148,4 +149,29 @@ test('单次损失 16 点 Hp 保留余怒，冷却结束后再停一次', () => 
   }
   expect(s.counters.rage).toBe(0);
   expect(o.hp).toBe(72);
+});
+
+test.each([0, 1, 2, 3, 4, 5, 6, 7])('欧拉连打掷出 %i 个 2，仅触发对应档位', twos => {
+  const { rolls, cast, ctx, o } = setup();
+  const limb = vi.spyOn(ctx, 'applyLimbBreak').mockImplementation(() => {});
+  const damage = vi.spyOn(ctx, 'dealDamage');
+  rolls(6, ...Array.from({ length: 7 }, (_, i) => i < twos ? 2 : 1), ...Array(7).fill(2));
+  cast('rapid');
+  expect(80 - o.hp).toBe(7 + twos + (twos === 7 ? 14 : 0));
+  expect(o.nextTurnAtkMod).toBe(twos === 3 || twos === 4 ? -20 : 0);
+  expect(o.stunned).toBe(twos === 5);
+  expect(limb).toHaveBeenCalledTimes(twos >= 6 ? 1 : 0);
+  if (twos === 6) expect(limb).toHaveBeenCalledWith(o, 'face');
+  if (twos === 7) {
+    expect(limb).toHaveBeenCalledWith(o);
+    expect(damage.mock.calls[1][0].isTrueDamage).toBe(true);
+  }
+});
+
+test('首段击倒时不再掷七页欧拉', () => {
+  const { rolls, cast, o, dice } = setup();
+  o.hp = 14;
+  rolls(...Array(7).fill(2));
+  cast('five');
+  expect(dice).toHaveBeenCalledTimes(7);
 });
