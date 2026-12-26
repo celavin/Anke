@@ -199,6 +199,7 @@ export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   { id: 'chunli', work: 'street_fighter', affiliation: '国际刑警 / 中国拳法', inKenganCanonPool: false, mechanicTags: ['multi_hit', 'counter', 'perception'], managedCardFilename: '春丽.txt' },
   { id: 'bison', work: 'street_fighter', affiliation: '影罗 / 精神力量', inKenganCanonPool: false, mechanicTags: ['safeguard', 'bleed_dot', 'domain_special'], managedCardFilename: '维加.txt' },
   { id: 'retsu', work: 'baki', affiliation: '白林寺 / 中国四千年武术', inKenganCanonPool: false, mechanicTags: ['counter', 'multi_hit', 'perception'], managedCardFilename: '烈海王.txt' },
+  { id: 'diego', work: 'jojo', affiliation: 'SBR / 骇人恶兽', inKenganCanonPool: false, mechanicTags: ['form_change', 'perception', 'counter', 'limb_break', 'bleed_dot', 'safeguard', 'stun_control'], managedCardFilename: '迪亚哥·布兰度.txt' },
   { id: 'dio', work: 'jojo', affiliation: '吸血鬼 / 世界', inKenganCanonPool: false, mechanicTags: ['counter', 'multi_hit', 'limb_break', 'scaling', 'domain_special'], managedCardFilename: 'DIO.txt' },
   { id: 'jotaro', work: 'jojo', affiliation: '星尘十字军', inKenganCanonPool: false, mechanicTags: ['perception', 'counter', 'multi_hit', 'domain_special'], managedCardFilename: '空条承太郎.txt' },
   { id: 'johnny', work: 'jojo', affiliation: 'Steel Ball Run', inKenganCanonPool: false, mechanicTags: ['form_change', 'counter', 'self_damage'], managedCardFilename: '乔尼·乔斯达.txt' },

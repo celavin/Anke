@@ -58,6 +58,12 @@ function formPill(key: string, label: string, tone: 'form' | 'warn' = 'form'): F
 }
 
 export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
+  diego: (f) => [
+    formPill('diego:form', f.flags.dinosaur ? '恐龙化' : '骑师 · 上次出目 ' + (f.counters.lastRoll || '—')),
+    safeguardItem('diego:hunger', '饥饿精神', !f.flags.hungerUsed),
+    { key: 'diego:tail', kind: 'resource', placement: 'tracker', tone: 'avail',
+      label: '断尾剩余 ' + (2 - (f.skillUseCounts.diego_tail ?? 0)) + ' 次' },
+  ],
   dio: (f) => [
     { key: 'dio:world', kind: 'resource', placement: 'tracker', tone: 'form',
       label: `世界 ${f.counters.worldSeconds ?? 5} 秒 · ${f.counters.worldWait ? '冷却 ' + f.counters.worldWait + ' 回合' : '就绪'}` },
@@ -635,6 +641,10 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
 /** 跨角色或可能由对手施加的状态（例如领域、术式熔断、光我破绽） */
 function getCrossFighterStatusItems(fighter: Readonly<FighterState>): FighterDisplayStatusItem[] {
   const items: FighterDisplayStatusItem[] = [];
+  if (fighter.counters.infection) items.push({
+    key: 'shared:infection', label: '感染 ' + fighter.counters.infection + '/5',
+    kind: 'debuff', placement: 'pill', tone: 'warn', value: fighter.counters.infection, max: 5,
+  });
   const domainTurns = fighter.counters.domainTurns ?? 0;
   if (domainTurns > 0) {
     items.push({

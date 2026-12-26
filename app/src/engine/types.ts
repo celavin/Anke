@@ -191,6 +191,7 @@ export interface ScheduledEffect {
 }
 
 export interface SkillDefinition {
+  usableWhileGrappled?: boolean;
   usableWhileStunned?: boolean;
   id: string;
   name: string;
@@ -216,6 +217,7 @@ export interface PassiveInfo {
 }
 
 export interface ClashOutcome {
+  replacementTier?: DamageTier;
   winner: FighterState;
   loser: FighterState;
 }
@@ -233,6 +235,9 @@ export interface ClashResolvedInfo {
 }
 
 export interface FighterHooks {
+  onNormalDice?: (ctx: CombatContext, self: FighterState, own: number, other: number) =>
+    { bonus?: ModifierItem; roll?: number; decision?: 'win' | 'lose'; reason?: string; lossTier?: DamageTier };
+  afterNormalStrike?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   onReplaceLimbBreak?: (ctx: CombatContext, self: FighterState) => boolean;
   onOpponentSaved?: (ctx: CombatContext, self: FighterState, opponent: FighterState) => void;
   interceptTurnBonus?: (ctx: CombatContext, self: FighterState, amount: number, source: string) => boolean;
@@ -590,7 +595,7 @@ export interface FighterState {
   turnDamageMultiplier: number;
   turnDamageMultiplierItems: ModifierItem[];
   turnClashRollFloor?: number;
-  turnClashDice?: { count: number; sides: number };
+  turnClashDice?: { count: number; sides: number; highest?: boolean };
   nextClashRoll?: number;
   turnForcedDamageTier?: DamageTier;
   stunned: boolean;

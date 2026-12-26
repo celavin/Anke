@@ -36,6 +36,7 @@ describe('Tournament engine & bracket simulation', () => {
       'bison',
       'chris',
       'chunli',
+      'diego',
       'dio',
       'fei',
       'gojo',

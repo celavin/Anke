@@ -39,6 +39,7 @@ import type {
 } from './types';
 
 export const KNOWN_FORM_FLAGS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'dinosaur', label: '恐龙化' },
   { key: 'feiDivineDemon', label: '神魔' },
   { key: 'advanceActive', label: '凭神' },
   { key: 'removalActive', label: '解放' },
@@ -412,6 +413,11 @@ export class BattleEngine {
       current = nextVal;
     }
 
+    if (stat === 'perception' && fighter.counters.infection) {
+      const amount = -5 * fighter.counters.infection;
+      current += amount;
+      items.push({ amount, source: '恐龙病毒' });
+    }
     const layers = fighter.counters.musashiIllusion ?? 0;
     if (layers && stat !== 'grapple') {
       const amount = -layers * (stat === 'atk' ? 10 : 5);
@@ -1750,8 +1756,11 @@ export class BattleEngine {
     return !(this.state.finished || this.state.endTurnRequested || this.state.activeGrapple || this.grappleTriggeredThisTurn);
   }
 
-  private runSkillPhase(fighter: FighterState, opponent: FighterState, phase: SkillPhase): void {
-    if (!this.canContinueTurn()) return;
+  private runSkillPhase(fighter: FighterState, opponent: FighterState, phase: SkillPhase, escaping = false): void {
+    const canCast = () => escaping
+      ? !this.state.finished && this.state.activeGrapple?.controller === opponent.side
+      : this.canContinueTurn();
+    if (!canCast()) return;
     if (fighter.cannotActThisTurn) return;
     if (fighter.stunned && !fighter.def.skills.some(s => s.usableWhileStunned)) return;
     if (fighter.flags.reactiveSkillsOnly) return;
@@ -1769,6 +1778,7 @@ export class BattleEngine {
     const candidates = fighter.def.skills
       .filter((skill) => {
         if (skill.passiveOnly || (fighter.stunned && !skill.usableWhileStunned)) return false;
+        if (escaping && !skill.usableWhileGrappled) return false;
         if ((skill.phase ?? 'main') !== phase) return false;
         if (isSkillSealed(this.ctx, fighter, skill)) return false;
         if ((fighter.skillCooldowns[skill.id] ?? 0) > 0) return false;
@@ -1778,7 +1788,7 @@ export class BattleEngine {
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
 
     for (const chosen of candidates) {
-      if (!this.canContinueTurn()) break;
+      if (!canCast()) break;
       if (chosen.canUse && !chosen.canUse(this.ctx, fighter, opponent)) continue;
 
       if (this.collectTelemetry) {
@@ -1809,7 +1819,7 @@ export class BattleEngine {
         }
       }
 
-      if (!this.canContinueTurn()) break;
+      if (!canCast()) break;
       fighter.skillUseCounts[chosen.id] = (fighter.skillUseCounts[chosen.id] ?? 0) + 1;
       fighter.stats.skillsCast += 1;
       fighter.skillCooldowns[chosen.id] = chosen.ct ?? 1;
@@ -1882,6 +1892,10 @@ export class BattleEngine {
       return false;
     }
 
+    if (victimCanAct && victim.def.skills.some(skill => skill.usableWhileGrappled)) {
+      this.runSkillPhase(victim, controller, 'status', true);
+      if (this.state.finished || this.state.activeGrapple !== grapple) return false;
+    }
     // Check escape FIRST at turn start (entry grapple clash already decided controller in startGrapple).
     if (!victimCanAct) {
       grapple.unblockableThisTurn = false;
@@ -2143,13 +2157,19 @@ export class BattleEngine {
     const dieA = a.turnClashDice?.sides ?? a.def.combatDieSides ?? 100;
     const dieB = b.turnClashDice?.sides ?? b.def.combatDieSides ?? 100;
 
-    const maxRollB = dieCountB * dieB;
-    const rollDie = (count: number, sides: number): number => {
+    const maxRollB = b.turnClashDice?.highest ? dieB : dieCountB * dieB;
+    const rollDie = (count: number, sides: number, highest?: boolean): number => {
+      if (highest) {
+        const { rolls } = this.rng.rollDice(count, sides);
+        this.log('clash', count + 'd' + sides + ' 取高【' + rolls.join('、') + '】');
+        return Math.max(...rolls);
+      }
       let sum = 0;
       for (let i = 0; i < count; i++) sum += this.rng.d(sides);
       return sum;
     };
     const hasSpecialClash = Boolean(
+        a.def.hooks?.onNormalDice || b.def.hooks?.onNormalDice ||
       a.def.hooks?.onAfterClashRoll ||
         b.def.hooks?.onAfterClashRoll ||
         a.def.hooks?.onPredictClash ||
@@ -2175,7 +2195,9 @@ export class BattleEngine {
       let atkB = baseTotalB;
       let dieLabelA = `${dieCountA}d${dieA}出目`;
       let dieLabelB = `${dieCountB}d${dieB}出目`;
-      const drawB = () => (normal && a.counters.lockedOpponentRoll) || b.nextClashRoll || rollDie(dieCountB, dieB);
+      if (a.turnClashDice?.highest) dieLabelA += '取高';
+      if (b.turnClashDice?.highest) dieLabelB += '取高';
+      const drawB = () => (normal && a.counters.lockedOpponentRoll) || b.nextClashRoll || rollDie(dieCountB, dieB, b.turnClashDice?.highest);
       let preparedB: number | undefined;
       let rawA: number;
       if (selectA && selectB) {
@@ -2191,7 +2213,7 @@ export class BattleEngine {
         atkA += pick.bonus;
         if (pick.bonus) extrasA.push({ amount: pick.bonus, source: '誓约' });
       } else {
-        rawA = (normal && b.counters.lockedOpponentRoll) || a.nextClashRoll || rollDie(dieCountA, dieA);
+        rawA = (normal && b.counters.lockedOpponentRoll) || a.nextClashRoll || rollDie(dieCountA, dieA, a.turnClashDice?.highest);
         if (selectB) {
           const pick = selectB(this.ctx, b, rawA, atkB - atkA);
           rawA = pick.otherRoll;
@@ -2269,6 +2291,15 @@ export class BattleEngine {
       if (b.turnClashRollFloor) rollB = Math.max(rollB, b.turnClashRollFloor);
       let totalB = atkB + rollB;
 
+      // 双方先读取相同的原始出目，平局重掷时不沿用本次修正。
+      const adjA = normal ? a.def.hooks?.onNormalDice?.(this.ctx, a, rawA, rawB) : undefined;
+      const adjB = normal ? b.def.hooks?.onNormalDice?.(this.ctx, b, rawB, rawA) : undefined;
+      if (adjA?.bonus) { atkA += adjA.bonus.amount; extrasA.push(adjA.bonus); }
+      if (adjB?.bonus) { atkB += adjB.bonus.amount; extrasB.push(adjB.bonus); }
+      rollA = Math.max(rollA, adjA?.roll ?? rollA);
+      rollB = Math.max(rollB, adjB?.roll ?? rollB);
+      totalA = atkA + rollA;
+      totalB = atkB + rollB;
       const rawPredA = a.def.hooks?.onPredictClash?.(this.ctx, a, b, rollA, rollB) ?? false;
       const rawPredB = b.def.hooks?.onPredictClash?.(this.ctx, b, a, rollA, rollB) ?? false;
       const predA = typeof rawPredA === 'boolean' ? { hit: rawPredA, diff: 0 } : rawPredA;
@@ -2292,6 +2323,13 @@ export class BattleEngine {
         }
       }
 
+      const forceA = adjA?.decision === 'win' || adjB?.decision === 'lose';
+      const forceB = adjB?.decision === 'win' || adjA?.decision === 'lose';
+      let reason = '先之先预判';
+      if (forceA !== forceB) {
+        predictWinnerSide = forceA ? 'A' : 'B';
+        reason = adjA?.reason ?? adjB?.reason ?? '直接判定';
+      }
       if (predictWinnerSide) {
         const winnerSide: Side = predictWinnerSide;
         const fA = buildSumFormula(bdA.base, bdA.baseSource, extrasA, { roll: rollA, label: dieLabelA }, 'ATK拼点总值');
@@ -2304,11 +2342,11 @@ export class BattleEngine {
         };
         this.log(
           'clash',
-          `先之先预判生效：${a.def.name}【${fA.plainText}】VS ${b.def.name}【${fB.plainText}】→ ${this.state.fighters[winnerSide].def.name} 自动胜利${predictBothNote}`,
+          `${reason}生效：${a.def.name}【${fA.plainText}】VS ${b.def.name}【${fB.plainText}】→ ${this.state.fighters[winnerSide].def.name} 自动胜利${predictBothNote}`,
           {
             clash,
             segments: [
-              { type: 'text', text: `先之先预判生效：${a.def.name}【` },
+              { type: 'text', text: `${reason}生效：${a.def.name}【` },
               { type: 'formula', formula: fA },
               { type: 'text', text: `】VS ${b.def.name}【` },
               { type: 'formula', formula: fB },
@@ -2344,7 +2382,8 @@ export class BattleEngine {
           oppRoll: winRoll,
           normalRolls: rawRollsFor(loser),
         });
-        return { winner, loser };
+        const replacementTier = forceA !== forceB ? (forceA ? adjB : adjA)?.lossTier : undefined;
+        return { winner, loser, replacementTier };
       }
 
       // Both reactions see the opponent's original die, independent of side and roll floors.
@@ -2721,7 +2760,16 @@ export class BattleEngine {
         if (this.canContinueTurn()) {
           const clashResult = this.runAtkClash();
           if (clashResult) {
-            this.resolveStrikeAttack(clashResult.winner, clashResult.loser);
+            const { winner, loser, replacementTier } = clashResult;
+            if (replacementTier) {
+              winner.stats.normalAttacks++;
+              winner.stats.normalHits++;
+              this.dealDamage({ attackerId: winner.side, defenderId: loser.side, source: 'normal_strike',
+                amount: TIER_BASE_DAMAGE[replacementTier], tier: replacementTier, label: TIER_LABELS[replacementTier] });
+            } else this.resolveStrikeAttack(winner, loser);
+            if (!this.state.finished) {
+              winner.def.hooks?.afterNormalStrike?.(this.ctx, winner, loser);
+            }
           }
         }
       }
