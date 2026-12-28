@@ -206,6 +206,7 @@ export const FIGHTER_METADATA_LIST: readonly FighterMetadata[] = [
   { id: 'johnny', work: 'jojo', affiliation: 'Steel Ball Run', inKenganCanonPool: false, mechanicTags: ['form_change', 'counter', 'self_damage'], managedCardFilename: '乔尼·乔斯达.txt' },
   { id: 'reiji', work: 'kaiji', affiliation: '帝爱集团地下赌局（原创）', inKenganCanonPool: false, mechanicTags: ['self_damage', 'limb_break', 'domain_special'], managedCardFilename: '神代零次.txt' },
   { id: 'musashi', work: 'baki', affiliation: '二天一流', inKenganCanonPool: false, mechanicTags: ['perception', 'bleed_dot', 'domain_special', 'counter'], managedCardFilename: '宫本武藏.txt' },
+  { id: 'yujiro', work: 'baki', affiliation: '范马一族', inKenganCanonPool: false, mechanicTags: ['form_change', 'grapple', 'counter', 'perception'], managedCardFilename: '范马勇次郎.txt' },
   { id: 'yuzuha', work: 'strike_it_rich', affiliation: '女武神 / 珍意六合拳', inKenganCanonPool: false, mechanicTags: ['counter', 'high_armor', 'limb_break', 'multi_hit', 'stun_control'], managedCardFilename: '李柚巴.txt' },
   { id: 'sekiro', work: 'sekiro', affiliation: '苇名 / 忍者', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'bleed_dot', 'self_damage', 'domain_special'], managedCardFilename: '狼.txt' },
   { id: 'ippo', work: 'hajime_no_ippo', affiliation: '鸭川拳击馆 / 拳击', inKenganCanonPool: false, mechanicTags: ['safeguard', 'counter', 'multi_hit', 'stun_control'], managedCardFilename: '幕之内一步.txt' },

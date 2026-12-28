@@ -549,6 +549,7 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
   },
 
   retsu: (f) => (f.flags.shaoriReady ? [formPill('retsu:shaori', '消力')] : []),
+  yujiro: (f) => [f.flags.demonBack ? formPill('yujiro:back', '鬼背') : formPill('yujiro:ease', '强者的余裕')],
 
   musashi: (f) => {
     const items: FighterDisplayStatusItem[] = [];

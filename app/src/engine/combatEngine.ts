@@ -444,7 +444,7 @@ export class BattleEngine {
     }
     const eff = bd.total + bonus;
     let res = this.rng.rollPerception(eff);
-    if (fighter.flags.rerollFailedPerception && res.dieSides > 0) {
+    if ((fighter.flags.rerollFailedPerception || (reason === 'anti_grapple' && fighter.flags.doubleEscape)) && res.dieSides > 0) {
       const res2 = this.rng.rollPerception(eff);
       const chosen = res2.total > res.total ? res2 : res;
       this.log(
@@ -540,20 +540,31 @@ export class BattleEngine {
       defender.seenSkillIds.push(skill.id);
     }
     this.ctx.observeSkill(caster, skill.id);
+    const activeTechnique = defender.flags.learnActiveOnly &&
+        caster.def.skills.some(s => s.id === skill.id && !s.passiveOnly);
+    if (!alreadySeen && defender.flags.allowFirstActive && activeTechnique) {
+      if (this.collectTelemetry) this.getOrCreateSkillLedger(caster, skill.id).perceptionBypassedCount += 1;
+      this.log('skill', `${defender.def.name}【武之极致】初见【${skill.name}】，放弃察觉。`);
+      return false;
+    }
     const seenBonus =
-      alreadySeen && !defender.flags.senseFirstDisabled
+      alreadySeen && !defender.flags.senseFirstDisabled && (!defender.flags.learnActiveOnly || activeTechnique)
         ? (defender.counters.senseFirstSeenBonusAmount ?? (defender.flags.senseFirstSeenBonus ? 20 : 0))
         : 0;
     const extraPercBonus = defender.counters.skillPerceptionBonus ?? 0;
 
     const bd = this.getStatBreakdown(defender, 'perception', 'anti_skill');
     const extras = [...bd.items];
-    if (seenBonus !== 0) extras.push({ amount: seenBonus, source: '先之先·已见技能' });
+    if (seenBonus !== 0) extras.push({ amount: seenBonus, source: defender.flags.learnActiveOnly ? '武之极致' : '先之先·已见技能' });
     if (extraPercBonus !== 0) extras.push({ amount: extraPercBonus, source: '无形·适应技能' });
 
     const firstBonus = alreadySeen ? 0 : (defender.counters.firstSkillPerceptionBonus ?? 0);
     if (firstBonus) extras.push({ amount: firstBonus, source: '初见技能' });
-    const effPerc = bd.total + seenBonus + extraPercBonus + firstBonus;
+    let effPerc = bd.total + seenBonus + extraPercBonus + firstBonus;
+    if (defender.flags.zeroPerception && effPerc) {
+      extras.push({ amount: -effPerc, source: '纯粹的暴力' });
+      effPerc = 0;
+    }
     let check = this.rng.rollPerception(effPerc);
     let perceptionRerolled = false;
     if (defender.flags.rerollFailedPerception && check.dieSides > 0) {
@@ -629,6 +640,7 @@ export class BattleEngine {
         caster,
         skill.category,
         skill.name,
+        skill.id,
       );
     } else {
       const segs: BattleEventSegment[] = [

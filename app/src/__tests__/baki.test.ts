@@ -363,3 +363,100 @@ test.runIf(import.meta.env.VITE_BAKI_BENCH === '1')(
   },
   300000,
 );
+
+test('勇次郎按实际损血发动鬼背，解除余裕、刷新冷却且不锁血', () => {
+  const { c, s, damage } = setup(FIGHTER_MAP.yujiro);
+  expect(c.getStat(s, 'atk')).toBe(260);
+  expect(c.getStat(s, 'perception')).toBe(20);
+  expect(c.applyStun(s, 'skill')).toBe(false);
+  damage({ amount: 2 });
+  expect(s.hp).toBe(34);
+  damage({ amount: 7 });
+  expect(s.flags.demonBack).toBeFalsy();
+  damage({ amount: 8 });
+  expect(c.getStat(s, 'atk')).toBe(330);
+  expect(c.getStat(s, 'perception')).toBe(40);
+  expect(s.skillCooldowns.yujiro_dress).toBe(0);
+  damage({ amount: 6, isTrueDamage: true });
+  expect(s.baseAtk).toBe(330);
+  const lethal = setup(FIGHTER_MAP.yujiro);
+  lethal.damage({ amount: 40, tier: 'xlarge' });
+  expect(lethal.s.flags.demonBack).toBeFalsy();
+});
+
+test('武之极致初见不投骰，重见加察觉且同招只模仿一次', () => {
+  const { c, s, o } = setup(FIGHTER_MAP.yujiro, { ...dummy, skills: retsuFighter.skills });
+  const skill = o.def.skills[0];
+  const roll = vi.spyOn(c.rng, 'rollPerception');
+  vi.spyOn(c.rng, 'd').mockReturnValue(20);
+  const check = () => c.checkSkillPerception(o, s, skill, 75, '>=');
+  expect(check()).toBe(false);
+  expect(roll).not.toHaveBeenCalled();
+  expect(check()).toBe(true);
+  expect(roll).toHaveBeenCalledWith(60);
+  expect(check()).toBe(true);
+  expect(o.hp).toBe(95);
+  expect(o.stunned).toBe(true);
+});
+
+test.each([false, true])('握力压制两回合后断臂，鬼背=%s', (back) => {
+  const { c, s, o, e, damage } = setup(FIGHTER_MAP.yujiro);
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  if (back) damage({ tier: 'large' });
+  s.def.skills.find((x) => x.id === 'yujiro_grip')!.execute(c, s, o);
+  expect(c.state.activeGrapple?.spec.id).toBe('yujiro_grip');
+  e.stepTurn();
+  expect(o.hp).toBe(97);
+  expect(o.baseAtk).toBe(235);
+  expect(o.brokenLimbs).toHaveLength(0);
+  e.stepTurn();
+  expect(c.state.activeGrapple).toBeNull();
+  expect(o.brokenLimbs).toEqual(back ? ['left_arm', 'right_arm'] : ['left_arm']);
+});
+
+test('入场反制用蛮力绞杀，挣脱则双掷取高并反击', () => {
+  const { c, s, o } = setup(FIGHTER_MAP.yujiro);
+  const dice = vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  const spec = { id: 'hold', name: '压制', duration: 2, escapeThreshold: 70 };
+  c.startGrapple(o, s, spec);
+  expect(c.state.activeGrapple?.spec.id).toBe('yujiro_choke');
+  const duel = setup(FIGHTER_MAP.yujiro);
+  dice.mockRestore();
+  vi.spyOn(duel.c.rng, 'd').mockReturnValueOnce(1).mockReturnValueOnce(70);
+  duel.c.startGrapple(duel.o, duel.s, spec, {
+    skipEntryClash: true,
+    resolveFirstTickImmediately: true,
+  });
+  expect(duel.c.state.activeGrapple).toBeNull();
+  expect(duel.o.hp).toBe(90);
+});
+
+test('纯粹的暴力仅放大普攻，拼点落败后解除十点余裕惩罚', () => {
+  const { c, s, o, damage } = setup(FIGHTER_MAP.yujiro, { ...dummy, baseAtk: 400 });
+  s.def.skills.find(x => x.id === 'yujiro_power')!.execute(c, s, o);
+  expect(c.getStat(s, 'perception')).toBe(0);
+  expect(c.getStat(s, 'atk')).toBe(310);
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  c.runAtkClash();
+  expect(c.getStat(s, 'atk')).toBe(320);
+  damage({ amount: 3 });
+  expect(s.hp).toBe(31);
+  damage({ amount: 3, source: 'strike_skill' });
+  expect(s.hp).toBe(30);
+  damage({ attackerId: 'A', defenderId: 'B', amount: 3 });
+  expect(o.hp).toBe(90);
+});
+
+test('Dress 解锁后连投并重伤，替代本回合普攻', () => {
+  const { c, s, o, damage } = setup(FIGHTER_MAP.yujiro);
+  const dress = s.def.skills.find(x => x.id === 'yujiro_dress')!;
+  expect(dress.canUse!(c, s, o)).toBe(false);
+  damage({ tier: 'large' });
+  expect(dress.canUse!(c, s, o)).toBe(true);
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  dress.execute(c, s, o);
+  expect(o.hp).toBe(94);
+  expect(o.severeInjuryCount).toBe(1);
+  c.resolveStrikeAttack(s, o);
+  expect(s.stats.normalAttacks).toBe(0);
+});

@@ -31,6 +31,7 @@ import { chunliFighter } from './chunli';
 import { bisonFighter } from './bison';
 import { retsuFighter } from './retsu';
 import { musashiFighter } from './musashi';
+import { yujiroFighter } from './yujiro';
 import { meguroFighter } from './meguro';
 import { mikazuchiFighter } from './mikazuchi';
 import { mokichiFighter } from './mokichi';
@@ -127,6 +128,7 @@ export const STARTER_FIGHTERS: FighterDefinition[] = [
   yuzuhaFighter,
   sekiroFighter,
   ippoFighter,
+  yujiroFighter,
 ];
 
 export const FIGHTER_MAP: Record<string, FighterDefinition> = Object.fromEntries(
@@ -204,6 +206,7 @@ export {
   bisonFighter,
   retsuFighter,
   musashiFighter,
+  yujiroFighter,
   meguroFighter,
   mikazuchiFighter,
   mokichiFighter,

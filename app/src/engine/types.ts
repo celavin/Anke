@@ -286,6 +286,7 @@ export interface FighterHooks {
     caster: FighterState,
     skillCategory: SkillCategory,
     skillName: string,
+    skillId?: string,
   ) => void;
   onResolveClash?: (
     ctx: CombatContext,
