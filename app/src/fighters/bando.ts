@@ -1,3 +1,4 @@
+import { triplePerception } from './multiStagePerception';
 import type { FighterDefinition } from '../engine/types';
 
 export const bandoFighter: FighterDefinition = {
@@ -47,20 +48,12 @@ export const bandoFighter: FighterDefinition = {
         '全部未通过，造成 16 点真实伤害。',
       ].join('\n'),
       execute: (ctx, self, opponent) => {
-        if (!opponent.seenSkillIds.includes('bando_whip_arm')) {
-          opponent.seenSkillIds.push('bando_whip_arm');
-        }
         let passes = 0;
         if (opponent.stunned || opponent.cannotActThisTurn) {
-          ctx.log('skill', `${opponent.def.name} 处于无法行动状态，无法对【手鞭】进行察觉判定！`);
+          if (!opponent.seenSkillIds.includes('bando_whip_arm')) opponent.seenSkillIds.push('bando_whip_arm');
+          ctx.log('skill', opponent.def.name + ' 处于无法行动状态，无法对【手鞭】进行察觉判定！');
         } else {
-          const rolls: number[] = [];
-          for (let i = 0; i < 3; i++) {
-            const check = ctx.rollPerceptionFor(opponent, 'anti_skill');
-            rolls.push(check.total);
-            if (check.total >= 80) passes += 1;
-          }
-          ctx.log('skill', `${opponent.def.name}【手鞭】三重察觉判定（要求≥80）：[${rolls.join(' / ')}] → 通过 ${passes} 次`);
+          passes = triplePerception(ctx, self, opponent, 'bando_whip_arm', '手鞭', [80, 80, 80]);
         }
 
         if (passes >= 3) {

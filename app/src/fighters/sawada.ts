@@ -1,3 +1,4 @@
+import { stagePerception } from './multiStagePerception';
 import type { CombatContext, FighterDefinition, FighterState } from '../engine/types';
 
 function castRandomSawadaSkill(ctx: CombatContext, self: FighterState, opponent: FighterState): void {
@@ -51,30 +52,32 @@ function castRandomSawadaSkill(ctx: CombatContext, self: FighterState, opponent:
     });
   } else {
     ctx.log('skill', `【暗黑鸟/芭蕾舞者】连携飞舞 → 【致命加速回旋踢】`);
-    if (ctx.checkSkillPerception(self, opponent, { id: 'sawada_fatal_kick', name: '致命加速回旋踢', category: 'strike' }, 70, '>=')) {
-      return;
-    }
-    ctx.dealDamage({
-      attackerId: self.side,
-      defenderId: opponent.side,
-      amount: 2,
-      source: 'strike_skill',
-      label: '致命加速回旋踢·初段',
-    });
-    if (!ctx.state.finished) {
-      const check2 = ctx.rollPerceptionFor(opponent, 'anti_skill');
-      if (check2.total < 70) {
-        const d6 = ctx.rng.d(6);
-        ctx.dealDamage({
-          attackerId: self.side,
-          defenderId: opponent.side,
-          amount: 1 + d6,
-          source: 'strike_skill',
-          label: `致命加速回旋踢·二段(1+1d6:${d6})`,
-        });
-      }
-    }
+    fatalKick(ctx, self, opponent);
   }
+}
+
+function fatalKick(ctx: CombatContext, self: FighterState, opponent: FighterState) {
+  const skill = { id: 'sawada_fatal_kick', name: '致命加速回旋踢', category: 'strike' } as const;
+  const { skip, bonus } = stagePerception(opponent, skill.id);
+  if (ctx.checkSkillPerception(self, opponent, skill, 70, '>=')) return;
+  ctx.dealDamage({
+    attackerId: self.side, defenderId: opponent.side, amount: 2,
+    source: 'strike_skill', label: '致命加速回旋踢·初段',
+  });
+  if (ctx.state.finished) return;
+
+  // 初段触发鬼背也不改变本次施放的初见判定。
+  if (!skip) {
+    const check = ctx.rollPerceptionFor(opponent, 'anti_skill', bonus, '武之极致');
+    ctx.log('skill', opponent.def.name + ' 二段察觉判定【' + check.total + '】' +
+      (check.total >= 70 ? '≥70 成功躲开二段' : '<70 命中二段！'));
+    if (check.total >= 70) return;
+  }
+  const d6 = ctx.rng.d(6);
+  ctx.dealDamage({
+    attackerId: self.side, defenderId: opponent.side, amount: 1 + d6,
+    source: 'strike_skill', label: '致命加速回旋踢·二段(1+1d6:' + d6 + ')',
+  });
 }
 
 export const sawadaFighter: FighterDefinition = {
@@ -183,32 +186,7 @@ export const sawadaFighter: FighterDefinition = {
         '对手进行 1d100 察觉判定，≥ 70 则释放失败。',
         '造成 2 点打击伤害，随后对手再次进行 1d100 察觉判定，若 < 70 则追加造成 1+1d6 点打击伤害。',
       ].join('\n'),
-      execute: (ctx, self, opponent) => {
-        if (ctx.checkSkillPerception(self, opponent, { id: 'sawada_fatal_kick', name: '致命加速回旋踢', category: 'strike' }, 70, '>=')) {
-          return;
-        }
-        ctx.dealDamage({
-          attackerId: self.side,
-          defenderId: opponent.side,
-          amount: 2,
-          source: 'strike_skill',
-          label: '致命加速回旋踢·初段',
-        });
-        if (!ctx.state.finished) {
-          const check2 = ctx.rollPerceptionFor(opponent, 'anti_skill');
-          ctx.log('skill', `${opponent.def.name} 二段察觉判定【${check2.total}】${check2.total >= 70 ? '≥70 成功躲开二段' : '<70 命中二段！'}`);
-          if (check2.total < 70) {
-            const d6 = ctx.rng.d(6);
-            ctx.dealDamage({
-              attackerId: self.side,
-              defenderId: opponent.side,
-              amount: 1 + d6,
-              source: 'strike_skill',
-              label: `致命加速回旋踢·二段(1+1d6:${d6})`,
-            });
-          }
-        }
-      },
+      execute: fatalKick,
     },
   ],
   hooks: {

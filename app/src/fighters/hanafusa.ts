@@ -1,3 +1,4 @@
+import { triplePerception } from './multiStagePerception';
 import type { FighterDefinition } from '../engine/types';
 
 export const hanafusaFighter: FighterDefinition = {
@@ -111,18 +112,7 @@ export const hanafusaFighter: FighterDefinition = {
           return;
         }
 
-        if (!opponent.seenSkillIds.includes('hanafusa_lethal_stab')) {
-          opponent.seenSkillIds.push('hanafusa_lethal_stab');
-        }
-        const reqs = [75, 65, 45];
-        let passes = 0;
-        const rolls: number[] = [];
-        for (const req of reqs) {
-          const check = ctx.rollPerceptionFor(opponent, 'anti_skill');
-          rolls.push(check.total);
-          if (check.total >= req) passes += 1;
-        }
-        ctx.log('skill', `${opponent.def.name}【绝刺·剑】三重察觉判定（75/65/45）：[${rolls.join(' / ')}] → 通过 ${passes} 次`);
+        const passes = triplePerception(ctx, self, opponent, 'hanafusa_lethal_stab', '绝刺·剑', [75, 65, 45]);
 
         if (passes >= 3) {
           ctx.log('skill', `${opponent.def.name} 险象环生全部避开【绝刺·剑】！`);

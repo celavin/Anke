@@ -460,3 +460,150 @@ test('Dress 解锁后连投并重伤，替代本回合普攻', () => {
   c.resolveStrikeAttack(s, o);
   expect(s.stats.normalAttacks).toBe(0);
 });
+
+test('非挣脱的抗组技察觉只掷一次', () => {
+  const { c, s } = setup(FIGHTER_MAP.yujiro);
+  const rolls = vi.spyOn(c.rng, 'rollPerception');
+  c.rollPerceptionFor(s, 'anti_grapple');
+  expect(rolls).toHaveBeenCalledTimes(1);
+});
+
+test.each([
+  ['bando', 'bando_whip_arm', 16],
+  ['hanafusa', 'hanafusa_lethal_stab', 9],
+  ['sawada', 'sawada_fatal_kick', 2],
+] as const)('%s 初见整招放弃察觉，重见只模仿一次', (id, skillId, loss) => {
+  const { c, s, o } = setup(FIGHTER_MAP.yujiro, FIGHTER_MAP[id]);
+  o.flags.boneBladesActive = true;
+  const skill = o.def.skills.find(x => x.id === skillId)!;
+  const rolls = vi.spyOn(c.rng, 'rollPerception');
+  vi.spyOn(c.rng, 'd').mockImplementation(n => n > 10 ? n : 1);
+  skill.execute(c, o, s);
+  expect(rolls).not.toHaveBeenCalled();
+  expect(s.hp).toBe(35 - loss);
+  skill.execute(c, o, s);
+  expect(rolls.mock.calls[0][0]).toBe(s.flags.demonBack ? 80 : 60);
+  expect(s.flags['copied_' + skillId]).toBe(true);
+  const hp = o.hp;
+  skill.execute(c, o, s);
+  expect(o.hp).toBe(hp);
+});
+
+test('鬼背在技能引发的拼点也保底 30，余裕只按常规拼点解除', () => {
+  const { c, s, o, damage } = setup(FIGHTER_MAP.yujiro, { ...dummy, baseAtk: 350 });
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  c.runAtkClash(o);
+  expect(c.getStat(s, 'atk')).toBe(260);
+  damage({ tier: 'large' });
+  expect(c.runAtkClash(o)?.winner).toBe(s);
+});
+
+test('投技被模仿致晕后，不能继续释放同阶段排队的主动技', () => {
+  const follow = vi.fn();
+  const { c, s, e, o } = setup(FIGHTER_MAP.yujiro, {
+    ...dummy,
+    skills: [
+      retsuFighter.skills[0],
+      { id: 'follow', name: '追击', category: 'strike', ct: 1, description: '', execute: follow },
+    ],
+  });
+  s.seenSkillIds.push('retsu_lotus');
+  o.skillCooldowns.retsu_lotus = 0;
+  vi.spyOn(c.rng, 'd').mockImplementation(n => n);
+  e.stepTurn();
+  expect(o.stunned).toBe(true);
+  expect(follow).not.toHaveBeenCalled();
+});
+
+test.each(['A', 'B'] as const)('战损入场已到 18 Hp，%s 侧开场即发动鬼背', side => {
+  const yujiro = FIGHTER_MAP.yujiro;
+  const e = new BattleEngine(side === 'A' ? yujiro : dummy, side === 'B' ? yujiro : dummy,
+    42, { initialHpA: 18, initialHpB: 18 });
+  const s = e.state.fighters[side];
+  expect(e.getContext().getStat(s, 'atk')).toBe(330);
+  expect(s.flags.allowFirstActive).toBe(false);
+  expect(s.skillCooldowns.yujiro_grip).toBe(0);
+});
+
+test('鬼背开启回合计入形态统计，不重复登记', () => {
+  const { e, s, damage } = setup(FIGHTER_MAP.yujiro);
+  damage({ amount: 6, isTrueDamage: true });
+  e.stepTurn();
+  e.stepTurn();
+  expect(s.stats.formLedger.demonBack).toMatchObject({
+    label: '鬼背', firstActiveTurn: 1, activeSnapshots: 2,
+  });
+});
+
+test('蛮力绞杀的三次持续伤害和终结都计入技能输出', () => {
+  const { e, c, s, o } = setup(FIGHTER_MAP.yujiro);
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  c.startGrapple(o, s, { id: 'probe', name: '压制', duration: 2, escapeThreshold: 50 });
+  for (let i = 0; i < 3; i++) e.stepTurn();
+  expect(o.hp).toBe(86);
+  expect(o.severeInjuryCount).toBe(1);
+  expect(s.stats.damageBySource.grapple).toBe(14);
+  expect(s.stats.damageBySkillId.yujiro_choke).toBe(14);
+});
+
+test('握力每次压制都能按技能 ID 复盘', () => {
+  const { e, c, s, o } = setup(FIGHTER_MAP.yujiro);
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  s.def.skills.find(x => x.id === 'yujiro_grip')!.execute(c, s, o);
+  e.stepTurn();
+  expect(s.stats.damageBySkillId.yujiro_grip).toBe(3);
+});
+
+test('鞭打对护甲追加真伤，察觉和 ATK 惩罚均只持续下一回合', () => {
+  const snapshots: number[][] = [];
+  const { e, c, s, o } = setup(FIGHTER_MAP.yujiro, {
+    ...dummy, basePerception: 15,
+    hooks: {
+      onTurnStart(ctx, self) {
+        snapshots.push([ctx.getStat(self, 'atk'), ctx.getStat(self, 'perception')]);
+      },
+    },
+  });
+  o.armor = 3;
+  vi.spyOn(c.rng, 'd').mockReturnValue(1);
+  s.def.skills.find(x => x.id === 'yujiro_whip')!.execute(c, s, o);
+  expect(o.hp).toBe(95);
+  expect(o.armor).toBe(3);
+  e.stepTurn();
+  e.stepTurn();
+  expect(snapshots).toEqual([[215, 5], [240, 15]]);
+});
+
+test('面部撕扯的流血判定沿用整招初见状态，不单独触发模仿', () => {
+  const { c, s, o } = setup(FIGHTER_MAP.yujiro, FIGHTER_MAP.rihito);
+  const rip = o.def.skills.find(x => x.id === 'rihito_face_rip')!;
+  const rolls = vi.spyOn(c.rng, 'rollPerception');
+  vi.spyOn(c.rng, 'd').mockImplementation(n => n);
+  rip.execute(c, o, s);
+  expect(rolls).not.toHaveBeenCalled();
+  expect(s.bleedTurns).toBe(2);
+  expect(s.flags.copied_rihito_face_rip_bleed).toBeFalsy();
+});
+
+test.each([
+  ['rihito', 2, '面部撕扯失误反伤'],
+  ['wakatsuki', 21, '普通打击（特大伤害）'],
+] as const)('对手 %s 施放期间的反伤或反击不归给对手技能', (id, seed, label) => {
+  const swap = seed % 2;
+  const y = FIGHTER_MAP.yujiro;
+  const foe = FIGHTER_MAP[id];
+  const r = new BattleEngine(swap ? foe : y, swap ? y : foe, 'yujiro-audit-' + seed).runFullBattle(60);
+  const s = r.fighters[swap ? 'B' : 'A'];
+  expect(s.stats.damageByLabel[label]).toBeGreaterThan(0);
+  expect(Object.keys(s.stats.damageBySkillId).every(key => key.startsWith('yujiro_'))).toBe(true);
+});
+
+test.each([
+  ['dio', 0, 'dio_muda'],
+  ['jotaro', 26, 'jotaro_card'],
+] as const)('对手 %s 招式的反向伤害保留战报来源，不计入勇次郎的技能账目', (id, seed, skillId) => {
+  const r = new BattleEngine(FIGHTER_MAP.yujiro, FIGHTER_MAP[id], 'yujiro-audit-' + seed).runFullBattle(60);
+  expect(r.events.some(e => e.damageMeta?.attackerSide === 'A' && e.damageMeta.skillId === skillId)).toBe(true);
+  expect(r.fighters.A.stats.damageBySkillId[skillId]).toBeUndefined();
+  expect(r.fighters.A.stats.skillLedger[skillId]).toBeUndefined();
+});

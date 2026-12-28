@@ -284,17 +284,18 @@ export const yujiroFighter: FighterDefinition = {
     },
   ],
   hooks: {
-    onBattleStart(_, s) {
+    onBattleStart(c, s) {
       s.flags.doubleEscape = true;
       s.flags.learnActiveOnly = true;
       s.flags.allowFirstActive = true;
       s.counters.senseFirstSeenBonusAmount = 40;
       s.counters.restraint = 40;
+      if (s.hp <= 18) awaken(c, s);
     },
     getEffectiveStat(_, s, _o, stat, value, _reason, term) {
       if (stat === 'perception' && s.flags.zeroPerception) return 0;
       if (s.flags.demonBack || stat === 'grapple') return value;
-      const penalty = stat === 'atk' ? s.counters.restraint : 20;
+      const penalty = stat === 'atk' ? (s.counters.restraint ?? 40) : 20;
       term?.(-penalty, '强者的余裕');
       return value - penalty;
     },
@@ -313,8 +314,8 @@ export const yujiroFighter: FighterDefinition = {
       s.flags.zeroPerception = s.flags.powerLost = false;
     },
     onStunApplied: () => false,
-    onNormalDice(_, s, roll) {
-      return s.flags.demonBack && roll < 30 ? { roll: 30 } : {};
+    onClashDice(_, s, roll) {
+      if (s.flags.demonBack && roll < 30) return { adjustedRoll: 30 };
     },
     onClashResolved(c, s, _o, info) {
       if (info.won) return;

@@ -1,3 +1,4 @@
+import { stagePerception } from './multiStagePerception';
 import type { CombatContext, FighterDefinition, FighterState } from '../engine/types';
 
 function triggerRihitoBleed(ctx: CombatContext, self: FighterState, opponent: FighterState, baseTurns: number): void {
@@ -95,6 +96,7 @@ export const rihitoFighter: FighterDefinition = {
         '判定值 < 40 时使对手流血 2 回合，计入累计 3 次永久流血。',
       ].join('\n'),
       execute: (ctx, self, opponent) => {
+        const stage = stagePerception(opponent, 'rihito_face_rip');
         const perceived = ctx.checkSkillPerception(
           self,
           opponent,
@@ -123,6 +125,13 @@ export const rihitoFighter: FighterDefinition = {
           label: '面部撕扯',
         });
         if (ctx.state.finished) return;
+        // 抵抗附加流血并不是识破另一项打击技能。
+        if (stage.learning) {
+          if (stage.skip || ctx.rollPerceptionFor(opponent, 'anti_skill', stage.bonus, '武之极致').total < 40) {
+            triggerRihitoBleed(ctx, self, opponent, 2);
+          }
+          return;
+        }
         const extraAvoided = ctx.checkSkillPerception(
           self,
           opponent,

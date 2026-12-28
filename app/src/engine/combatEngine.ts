@@ -39,6 +39,7 @@ import type {
 } from './types';
 
 export const KNOWN_FORM_FLAGS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'demonBack', label: '鬼背' },
   { key: 'dinosaur', label: '恐龙化' },
   { key: 'feiDivineDemon', label: '神魔' },
   { key: 'advanceActive', label: '凭神' },
@@ -436,6 +437,7 @@ export class BattleEngine {
     reason: StatReason = 'normal',
     bonus = 0,
     bonusSource = '额外加成',
+    doubleRoll = false,
   ): { base: number; dieSides: number; roll: number; total: number; formula: CalcFormulaDisplay } {
     const bd = this.getStatBreakdown(fighter, 'perception', reason);
     const extras = [...bd.items];
@@ -444,7 +446,7 @@ export class BattleEngine {
     }
     const eff = bd.total + bonus;
     let res = this.rng.rollPerception(eff);
-    if ((fighter.flags.rerollFailedPerception || (reason === 'anti_grapple' && fighter.flags.doubleEscape)) && res.dieSides > 0) {
+    if ((fighter.flags.rerollFailedPerception || doubleRoll) && res.dieSides > 0) {
       const res2 = this.rng.rollPerception(eff);
       const chosen = res2.total > res.total ? res2 : res;
       this.log(
@@ -749,6 +751,13 @@ export class BattleEngine {
     return Boolean(fighter.flags.skillsSealedThisTurn || fighter.allSkillsSealedUntilPerception !== undefined);
   }
 
+  // 对手招式引发的反伤保留战报来源，但不在反击方名下创建对方的技能账目。
+  private damageCredit(attacker: FighterState, defender: FighterState, skillId?: string) {
+    if (!skillId) return this.findActiveSkillFrame(attacker.side)?.skillId;
+    if (attacker.def.skills.some(skill => skill.id === skillId)) return skillId;
+    return defender.def.skills.some(skill => skill.id === skillId) ? undefined : skillId;
+  }
+
   private recordDealtDamage(
     attacker: FighterState,
     defender: FighterState,
@@ -787,19 +796,18 @@ export class BattleEngine {
       const statLabel = req.label.replace(/\([^)]*\d+d\d+[^)]*\)$/, '').trim() || req.label;
       attacker.stats.damageByLabel[statLabel] =
         (attacker.stats.damageByLabel[statLabel] ?? 0) + finalHpLoss;
-      const attributedSkillId = req.skillId ?? this.currentExecutingSkillId;
+      const attributedSkillId = this.damageCredit(attacker, defender, req.skillId);
       if (attributedSkillId) {
         attacker.stats.damageBySkillId[attributedSkillId] =
           (attacker.stats.damageBySkillId[attributedSkillId] ?? 0) + finalHpLoss;
       }
       if (this.collectTelemetry) {
         const activeFrame = this.findActiveSkillFrame(attacker.side);
-        const ledgerSkillId = req.skillId ?? activeFrame?.skillId;
-        if (ledgerSkillId) {
-          const ledger = this.getOrCreateSkillLedger(attacker, ledgerSkillId);
+        if (attributedSkillId) {
+          const ledger = this.getOrCreateSkillLedger(attacker, attributedSkillId);
           ledger.damageDealt += finalHpLoss;
           ledger.effectiveDamageDealt += eff;
-          if (activeFrame && activeFrame.skillId === ledgerSkillId) {
+          if (activeFrame && activeFrame.skillId === attributedSkillId) {
             activeFrame.dealtPositiveDamage = true;
           }
         } else if (req.source === 'strike_skill' || req.source === 'throw_skill') {
@@ -839,8 +847,7 @@ export class BattleEngine {
       defender.stats.dodges += 1;
       defender.stats.damageCancelled += Math.max(0, req.amount);
       if (this.collectTelemetry) {
-        const activeFrame = this.findActiveSkillFrame(attacker.side);
-        const cancelSkillId = req.skillId ?? activeFrame?.skillId;
+        const cancelSkillId = this.damageCredit(attacker, defender, req.skillId);
         if (cancelSkillId) {
           this.getOrCreateSkillLedger(attacker, cancelSkillId).damageCancelledCount += 1;
         }
@@ -870,9 +877,8 @@ export class BattleEngine {
     const modCtx: DamageModifyContext = {
       request: {
         ...req,
-        skillId: req.skillId ?? ((req.source === 'strike_skill' || req.source === 'throw_skill') &&
-          attacker.def.skills.some(skill => skill.id === this.currentExecutingSkillId)
-          ? this.currentExecutingSkillId : undefined),
+        skillId: req.skillId ?? (req.source === 'strike_skill' || req.source === 'throw_skill'
+          ? this.findActiveSkillFrame(attacker.side)?.skillId : undefined),
       },
       flatBonus: 0,
       flatReduction: 0,
@@ -967,8 +973,7 @@ export class BattleEngine {
         defender.stats.passiveMitigated += cancelledAmt;
       }
       if (this.collectTelemetry && modCtx.request.source !== 'self' && attacker.side !== defender.side) {
-        const activeFrame = this.findActiveSkillFrame(attacker.side);
-        const cancelSkillId = modCtx.request.skillId ?? activeFrame?.skillId;
+        const cancelSkillId = this.damageCredit(attacker, defender, modCtx.request.skillId);
         if (cancelSkillId) {
           this.getOrCreateSkillLedger(attacker, cancelSkillId).damageCancelledCount += 1;
         }
@@ -1155,11 +1160,7 @@ export class BattleEngine {
     const trueNote = modCtx.request.isTrueDamage ? '[真伤]' : '';
     const prefix = `${attacker.def.name} 的 ${modCtx.request.label}${trueNote} 对 ${defender.def.name} 造成 `;
     const suffix = ` 点伤害（HP: ${hpBefore} → ${defender.hp}）`;
-    const resolvedSkillId =
-      modCtx.request.skillId ??
-      (modCtx.request.source === 'strike_skill' || modCtx.request.source === 'throw_skill'
-        ? this.currentExecutingSkillId
-        : undefined);
+    const resolvedSkillId = modCtx.request.skillId;
     this.lastDamageSource = {
       label: modCtx.request.label,
       skillId: resolvedSkillId,
@@ -1801,6 +1802,9 @@ export class BattleEngine {
 
     for (const chosen of candidates) {
       if (!canCast()) break;
+      // 前一招可能被反制致晕，候选列表建立后需重新检查行动资格。
+      if (fighter.cannotActThisTurn) break;
+      if (fighter.stunned && !chosen.usableWhileStunned) continue;
       if (chosen.canUse && !chosen.canUse(this.ctx, fighter, opponent)) continue;
 
       if (this.collectTelemetry) {
@@ -1921,7 +1925,7 @@ export class BattleEngine {
       const cmpSymbol = cmp === '>=' ? '≥' : '>';
       // Entry uses grapple vs grapple, while an actual escape uses perception.
       const esc = this.rollPerceptionWithFormula(
-        victim, 'anti_grapple', victim.counters.grappleEscapeBonus ?? 0, '挣脱加成',
+        victim, 'anti_grapple', victim.counters.grappleEscapeBonus ?? 0, '挣脱加成', victim.flags.doubleEscape,
       );
       const passed =
         cmp === '>=' ? esc.total >= grapple.spec.escapeThreshold : esc.total > grapple.spec.escapeThreshold;
@@ -2022,6 +2026,10 @@ export class BattleEngine {
           defenderId: victim.side,
           amount: tickDmg,
           source: 'grapple_tick',
+          // 持续伤害通常在发动回合之后发生，仅归入压制方已注册的同 ID 组技。
+          skillId: controller.def.skills.some(
+            skill => skill.id === grapple.spec.id && skill.category === 'grapple',
+          ) ? grapple.spec.id : undefined,
           isTrueDamage: grapple.spec.trueDamagePerTurn,
           label: `${grapple.spec.name}（持续伤害）`,
         });
