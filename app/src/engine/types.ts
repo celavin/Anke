@@ -66,6 +66,8 @@ export interface DamageRequest {
   amount: number;
   tier?: DamageTier;
   source: DamageSource;
+  /** other 中的直接进攻也触发首次受击反应，肢破附伤等不触发。 */
+  directAttack?: boolean;
   isTrueDamage?: boolean;
   /** 跳过受击反应，保留伤害结算与濒死保命。 */
   suppressReactions?: boolean;

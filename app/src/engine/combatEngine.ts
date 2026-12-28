@@ -829,7 +829,8 @@ export class BattleEngine {
 
     const attacker = this.state.fighters[req.attackerId];
     const defender = this.state.fighters[req.defenderId];
-    if (!req.suppressReactions && attacker !== defender && req.source !== 'self' && req.source !== 'bleed' && req.source !== 'other') {
+    if (!req.suppressReactions && attacker !== defender && req.source !== 'self' && req.source !== 'bleed' &&
+        (req.source !== 'other' || req.directAttack)) {
       defender.def.hooks?.onIncomingAttack?.(this.ctx, defender, attacker);
       if (this.state.finished) return 0;
     }

@@ -144,7 +144,7 @@ ACT4：无限回转
         return 'evade';
       }
       ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount: 4, tier: 'xlarge',
-        source: 'other', label: '牙·ACT2' });
+        source: 'other', directAttack: true, label: '牙·ACT2' });
     },
     onModifyDamageTable(ctx, s, _o, slots, role) {
       if (role !== 'defender' || s.counters.act !== 3 || isSkillSealed(ctx, s, escape)) return slots;

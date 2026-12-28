@@ -170,6 +170,7 @@ export const yumigahamaFighter: FighterDefinition = {
           defenderId: opponent.side,
           amount: 2,
           source: 'other',
+          directAttack: true,
           isTrueDamage: true,
           label: '破魔流拳法',
         });

@@ -213,6 +213,7 @@ export const sukunaFighter: FighterDefinition = {
           defenderId: opponent.side,
           amount: 2,
           source: 'other',
+          directAttack: true,
           isTrueDamage: true,
           label: '伏魔御厨子·必中斩击',
         });

@@ -256,9 +256,13 @@ export const jotaroFighter: FighterDefinition = {
       if (s.flags.interruptHit) ctx.log('skill', `【抢先一步】中断【${skill.name}】，冷却 ${s.counters[key]} 回合。`);
       return !s.flags.interruptHit;
     },
+    onAfterDamageApply(_, s, _o, _loss, req, role) {
+      // 抢先掷表前可能插入反将一军和接续时停，技能伤害不能代替这次掷表命中。
+      if (role === 'attacker' && s.flags.intercepting && req.source === 'normal_strike' &&
+          (req.tier === 'large' || req.tier === 'xlarge')) s.flags.interruptHit = true;
+    },
     onDamageTierResolved(ctx, s, o, tier, _loss, role) {
       if (role !== 'attacker') return;
-      if (s.flags.intercepting && (tier === 'large' || tier === 'xlarge')) s.flags.interruptHit = true;
       if (tier === 'small' && !isSkillSealed(ctx, s, rapid)) rapid.execute(ctx, s, o);
     },
     onClashRematch(ctx, s, o, info) {

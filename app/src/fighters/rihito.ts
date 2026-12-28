@@ -167,6 +167,7 @@ export const rihitoFighter: FighterDefinition = {
           defenderId: caster.side,
           amount: 2,
           source: 'other',
+          directAttack: true,
           label: '我流击打（识破投技反击）',
         });
       }
@@ -192,6 +193,7 @@ export const rihitoFighter: FighterDefinition = {
           defenderId: controller.side,
           amount: 2,
           source: 'other',
+          directAttack: true,
           isTrueDamage: true,
           label: '我流击打（挣脱反撕）',
         });
@@ -211,6 +213,7 @@ export const rihitoFighter: FighterDefinition = {
             defenderId: opponent.side,
             amount: 2,
             source: 'other',
+            directAttack: true,
             label: '我流击打（近身反打）',
           });
         }

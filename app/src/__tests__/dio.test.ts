@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { BattleEngine } from '../engine/combatEngine';
 import type { FighterDefinition } from '../engine/types';
 import { dioFighter, jotaroFighter } from '../fighters';
+import { yumigahamaFighter } from '../fighters/yumigahama';
 
 const dummy: FighterDefinition = {
   id: 'test', name: '陪练', style: 'strike', baseAtk: 280, maxHp: 100,
@@ -21,6 +22,31 @@ function setup(foe = dummy) {
 }
 
 describe('世界', () => {
+  test('肢破附伤不触发时停，破魔流拳法直击前可时停击倒对手', () => {
+    const { ctx, s, o, rolls } = setup(yumigahamaFighter);
+    rolls(9);
+    ctx.applyLimbBreak(s, 'left_arm');
+    expect(s.counters.worldUses).toBe(0);
+    const hp = s.hp;
+    o.hp = 1;
+    rolls(7, 1, 1, 10);
+    o.def.hooks!.onTurnStart!(ctx, o, s);
+    expect(s.counters.worldUses).toBe(1);
+    expect(o.hp).toBeLessThanOrEqual(0);
+    expect(s.hp).toBe(hp);
+  });
+
+  test('抢先一步被回避时，反将一军和接续时停的特大伤害不算抢先命中', () => {
+    const { ctx, s, o, rolls } = setup(jotaroFighter);
+    const skill = s.def.skills.find(k => k.id === 'dio_freeze')!;
+    o.def.hooks!.onOpponentSkillResolved!(ctx, o, s, skill);
+    rolls(1, 1, 1, 1, 1, 1, 1, 1, 1, 10, 2, 2, 2, 2, 1);
+    const allowed = o.def.hooks!.onBeforeSkillCast!(ctx, s, o, skill);
+    expect(s.hp).toBe(22);
+    expect(s.stats.dodges).toBe(1);
+    expect(allowed).toBe(true);
+  });
+
   test('首次攻击前时停，压路机剩余秒数不含当前秒，四回合后重新发动', () => {
     const { ctx, s, o, hooks, rolls, strike } = setup();
     rolls(1, 1, 10, 1, 1, 10);

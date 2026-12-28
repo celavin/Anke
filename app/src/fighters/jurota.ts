@@ -36,6 +36,7 @@ function onThrowSkillPerceived(
       defenderId: opponent.side,
       amount: 3,
       source: 'other',
+      directAttack: true,
       label: '柔打结合（粗糙直拳）',
     });
     if (!ctx.state.finished) {

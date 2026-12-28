@@ -187,6 +187,7 @@ export const sekibayashiFighter: FighterDefinition = {
             defenderId: opponent.side,
             amount: 1,
             source: 'other',
+            directAttack: true,
             label: '超实战摔角·小伤反击',
           });
         } finally {
