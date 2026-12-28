@@ -26,7 +26,7 @@ test('天才骑师按原始出目追踪，连续命中后清空，连续落败�
   expect(clash(55, 50).winner).toBe(s);
   expect(clash(51, 70).winner).toBe(s);
   expect(clash(51, 90).winner).toBe(s);
-  expect(s.counters.lastRoll).toBe(0);
+  expect(s.counters.lastRoll).toBeUndefined();
   clash(1, 90);
   clash(1, 90);
   expect(s.baseAtk).toBe(280);

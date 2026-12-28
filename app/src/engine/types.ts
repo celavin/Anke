@@ -294,6 +294,7 @@ export interface FighterHooks {
     ctx: CombatContext,
     self: FighterState,
     opponent: FighterState,
+    previewOpponent: () => number,
   ) => ClashOutcome | null | undefined;
   onPredictClash?: (
     ctx: CombatContext,

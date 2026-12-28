@@ -53,7 +53,7 @@ describe('表克里斯', () => {
     clash(10, 50);
     expect(b.hp).toBe(34);
     ctx.applyStun(a, 'skill');
-    expect([a.counters.shadow, a.counters.secondShadow]).toEqual([0, 0]);
+    expect([a.counters.shadow, a.counters.secondShadow]).toEqual([undefined, undefined]);
   });
 
   it.each([

@@ -425,6 +425,10 @@ export class BattleEngine {
       current += amount;
       items.push({ amount, source: '斩击幻象' });
     }
+    if (stat === 'perception' && fighter.flags.zeroPerception && current !== 0) {
+      items.push({ amount: -current, source: '纯粹的暴力' });
+      current = 0;
+    }
     return { base, baseSource, items, total: current };
   }
 
@@ -2148,11 +2152,6 @@ export class BattleEngine {
       return { winner, loser };
     }
 
-    const overrideA = a.def.hooks?.onResolveClash?.(this.ctx, a, b);
-    if (overrideA) return overrideA;
-    const overrideB = b.def.hooks?.onResolveClash?.(this.ctx, b, a);
-    if (overrideB) return overrideB;
-
     const bdA = this.getStatBreakdown(a, 'atk', 'normal');
     const bdB = this.getStatBreakdown(b, 'atk', 'normal');
     const extrasA = [...bdA.items];
@@ -2207,6 +2206,32 @@ export class BattleEngine {
 
     const selectA = normal && a.publicDice?.remaining.length ? a.def.hooks?.selectNormalRoll : undefined;
     const selectB = normal && b.publicDice?.remaining.length ? b.def.hooks?.selectNormalRoll : undefined;
+    // 公开出目与正式拼点共用同一枚骰。八杰集需先确定另一方的出目才能选骰，
+    // 这里只预览，若做局放弃拼点，不消耗公开骰。
+    const drawA = () => (normal ? b.counters.lockedOpponentRoll : undefined)
+      ?? a.nextClashRoll ?? rollDie(dieCountA, dieA, a.turnClashDice?.highest);
+    const drawB = () => (normal ? a.counters.lockedOpponentRoll : undefined)
+      ?? b.nextClashRoll ?? rollDie(dieCountB, dieB, b.turnClashDice?.highest);
+    const previewA = () => {
+      if (selectA) {
+        b.nextClashRoll = drawB();
+        return selectA(this.ctx, a, b.nextClashRoll, baseTotalA - baseTotalB).roll;
+      }
+      a.nextClashRoll = drawA();
+      return a.nextClashRoll;
+    };
+    const previewB = () => {
+      if (selectB) {
+        a.nextClashRoll = drawA();
+        return selectB(this.ctx, b, a.nextClashRoll, baseTotalB - baseTotalA).roll;
+      }
+      b.nextClashRoll = drawB();
+      return b.nextClashRoll;
+    };
+    const overrideA = a.def.hooks?.onResolveClash?.(this.ctx, a, b, previewB);
+    if (overrideA) return overrideA;
+    const overrideB = b.def.hooks?.onResolveClash?.(this.ctx, b, a, previewA);
+    if (overrideB) return overrideB;
     const countA = extrasA.length;
     const countB = extrasB.length;
     for (let attempt = 0; attempt < 5; attempt++) {
@@ -2219,7 +2244,6 @@ export class BattleEngine {
       let dieLabelB = `${dieCountB}d${dieB}出目`;
       if (a.turnClashDice?.highest) dieLabelA += '取高';
       if (b.turnClashDice?.highest) dieLabelB += '取高';
-      const drawB = () => (normal && a.counters.lockedOpponentRoll) || (b.nextClashRoll ?? rollDie(dieCountB, dieB, b.turnClashDice?.highest));
       let preparedB: number | undefined;
       let rawA: number;
       if (selectA && selectB) {
@@ -2235,7 +2259,7 @@ export class BattleEngine {
         atkA += pick.bonus;
         if (pick.bonus) extrasA.push({ amount: pick.bonus, source: '誓约' });
       } else {
-        rawA = (normal && b.counters.lockedOpponentRoll) || (a.nextClashRoll ?? rollDie(dieCountA, dieA, a.turnClashDice?.highest));
+        rawA = drawA();
         if (selectB) {
           const pick = selectB(this.ctx, b, rawA, atkB - atkA);
           rawA = pick.otherRoll;

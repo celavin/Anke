@@ -59,7 +59,7 @@ function formPill(key: string, label: string, tone: 'form' | 'warn' = 'form'): F
 
 export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
   diego: (f) => [
-    formPill('diego:form', f.flags.dinosaur ? '恐龙化' : '骑师 · 上次出目 ' + (f.counters.lastRoll || '—')),
+    formPill('diego:form', f.flags.dinosaur ? '恐龙化' : '骑师 · 上次出目 ' + (f.counters.lastRoll ?? '—')),
     safeguardItem('diego:hunger', '饥饿精神', !f.flags.hungerUsed),
     { key: 'diego:tail', kind: 'resource', placement: 'tracker', tone: 'avail',
       label: '断尾剩余 ' + (2 - (f.skillUseCounts.diego_tail ?? 0)) + ' 次' },
@@ -509,10 +509,10 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
 
   chris: (f) => {
     const c = f.counters;
-    const shadows = [c.shadow, c.secondShadow].filter(Boolean).join('、');
+    const shadows = [c.shadow, c.secondShadow].filter(Number.isFinite).join('、');
     const items = [formPill('chris:shadow', '残影 ' + (shadows || '无'))];
     if (c.moon) items.push(formPill('chris:moon', '月亮的空气 ' + c.moon + 'T'));
-    if (c.twist) items.push(formPill('chris:twist', '扭曲的舞步 ' + c.twist + 'T · 锁定 ' + (c.lockedOpponentRoll || '待定')));
+    if (c.twist) items.push(formPill('chris:twist', '扭曲的舞步 ' + c.twist + 'T · 锁定 ' + (c.lockedOpponentRoll ?? '待定')));
     if (f.flags.speedNext) items.push(formPill('chris:speed', '下回合 1d120'));
     if (f.flags.reverseNext) items.push(formPill('chris:reverse', '下回合交换基础 ATK'));
     if (f.flags.chrisUnavoidable) items.push(formPill('chris:shoot', '下次普通打击无法回避'));

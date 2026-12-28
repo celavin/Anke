@@ -10,8 +10,10 @@ function transform(ctx: CombatContext, s: FighterState) {
 }
 
 function hit(ctx: CombatContext, s: FighterState, o: FighterState, skill: SkillDefinition, amount: number, isTrueDamage = false) {
-  return ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount, isTrueDamage,
+  const armor = o.armor;
+  const loss = ctx.dealDamage({ attackerId: s.side, defenderId: o.side, amount, isTrueDamage,
     label: skill.name, source: 'strike_skill', skillId: skill.id });
+  return loss > 0 || o.armor < armor;
 }
 
 function trigger(ctx: CombatContext, s: FighterState, o: FighterState, skill: SkillDefinition) {
@@ -39,8 +41,8 @@ const prey: SkillDefinition = {
       ctx.addNextTurnAtkMod(s, -20, name);
       return;
     }
-    const damage = hit(ctx, s, o, this, [0, 0, 3, 4, 4, 6, 8][roll], roll === 4 || roll === 6);
-    if (!damage || ctx.state.finished) return;
+    const landed = hit(ctx, s, o, this, [0, 0, 3, 4, 4, 6, 8][roll], roll === 4 || roll === 6);
+    if (!landed || ctx.state.finished) return;
     if (roll === 2) ctx.addNextTurnAtkMod(o, -20, name);
     if (roll === 3) ctx.applyBleed(o, 3, s);
     if (roll === 4) ctx.applyLimbBreak(o, undefined, 'minor');
@@ -181,7 +183,9 @@ export const diegoFighter: FighterDefinition = {
       s.counters.losses = 0;
       if (s.hp <= 16) transform(ctx, s);
     },
-    onTurnStart(_, s) {
+    onTurnStart(ctx, s) {
+      // 阳光普照等伤害会跳过受击钩子，下一回合恢复正常判定。
+      if (s.hp <= 16) transform(ctx, s);
       s.flags.tailShield = s.flags.tailFree = s.flags.lane = s.flags.silver = s.flags.hunt = false;
     },
     onHpLost(ctx, s) { if (s.hp <= 16) transform(ctx, s); },
@@ -216,7 +220,7 @@ export const diegoFighter: FighterDefinition = {
       const roll = s.flags.lane && own < other ? other : own;
       if (roll !== own) ctx.log('clash', `【抢占内道】${own} → ${roll}。`);
       if (s.flags.dinosaur && other <= 20) return { roll, bonus: { amount: -50, source: '恐龙的动态视力' } };
-      if (!s.flags.dinosaur && s.counters.lastRoll && Math.abs(s.counters.lastRoll - other) <= 20) {
+      if (!s.flags.dinosaur && s.counters.lastRoll !== undefined && Math.abs(s.counters.lastRoll - other) <= 20) {
         return { roll, bonus: { amount: s.flags.tracking ? 40 : 20, source: '天才骑师' } };
       }
       return { roll };
@@ -226,10 +230,11 @@ export const diegoFighter: FighterDefinition = {
       if (!dice || ctx.state.finished) return;
       if (s.flags.lane && dice.self > dice.opponent) ctx.addNextTurnAtkMod(o, -15, '抢占内道');
       if (!s.flags.dinosaur) {
-        const match = !!s.counters.lastRoll && Math.abs(s.counters.lastRoll - dice.opponent) <= 20;
+        const match = s.counters.lastRoll !== undefined && Math.abs(s.counters.lastRoll - dice.opponent) <= 20;
         const reset = match && s.flags.tracking;
         s.flags.tracking = match && !reset;
-        s.counters.lastRoll = reset ? 0 : dice.opponent;
+        if (reset) delete s.counters.lastRoll;
+        else s.counters.lastRoll = dice.opponent;
         s.counters.losses = info.won ? 0 : s.counters.losses + 1;
         if (s.counters.losses >= 2) transform(ctx, s);
       }

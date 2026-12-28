@@ -293,7 +293,6 @@ export const yujiroFighter: FighterDefinition = {
       if (s.hp <= 18) awaken(c, s);
     },
     getEffectiveStat(_, s, _o, stat, value, _reason, term) {
-      if (stat === 'perception' && s.flags.zeroPerception) return 0;
       if (s.flags.demonBack || stat === 'grapple') return value;
       const penalty = stat === 'atk' ? (s.counters.restraint ?? 40) : 20;
       term?.(-penalty, '强者的余裕');

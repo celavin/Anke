@@ -6,12 +6,15 @@ const crosses = (a: number, b: number, target: number) =>
 
 function remember(self: FighterState, roll: number) {
   const c = self.counters;
-  c.secondShadow = c.moon > 0 ? c.shadow || 0 : 0;
+  // 草薙京的连段可把预掷骰扣至 0，方向转换后 0 也是有效残影。
+  if (c.moon > 0 && c.shadow !== undefined) c.secondShadow = c.shadow;
+  else delete c.secondShadow;
   c.shadow = roll;
 }
 
 function clearShadows(self: FighterState) {
-  self.counters.shadow = self.counters.secondShadow = 0;
+  delete self.counters.shadow;
+  delete self.counters.secondShadow;
 }
 
 function hit(ctx: CombatContext, self: FighterState, opp: FighterState, skillId: string,
@@ -27,6 +30,7 @@ const hunt: Action = (ctx, self, opp) => {
 const shoot: Action = (ctx, self, opp) => {
   let hits = 0;
   for (let i = 1; i <= 3 && !ctx.state.finished; i++) {
+    if (self.stunned || ctx.isTurnInterruptedByGrapple()) return;
     const armor = opp.armor;
     const loss = hit(ctx, self, opp, 'chris_shoot', '射杀的舞蹈（第' + i + '段）', 1);
     if (loss > 0 || opp.armor < armor) hits++;
@@ -96,7 +100,7 @@ export const chrisFighter: FighterDefinition = {
         hit(ctx, self, opp, 'chris_slide', '滑触', 2);
         if (ctx.state.finished || self.stunned || ctx.isTurnInterruptedByGrapple()) return;
         const last = self.counters.lastOther;
-        remember(self, (last ? last > 50 : ctx.rng.d(2) === 1) ? 1 : 100);
+        remember(self, (last !== undefined ? last > 50 : ctx.rng.d(2) === 1) ? 1 : 100);
         ctx.log('status', '【滑触】残影移至 ' + self.counters.shadow);
       },
     },
@@ -115,7 +119,7 @@ export const chrisFighter: FighterDefinition = {
 每段若目标骰点严格介于该段两端之间，造成 4 点打击伤害，否则该段落空。三段分别结算，不发动【穿梭】。
 三段均命中时使对手陷入眩晕。护甲吸收算命中，回避或完全减免不算。
 无论命中几段，都将第三个骰点记为新的【残影】。若克里斯中途陷入眩晕或受到组技压制，停止攻击并失去【残影】。`,
-      canUse: (_, self) => !!self.counters.shadow,
+      canUse: (_, self) => self.counters.shadow !== undefined,
       execute(ctx, self, opp) {
         if (ctx.checkSkillPerception(self, opp, { id: 'chris_combo', name: '连续滑触', category: 'strike' }, 75, '>=')) return;
         const path = [self.counters.shadow, ctx.rng.d(100), ctx.rng.d(100), ctx.rng.d(100)];
@@ -143,7 +147,7 @@ export const chrisFighter: FighterDefinition = {
       execute(ctx, self, opp) {
         if (ctx.checkSkillPerception(self, opp, { id: 'chris_twist', name: '扭曲的舞步', category: 'strike' }, 85, '>=')) return;
         self.counters.twist = 3;
-        self.counters.lockedOpponentRoll = 0;
+        delete self.counters.lockedOpponentRoll;
         hit(ctx, self, opp, 'chris_twist', '扭曲的舞步', 5);
       },
     },
@@ -182,8 +186,8 @@ export const chrisFighter: FighterDefinition = {
       if (!info.normalRolls) return;
       const { self: mine, opponent: target } = info.normalRolls;
       const c = self.counters;
-      if (c.twist > 0 && !c.lockedOpponentRoll) c.lockedOpponentRoll = target;
-      const shadows = [c.shadow, c.secondShadow].filter(Boolean);
+      if (c.twist > 0) c.lockedOpponentRoll ??= target;
+      const shadows = [c.shadow, c.secondShadow].filter(Number.isFinite);
       const count = shadows.filter(s => crosses(s, mine, target)).length;
       ctx.log('clash', '【残影】' + (shadows.join('、') || '无') + ' → ' + mine + '，对手 ' + target +
         (count ? '，发动【穿梭】！' : '，未穿过对手。'));
@@ -196,6 +200,8 @@ export const chrisFighter: FighterDefinition = {
         c.previousResult = 0;
       } else c.previousResult = result;
       c.previousTurn = ctx.state.turn;
+      // 胜方拼点钩子（如武藏的斩击幻象）可能已在本次结算中使克里斯眩晕。
+      if (self.stunned || ctx.isTurnInterruptedByGrapple()) clearShadows(self);
 
       if (!count) {
         if (!info.won && c.twist > 0) self.flags.twistPenalty = true;
@@ -233,8 +239,8 @@ export const chrisFighter: FighterDefinition = {
     },
     onTurnEnd(_, self) {
       const c = self.counters;
-      if (c.moon > 0 && --c.moon === 0) c.secondShadow = 0;
-      if (c.twist > 0 && --c.twist === 0) c.lockedOpponentRoll = 0;
+      if (c.moon > 0 && --c.moon === 0) delete c.secondShadow;
+      if (c.twist > 0 && --c.twist === 0) delete c.lockedOpponentRoll;
       self.flags.twistPenalty = self.flags.swapClashBase = false;
     },
   },

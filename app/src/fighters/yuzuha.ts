@@ -122,8 +122,8 @@ export const yuzuhaFighter: FighterDefinition = {
           );
           if (perceived) continue;
 
-          const dodgesBefore = opponent.stats.dodges;
-          ctx.dealDamage({
+          const armor = opponent.armor;
+          const loss = ctx.dealDamage({
             attackerId: self.side,
             defenderId: opponent.side,
             amount: 3,
@@ -131,7 +131,7 @@ export const yuzuhaFighter: FighterDefinition = {
             label: `山突·第${i}击`,
             skillId: 'yuzuha_shantu',
           });
-          if (opponent.stats.dodges === dodgesBefore) {
+          if (loss > 0 || opponent.armor < armor) {
             landedHits += 1;
           }
         }

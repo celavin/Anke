@@ -26,9 +26,10 @@ const drain: SkillDefinition = {
     const n = ctx.rng.d(4);
     ctx.log('skill', `【吸血】1d4 = ${n}。`);
     const before = o.hp;
-    ctx.dealDamage({ attackerId: s.side, defenderId: o.side, source: 'other',
+    const damage = ctx.dealDamage({ attackerId: s.side, defenderId: o.side, source: 'other',
       amount: n, isTrueDamage: true, label: '吸血', skillId: drain.id });
-    const loss = Math.min(n, before - Math.max(0, o.hp));
+    // 与【混】相同，回生恢复的血量不抵消本击扣血，过量伤害不提供治疗。
+    const loss = Math.min(n, before, damage);
     if (loss <= 0 || ctx.state.finished) return;
     s.counters.worldSeconds = Math.min(9, s.counters.worldSeconds + 1);
     s.counters.blood += ctx.heal(s, loss, '吸血');

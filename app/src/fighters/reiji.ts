@@ -94,21 +94,17 @@ export const reijiFighter: FighterDefinition = {
     onTurnStart(_, s) {
       s.flags.borrowed = s.flags.doubleBet = s.flags.blankCheck = s.flags.trap = false;
     },
-    onResolveClash(ctx, s, o) {
+    onResolveClash(ctx, s, o, previewOpponent) {
       s.counters.margin = 0;
       if ((s.counters.losses ?? 0) < 2) return;
       s.counters.losses = 0;
-      const count = o.turnClashDice?.count ?? o.def.combatDieCount ?? 1;
-      const sides = o.turnClashDice?.sides ?? o.def.combatDieSides ?? 100;
-      let roll = 0;
-      for (let i = 0; i < count; i++) roll += ctx.rng.d(sides);
-      ctx.log('clash', `【赌徒的直觉】${o.def.name} 的拼点骰 ${count}d${sides} = ${roll}。`);
+      const roll = previewOpponent();
+      ctx.log('clash', `【赌徒的直觉】${o.def.name} 的拼点出目为 ${roll}。`);
       if (roll >= 70 && !isSkillSealed(ctx, s, trap)) {
         ctx.observeSkill(s, trap.id);
         trap.execute(ctx, s, o);
         return { winner: o, loser: s };
       }
-      o.nextClashRoll = roll;
     },
     onClashDice(ctx, s, roll) {
       const debt = s.counters.debt ?? 0;

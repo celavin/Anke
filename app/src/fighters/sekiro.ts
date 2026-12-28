@@ -167,7 +167,8 @@ function recoverPostureAtTurnEnd(
 function isCountableActiveDirectSkill(attacker: FighterState, skillId?: string): boolean {
   if (!skillId) return false;
   const defSkill = attacker.def.skills.find((s) => s.id === skillId);
-  return Boolean(defSkill && !defSkill.passiveOnly);
+  return Boolean(defSkill && !defSkill.passiveOnly &&
+    (defSkill.category === 'strike' || defSkill.category === 'throw'));
 }
 
 export const sekiroFighter: FighterDefinition = {
