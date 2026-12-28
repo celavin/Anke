@@ -130,12 +130,12 @@ const unleash: Action = (ctx, self, foe) => {
 
 export const kyoFighter: FighterDefinition = {
   id: 'kyo', name: '草薙京', title: '太阳之炎', style: 'strike',
-  baseAtk: 275, maxHp: 26, basePerception: 20, baseGrapple: 0,
+  baseAtk: 285, maxHp: 30, basePerception: 20, baseGrapple: 0,
   passives: [
     { name: '草薙流古武术', flavor: '我家的拳法，可没教过我怎么手下留情啊',
       description: '自身拼点获胜时，小伤害与中伤害视为发动【百十四式·荒咬】，大伤害与特大伤害视为发动【百十五式·毒咬】。\n发动任一起手技时，提前掷出下回合拼点骰，按出目发动派生技能。\n每次派生扣除相应点数，剩余点数作为下回合拼点骰结果。\n下回合未使用则作废。' },
     { name: '格斗天才', flavor: '这种程度的东西，看一眼就会了吧？',
-      description: '预掷骰 ≤30 时，放弃所有派生，骰点改为 101 减去原出目。\n使用预掷骰拼点时，若以 ≤10 点的差值落败，则发动【百式·鬼烧】代替本次受击。' },
+      description: '预掷骰 ≤30 时，放弃所有派生，骰点改为 101 减去原出目。\n首次通过连段解禁【最终决战奥义·无式】时，若连段结束后剩余点数 ≤50，则改为 101 减去剩余点数（最高 100）。\n使用预掷骰拼点时，若以 ≤10 点的差值落败，则发动【百式·鬼烧】代替本次受击。' },
     { name: '三神器·草薙之剑', flavor: '这火焰，是我与生俱来的东西',
       description: '自身打击系技能伤害经减伤后最低为 1 点，护甲仍可吸收。\n首次在同一回合内成功发动 3 次打击系技能后，解禁【最终决战奥义·无式】。' },
   ],
@@ -183,7 +183,14 @@ export const kyoFighter: FighterDefinition = {
     onCustomSlotTriggered(ctx, self, foe, id) {
       if (id !== ara.id && id !== poison.id) return;
       self.flags.kyoAttack = false;
+      const wasReady = self.flags.kyoReady;
       combo(ctx, self, foe, id === ara.id);
+      // 等鬼烧等派生全部扣点后再反转，避免改变本次连段路线。
+      const remaining = self.counters.kyoRoll;
+      if (!wasReady && self.flags.kyoReady && remaining <= 50) {
+        self.counters.kyoRoll = Math.min(100, 101 - remaining);
+        ctx.log('clash', `【格斗天才】无式解禁，下回合拼点骰由 ${remaining} 反转为 ${self.counters.kyoRoll}`);
+      }
     },
   },
 };
