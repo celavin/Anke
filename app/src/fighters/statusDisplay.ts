@@ -439,6 +439,12 @@ export const FIGHTER_STATUS_PROVIDERS: Record<string, FighterStatusProvider> = {
     ];
   },
 
+  kyo: (f) => {
+    const items: FighterDisplayStatusItem[] = [];
+    if (f.counters.kyoDue) items.push(formPill('kyo:roll', '预掷骰 ' + f.counters.kyoRoll));
+    if (f.flags.kyoReady) items.push(formPill('kyo:mu', '无式就绪'));
+    return items;
+  },
   ryu: (f) => {
     const items: FighterDisplayStatusItem[] = [
       safeguardItem('ryu:stance', '架势（限一次）', !f.flags.ryuStanceUsed),

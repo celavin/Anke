@@ -73,6 +73,8 @@ export interface DamageRequest {
   ignoreArmor?: boolean;
   /** 禁止反击打断，仍允许普通回避与减伤。 */
   uncounterable?: boolean;
+  /** 减伤后、护甲吸收前的下限。 */
+  minimumDamage?: number;
   unavoidable?: boolean;
   label: string;
   /** Optional explicit skill id for exact per-skill damage attribution */

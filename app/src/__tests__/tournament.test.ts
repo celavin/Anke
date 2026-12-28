@@ -48,6 +48,7 @@ describe('Tournament engine & bracket simulation', () => {
       'kanoh_wu',
       'ken',
       'koga',
+      'kyo',
       'mai',
       'musashi',
       'niko',

@@ -973,7 +973,7 @@ export class BattleEngine {
     if (modCtx.request.isTrueDamage) {
       const outgoingTrue = Math.max(0, Math.floor(rawAmount * modCtx.multiplier));
       if (defender.flags.mitigateTrueDamage && defFlatReduction > 0) {
-        computed = Math.max(0, outgoingTrue - defFlatReduction);
+        computed = Math.max(modCtx.request.minimumDamage ?? 0, outgoingTrue - defFlatReduction);
         const trueSaved = Math.max(0, outgoingTrue - computed);
         if (trueSaved > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
           defender.stats.passiveMitigated += trueSaved;
@@ -987,7 +987,7 @@ export class BattleEngine {
       const afterHalf = modCtx.overrideHalf ? Math.ceil(outgoing / 2) : outgoing;
       const afterMitigation = Math.max(0, afterHalf + defFlatBonus - defFlatReduction);
       wasCapped = modCtx.maxDamageCap !== undefined && afterMitigation > modCtx.maxDamageCap;
-      computed = wasCapped ? modCtx.maxDamageCap! : afterMitigation;
+      computed = Math.max(modCtx.request.minimumDamage ?? 0, wasCapped ? modCtx.maxDamageCap! : afterMitigation);
       const passiveSaved = Math.max(0, outgoing - computed);
       if (passiveSaved > 0 && modCtx.request.source !== 'self' && modCtx.request.source !== 'bleed') {
         defender.stats.passiveMitigated += passiveSaved;
@@ -2078,7 +2078,8 @@ export class BattleEngine {
   }
 
   private runAtkClash(round1PerceptionDefender?: FighterState): ClashOutcome | null {
-    if (this.state.endTurnRequested) return null;
+    if (this.state.endTurnRequested || this.state.fighters.A.flags.skipClashThisTurn ||
+        this.state.fighters.B.flags.skipClashThisTurn) return null;
     const res = this.resolveAtkClashInternal(round1PerceptionDefender);
     this.state.fighters.A.nextClashRoll = this.state.fighters.B.nextClashRoll = undefined;
     if (this.state.finished) return null;
@@ -2197,7 +2198,7 @@ export class BattleEngine {
       let dieLabelB = `${dieCountB}d${dieB}出目`;
       if (a.turnClashDice?.highest) dieLabelA += '取高';
       if (b.turnClashDice?.highest) dieLabelB += '取高';
-      const drawB = () => (normal && a.counters.lockedOpponentRoll) || b.nextClashRoll || rollDie(dieCountB, dieB, b.turnClashDice?.highest);
+      const drawB = () => (normal && a.counters.lockedOpponentRoll) || (b.nextClashRoll ?? rollDie(dieCountB, dieB, b.turnClashDice?.highest));
       let preparedB: number | undefined;
       let rawA: number;
       if (selectA && selectB) {
@@ -2213,7 +2214,7 @@ export class BattleEngine {
         atkA += pick.bonus;
         if (pick.bonus) extrasA.push({ amount: pick.bonus, source: '誓约' });
       } else {
-        rawA = (normal && b.counters.lockedOpponentRoll) || a.nextClashRoll || rollDie(dieCountA, dieA, a.turnClashDice?.highest);
+        rawA = (normal && b.counters.lockedOpponentRoll) || (a.nextClashRoll ?? rollDie(dieCountA, dieA, a.turnClashDice?.highest));
         if (selectB) {
           const pick = selectB(this.ctx, b, rawA, atkB - atkA);
           rawA = pick.otherRoll;
@@ -2610,6 +2611,7 @@ export class BattleEngine {
       f.cannotActThisTurn = f.cannotActNextTurn;
       f.cannotActNextTurn = false;
       f.flags.autoWinClashThisTurn = false;
+      f.flags.skipClashThisTurn = false;
       f.flags.noFumbleThisTurn = false;
       f.flags.skillsSealedThisTurn = Boolean(f.flags.skillsSealedNextTurn);
       f.flags.skillsSealedNextTurn = false;
